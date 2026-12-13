@@ -2,6 +2,12 @@
 
 本文件记录 Humite 每个正式版本的更新内容。所有版本号遵循 [SemVer](https://semver.org/) 规范。
 
+## v1.2.1 (2026-12-14)
+
+### 工程与运行时升级 (Tooling & Runtime)
+- **Node.js 升级至 v26（最新稳定 LTS）**：将工程 `engines.node`、Docker 构建基础镜像（`node:26-bookworm-slim`）、`@types/node`（`26.6.12`）与 GitHub Actions 构建环境统一升级至 Node.js 26。
+- **GitHub Actions 运行时升级**：将 `actions/checkout`（`v7`）、`actions/setup-node`（`v7`）、`actions/setup-java`（`v6`）、`pnpm/action-setup`（`v6`）、`actions/upload-artifact`（`v7`）与 `actions/download-artifact`（`v8`）升级至原生支持 Node 24 运行时的最新版本，消除 CI 弃用告警。
+
 ## v1.2.0 (2026-12-14)
 
 ### 新增功能 (Features)

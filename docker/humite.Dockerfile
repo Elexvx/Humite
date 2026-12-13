@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS web-build
+FROM node:26-bookworm-slim AS web-build
 WORKDIR /workspace
 ARG VITE_DEMO_MODE=false
 ENV VITE_DEMO_MODE=${VITE_DEMO_MODE}

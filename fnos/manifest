@@ -1,5 +1,5 @@
 appname=humite
-version=1.2.0
+version=1.2.1
 display_name=Humite · 书林
 desc=自托管 NAS 私人与家庭数字藏书阁，支持 EPUB/PDF/MOBI/AZW3/FB2/TXT/CBZ 与网页文章收藏、双引擎纸感阅读器、三维观文藏阁与账号隔离笔记。
 platform=all

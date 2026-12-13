@@ -1,10 +1,10 @@
 {
   "name": "humite",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "packageManager": "pnpm@10.33.0",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=26.0.0"
   },
   "scripts": {
     "docker:up": "bash docker/deploy.sh",
