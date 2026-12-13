@@ -43,6 +43,21 @@
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
 }
+.bk-article-markdown-preview > :first-child {
+  margin-block-start: 0;
+}
+.bk-article-markdown-preview > :last-child {
+  margin-block-end: 0;
+}
+.bk-article-markdown-preview a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bk-article-markdown-preview a:hover,
+.bk-article-markdown-preview a:focus-visible {
+  color: var(--color-primary-hover);
+}
 .bk-article-markdown-preview h1 {
   font-size: var(--typography-font-size-heading-sm);
 }

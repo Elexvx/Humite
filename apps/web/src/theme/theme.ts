@@ -115,8 +115,9 @@ export function createHumiteTheme(mode: ReaderTheme): UiTheme {
 
 export function createAntdTheme(mode: ReaderTheme) {
   const colors = humiteThemeOptions[mode].colors;
+  const isNight = mode === "NIGHT";
   return {
-    algorithm: mode === "NIGHT" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+    algorithm: isNight ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     components: {
       Skeleton: {
         gradientFromColor: colors.surfaceSoft,
@@ -284,7 +285,7 @@ export function createAntdTheme(mode: ReaderTheme) {
       colorText: colors.textPrimary,
       colorTextSecondary: colors.textSecondary,
       colorTextTertiary: colors.textMuted,
-      colorTextQuaternary: colors.textMutedSoft,
+      colorTextQuaternary: isNight ? "rgba(250, 249, 245, 0.25)" : colors.textMutedSoft,
       colorTextPlaceholder: colors.textMuted,
       colorTextDisabled: colors.textMutedSoft,
       colorIcon: colors.textSecondary,
@@ -295,10 +296,11 @@ export function createAntdTheme(mode: ReaderTheme) {
       colorBgElevated: colors.surfaceCard,
       colorBorder: colors.border,
       colorBorderSecondary: colors.borderSoft,
+      colorFill: isNight ? "rgba(250, 249, 245, 0.18)" : "rgba(20, 20, 19, 0.15)",
       colorFillAlter: colors.surfaceSoft,
-      colorFillSecondary: colors.surfaceSoft,
-      colorFillTertiary: colors.surfaceSoft,
-      colorFillQuaternary: colors.surfaceStrong,
+      colorFillSecondary: isNight ? "rgba(250, 249, 245, 0.12)" : colors.surfaceSoft,
+      colorFillTertiary: isNight ? "rgba(250, 249, 245, 0.08)" : colors.surfaceSoft,
+      colorFillQuaternary: isNight ? "rgba(250, 249, 245, 0.04)" : colors.surfaceStrong,
       colorLink: colors.primary,
       colorLinkHover: colors.primary,
       colorLinkActive: colors.primaryHover,

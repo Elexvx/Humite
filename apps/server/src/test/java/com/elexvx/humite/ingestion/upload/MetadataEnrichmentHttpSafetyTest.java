@@ -58,8 +58,48 @@ class MetadataEnrichmentHttpSafetyTest {
                 new ByteArrayInputStream(new byte[MAX_RESPONSE_BYTES + 1])));
     }
 
+    @Test
+    void downloadCoverStreamsBoundedBytesAndRejectsOversizedOrSvgPayloads() throws Exception {
+        URI coverUri = URI.create("https://covers.openlibrary.org/b/id/12345-L.jpg");
+        var candidate = new BookUploadModels.MetadataCandidate(
+                "/books/OL1M", BookUploadModels.MetadataSource.OPEN_LIBRARY, "Open Library",
+                "Book", null, java.util.List.of("Author"), null, null, null, null, java.util.List.of(),
+                coverUri.toString(), null, null, false, null, null, null);
+
+        java.net.http.HttpClient http = mock(java.net.http.HttpClient.class);
+        var service = new MetadataEnrichmentService(null, null, null, new JsonMapper(), null, null, http, null, null);
+
+        byte[] validJpeg = new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x01, 0x02};
+        HttpResponse<InputStream> okRes = coverResponse(200, coverUri, "image/jpeg",
+                new ByteArrayInputStream(validJpeg), OptionalLong.of(validJpeg.length));
+        when(http.send(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<InputStream>>any()))
+                .thenReturn(okRes);
+        assertEquals(validJpeg.length, service.downloadCover(candidate, 16).length);
+
+        HttpResponse<InputStream> oversizedStreamRes = coverResponse(200, coverUri, "image/jpeg",
+                new ByteArrayInputStream(new byte[32]), OptionalLong.empty());
+        when(http.send(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<InputStream>>any()))
+                .thenReturn(oversizedStreamRes);
+        assertThrows(IllegalArgumentException.class, () -> service.downloadCover(candidate, 16));
+
+        HttpResponse<InputStream> svgRes = coverResponse(200, coverUri, "image/svg+xml",
+                new ByteArrayInputStream("<svg/>".getBytes(java.nio.charset.StandardCharsets.UTF_8)), OptionalLong.of(6));
+        when(http.send(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<InputStream>>any()))
+                .thenReturn(svgRes);
+        assertThrows(IllegalArgumentException.class, () -> service.downloadCover(candidate, 64));
+    }
+
     @SuppressWarnings("unchecked")
     private HttpResponse<InputStream> response(int status, URI uri, InputStream body, OptionalLong contentLength) {
+        return coverResponse(status, uri, "application/json", body, contentLength);
+    }
+
+    @SuppressWarnings("unchecked")
+    private HttpResponse<InputStream> coverResponse(
+            int status, URI uri, String contentType, InputStream body, OptionalLong contentLength) {
         HttpResponse<InputStream> response = mock(HttpResponse.class);
         HttpHeaders headers = mock(HttpHeaders.class);
         when(response.statusCode()).thenReturn(status);
@@ -67,6 +107,7 @@ class MetadataEnrichmentHttpSafetyTest {
         when(response.body()).thenReturn(body);
         when(response.headers()).thenReturn(headers);
         when(headers.firstValueAsLong("content-length")).thenReturn(contentLength);
+        when(headers.firstValue("content-type")).thenReturn(java.util.Optional.ofNullable(contentType));
         return response;
     }
 }

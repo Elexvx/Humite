@@ -1,12 +1,12 @@
 package com.elexvx.humite.updates;
 
 import com.elexvx.humite.config.HumiteProperties;
+import com.elexvx.humite.updates.GitHubReleaseXmlParser.CommitEntry;
 import com.elexvx.humite.updates.SystemUpdateModels.UpdateChannel;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
-import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
@@ -16,28 +16,25 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -53,7 +50,6 @@ public class GitHubReleaseClient {
     private static final int RELEASES_PAGE_SIZE = 30;
     private static final int MAX_RELEASES_PAGES = 5;
     private static final int MAX_ETAG_LENGTH = 255;
-    private static final int MAX_TAG_LENGTH = 100;
     private static final String DEFAULT_GITHUB_API_BASE = "https://api.github.com";
     private static final String GITHUB_WEB_BASE = "https://github.com";
     private static final String RAW_GITHUB_BASE = "https://raw.githubusercontent.com";
@@ -62,13 +58,18 @@ public class GitHubReleaseClient {
     private static final String ATOM_ETAG_PREFIX = "a:";
     private static final String API_ETAG_PREFIX = "r:";
     private static final Pattern LINK_TARGET_PATTERN = Pattern.compile("^\\s*<([^>]+)>\\s*(.*)$");
-    private static final Pattern TAG_IN_URL_PATTERN = Pattern.compile("/releases/tag/([^/?#]+)");
+    private static final Pattern FULL_CHANGELOG_ONLY_PATTERN = Pattern.compile(
+            "(?is)^(?:\\*\\*Full Changelog\\*\\*|Full Changelog)\\s*:\\s*(?:https?://\\S+|[^\\s/]+\\.\\.\\.[^\\s/]+)$");
+    private static final Pattern COMPARE_RANGE_PATTERN = Pattern.compile(
+            "(?:/compare/|(?:\\*\\*Full Changelog\\*\\*|Full Changelog)\\s*:\\s*)([^/\\s]+?)\\.\\.\\.([^/\\s?#]+)");
+    private static final int MAX_COMMIT_NOTES = 20;
 
     private final HumiteProperties properties;
     private final ObjectMapper json;
     private final HttpClient http;
     private final Clock clock;
     private final boolean preferKeylessPublicSources;
+    private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
 
     public enum FetchStatus {
         OK,
@@ -142,6 +143,18 @@ public class GitHubReleaseClient {
         this.preferKeylessPublicSources = preferKeylessPublicSources;
     }
 
+    @Autowired(required = false)
+    void setAdvancedSettings(com.elexvx.humite.users.AdvancedSettingsService advancedSettings) {
+        this.advancedSettings = advancedSettings;
+    }
+
+    private String effectiveManifestUrl(HumiteProperties.Updates cfg) {
+        if (advancedSettings != null) {
+            return advancedSettings.updatesManifestUrl();
+        }
+        return cfg.manifestUrl();
+    }
+
     public FetchOutcome fetchLatest(UpdateChannel channel, String previousEtag) {
         UpdateChannel targetChannel = channel == null ? UpdateChannel.STABLE : channel;
         HumiteProperties.Updates cfg = properties.updates();
@@ -159,12 +172,13 @@ public class GitHubReleaseClient {
             return tokenError.get();
         }
 
-        boolean hasManifestOverride = !cfg.manifestUrl().isBlank();
+        String manifestUrl = effectiveManifestUrl(cfg);
+        boolean hasManifestOverride = !manifestUrl.isBlank();
         boolean isDefaultGitHub = DEFAULT_GITHUB_API_BASE.equalsIgnoreCase(cfg.githubApiBaseUrl());
         boolean hasToken = !cfg.githubToken().isBlank();
 
         if (hasManifestOverride || (preferKeylessPublicSources && isDefaultGitHub && !hasToken)) {
-            return fetchViaKeylessChain(cfg, apiTarget, targetChannel, validPreviousEtag, hasManifestOverride, isDefaultGitHub);
+            return fetchViaKeylessChain(cfg, apiTarget, targetChannel, validPreviousEtag, manifestUrl, hasManifestOverride, isDefaultGitHub);
         }
 
         return fetchFromRestApi(cfg, apiTarget, targetChannel, stripKnownEtagPrefix(validPreviousEtag), false);
@@ -175,12 +189,13 @@ public class GitHubReleaseClient {
             URI apiTarget,
             UpdateChannel targetChannel,
             String validPreviousEtag,
+            String configuredManifestUrl,
             boolean hasManifestOverride,
             boolean isDefaultGitHub) {
         FetchOutcome primaryFailure = null;
 
         Optional<URI> manifestUri = hasManifestOverride
-                ? parseHttpUri(cfg.manifestUrl())
+                ? parseHttpUri(configuredManifestUrl)
                 : buildDefaultManifestUri(cfg);
         if (hasManifestOverride && manifestUri.isEmpty()) {
             return FetchOutcome.error(FetchStatus.UNAVAILABLE, validPreviousEtag,
@@ -233,49 +248,79 @@ public class GitHubReleaseClient {
         return fallbackOutcome.status() == FetchStatus.UNAVAILABLE && primaryFailure.status() != FetchStatus.UNAVAILABLE;
     }
 
+    @FunctionalInterface
+    private interface FetchOperation {
+        FetchOutcome run() throws Exception;
+    }
+
+    private FetchOutcome executeFetchOperation(
+            String sourceLabel,
+            String fallbackEtag,
+            String token,
+            String invalidPayloadCode,
+            String invalidPayloadMessage,
+            FetchOperation action) {
+        try {
+            return action.run();
+        } catch (HttpTimeoutException ex) {
+            return FetchOutcome.error(FetchStatus.TIMEOUT, fallbackEtag,
+                    "GITHUB_TIMEOUT", "Request to " + sourceLabel + " timed out");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag,
+                    "GITHUB_INTERRUPTED", sourceLabel + " check was interrupted");
+        } catch (JacksonException ex) {
+            return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
+                    "GITHUB_INVALID_JSON", "Failed to parse " + sourceLabel + " JSON");
+        } catch (SAXException | ParserConfigurationException ex) {
+            return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
+                    invalidPayloadCode, invalidPayloadMessage);
+        } catch (IOException ex) {
+            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag, "GITHUB_UNREACHABLE",
+                    sanitizeMessage(ex.getMessage(), token, "Failed to reach " + sourceLabel));
+        } catch (Exception ex) {
+            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag, "GITHUB_UNAVAILABLE",
+                    sanitizeMessage(ex.getMessage(), token, sourceLabel + " check failed"));
+        }
+    }
+
     private FetchOutcome fetchFromStaticManifest(
             URI manifestUri,
             HumiteProperties.Updates cfg,
             UpdateChannel targetChannel,
             String sourceEtag,
             String fallbackEtag) {
-        try {
-            RawHttpResult result = executeHttpGet(
-                    manifestUri,
-                    cfg.requestTimeout(),
-                    "application/json",
-                    sourceEtag,
-                    null,
-                    fallbackEtag,
-                    cfg.githubToken(),
-                    MANIFEST_ETAG_PREFIX);
-            if (result.terminalOutcome() != null) {
-                return result.terminalOutcome();
-            }
-            JsonNode root = json.readTree(new String(result.bodyBytes(), StandardCharsets.UTF_8));
-            Optional<Optional<RemoteRelease>> parsed = parseManifestNode(root, targetChannel);
-            if (parsed.isEmpty()) {
-                return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
-                        "GITHUB_INVALID_PAYLOAD", "Expected manifest object or release array");
-            }
-            return new FetchOutcome(FetchStatus.OK, result.taggedEtag(), parsed.get().orElse(null), null, null, null);
-        } catch (HttpTimeoutException ex) {
-            return FetchOutcome.error(FetchStatus.TIMEOUT, fallbackEtag,
-                    "GITHUB_TIMEOUT", "Request to update manifest timed out");
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag,
-                    "GITHUB_INTERRUPTED", "Update check was interrupted");
-        } catch (JacksonException ex) {
-            return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
-                    "GITHUB_INVALID_JSON", "Failed to parse update manifest JSON");
-        } catch (IOException ex) {
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag, "GITHUB_UNREACHABLE",
-                    sanitizeMessage(ex.getMessage(), cfg.githubToken(), "Failed to reach update manifest"));
-        } catch (Exception ex) {
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag, "GITHUB_UNAVAILABLE",
-                    sanitizeMessage(ex.getMessage(), cfg.githubToken(), "Update manifest check failed"));
-        }
+        return executeFetchOperation(
+                "update manifest",
+                fallbackEtag,
+                cfg.githubToken(),
+                "GITHUB_INVALID_PAYLOAD",
+                "Failed to parse update manifest",
+                () -> {
+                    RawHttpResult result = executeHttpGet(
+                            manifestUri,
+                            cfg.requestTimeout(),
+                            "application/json",
+                            sourceEtag,
+                            null,
+                            fallbackEtag,
+                            cfg.githubToken(),
+                            MANIFEST_ETAG_PREFIX);
+                    if (result.terminalOutcome() != null) {
+                        return result.terminalOutcome();
+                    }
+                    JsonNode root = json.readTree(new String(result.bodyBytes(), StandardCharsets.UTF_8));
+                    Optional<Optional<RemoteRelease>> parsed =
+                            GitHubReleaseJsonParser.parseManifestNode(root, targetChannel);
+                    if (parsed.isEmpty()) {
+                        return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
+                                "GITHUB_INVALID_PAYLOAD", "Expected manifest object or release array");
+                    }
+                    RemoteRelease release = parsed.get()
+                            .map(found -> enrichReleaseNotesIfNeeded(found, cfg))
+                            .orElse(null);
+                    return new FetchOutcome(FetchStatus.OK, result.taggedEtag(), release, null, null, null);
+                });
     }
 
     private FetchOutcome fetchFromAtomFeed(
@@ -284,38 +329,29 @@ public class GitHubReleaseClient {
             UpdateChannel targetChannel,
             String sourceEtag,
             String fallbackEtag) {
-        try {
-            RawHttpResult result = executeHttpGet(
-                    atomUri,
-                    cfg.requestTimeout(),
-                    "application/atom+xml, application/xml;q=0.9",
-                    sourceEtag,
-                    null,
-                    fallbackEtag,
-                    cfg.githubToken(),
-                    ATOM_ETAG_PREFIX);
-            if (result.terminalOutcome() != null) {
-                return result.terminalOutcome();
-            }
-            Optional<RemoteRelease> best = parseAtomFeed(result.bodyBytes(), targetChannel);
-            return new FetchOutcome(FetchStatus.OK, result.taggedEtag(), best.orElse(null), null, null, null);
-        } catch (HttpTimeoutException ex) {
-            return FetchOutcome.error(FetchStatus.TIMEOUT, fallbackEtag,
-                    "GITHUB_TIMEOUT", "Request to release feed timed out");
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag,
-                    "GITHUB_INTERRUPTED", "Release feed check was interrupted");
-        } catch (SAXException | ParserConfigurationException ex) {
-            return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
-                    "GITHUB_INVALID_PAYLOAD", "Failed to parse release Atom feed");
-        } catch (IOException ex) {
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag, "GITHUB_UNREACHABLE",
-                    sanitizeMessage(ex.getMessage(), cfg.githubToken(), "Failed to reach release feed"));
-        } catch (Exception ex) {
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag, "GITHUB_UNAVAILABLE",
-                    sanitizeMessage(ex.getMessage(), cfg.githubToken(), "Release feed check failed"));
-        }
+        return executeFetchOperation(
+                "release feed",
+                fallbackEtag,
+                cfg.githubToken(),
+                "GITHUB_INVALID_PAYLOAD",
+                "Failed to parse release Atom feed",
+                () -> {
+                    RawHttpResult result = executeHttpGet(
+                            atomUri,
+                            cfg.requestTimeout(),
+                            "application/atom+xml, application/xml;q=0.9",
+                            sourceEtag,
+                            null,
+                            fallbackEtag,
+                            cfg.githubToken(),
+                            ATOM_ETAG_PREFIX);
+                    if (result.terminalOutcome() != null) {
+                        return result.terminalOutcome();
+                    }
+                    Optional<RemoteRelease> best = GitHubReleaseXmlParser.parseAtomFeed(result.bodyBytes(), targetChannel)
+                            .map(found -> enrichReleaseNotesIfNeeded(found, cfg));
+                    return new FetchOutcome(FetchStatus.OK, result.taggedEtag(), best.orElse(null), null, null, null);
+                });
     }
 
     private FetchOutcome fetchFromRestApi(
@@ -326,55 +362,47 @@ public class GitHubReleaseClient {
             boolean prefixResultEtag) {
         String etagPrefix = prefixResultEtag ? API_ETAG_PREFIX : "";
         String fallbackEtag = apiEtag == null ? null : etagPrefix + apiEtag;
-        try {
-            PageResult page1 = fetchApiPage(targetUri, cfg, apiEtag, fallbackEtag, etagPrefix);
-            if (page1.terminalOutcome() != null) {
-                return page1.terminalOutcome();
-            }
-            if (page1.root() == null || !page1.root().isArray()) {
-                return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
-                        "GITHUB_INVALID_PAYLOAD", "Expected JSON array from GitHub Releases API");
-            }
+        return executeFetchOperation(
+                "GitHub Releases API",
+                fallbackEtag,
+                cfg.githubToken(),
+                "GITHUB_INVALID_PAYLOAD",
+                "Failed to parse GitHub Releases API payload",
+                () -> {
+                    PageResult page1 = fetchApiPage(targetUri, cfg, apiEtag, fallbackEtag, etagPrefix);
+                    if (page1.terminalOutcome() != null) {
+                        return page1.terminalOutcome();
+                    }
+                    if (page1.root() == null || !page1.root().isArray()) {
+                        return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
+                                "GITHUB_INVALID_PAYLOAD", "Expected JSON array from GitHub Releases API");
+                    }
 
-            String page1Etag = tagReturnedEtag(etagPrefix, page1.etag()).orElse(null);
-            Optional<RemoteRelease> best = selectLatestRelease(page1.root(), targetChannel);
-            int firstPageCount = page1.root().size();
+                    String page1Etag = tagReturnedEtag(etagPrefix, page1.etag()).orElse(null);
+                    Optional<RemoteRelease> best =
+                            GitHubReleaseJsonParser.selectLatestRelease(page1.root(), targetChannel);
+                    int firstPageCount = page1.root().size();
 
-            if (best.isEmpty()) {
-                PageScanResult scanResult = fetchAdditionalPages(
-                        page1, targetUri, cfg, targetChannel, fallbackEtag, etagPrefix);
-                if (scanResult.terminalOutcome() != null) {
-                    return scanResult.terminalOutcome();
-                }
-                best = Optional.ofNullable(scanResult.bestRelease());
-            }
+                    if (best.isEmpty()) {
+                        PageScanResult scanResult = fetchAdditionalPages(
+                                page1, targetUri, cfg, targetChannel, fallbackEtag, etagPrefix);
+                        if (scanResult.terminalOutcome() != null) {
+                            return scanResult.terminalOutcome();
+                        }
+                        best = Optional.ofNullable(scanResult.bestRelease());
+                    }
 
-            if (best.isEmpty() && targetChannel == UpdateChannel.STABLE && firstPageCount >= RELEASES_PAGE_SIZE) {
-                PageScanResult fallbackResult = fetchLatestStableFallback(cfg, fallbackEtag, etagPrefix);
-                if (fallbackResult.terminalOutcome() != null) {
-                    return fallbackResult.terminalOutcome();
-                }
-                best = Optional.ofNullable(fallbackResult.bestRelease());
-            }
+                    if (best.isEmpty() && targetChannel == UpdateChannel.STABLE && firstPageCount >= RELEASES_PAGE_SIZE) {
+                        PageScanResult fallbackResult = fetchLatestStableFallback(cfg, fallbackEtag, etagPrefix);
+                        if (fallbackResult.terminalOutcome() != null) {
+                            return fallbackResult.terminalOutcome();
+                        }
+                        best = Optional.ofNullable(fallbackResult.bestRelease());
+                    }
 
-            return new FetchOutcome(FetchStatus.OK, page1Etag, best.orElse(null), null, null, null);
-        } catch (HttpTimeoutException ex) {
-            return FetchOutcome.error(FetchStatus.TIMEOUT, fallbackEtag,
-                    "GITHUB_TIMEOUT", "Request to GitHub Releases API timed out");
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag,
-                    "GITHUB_INTERRUPTED", "GitHub release check was interrupted");
-        } catch (JacksonException ex) {
-            return FetchOutcome.error(FetchStatus.INVALID_RESPONSE, fallbackEtag,
-                    "GITHUB_INVALID_JSON", "Failed to parse GitHub Releases JSON payload");
-        } catch (IOException ex) {
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag, "GITHUB_UNREACHABLE",
-                    sanitizeMessage(ex.getMessage(), cfg.githubToken(), "Failed to reach GitHub Releases API"));
-        } catch (Exception ex) {
-            return FetchOutcome.error(FetchStatus.UNAVAILABLE, fallbackEtag, "GITHUB_UNAVAILABLE",
-                    sanitizeMessage(ex.getMessage(), cfg.githubToken(), "GitHub release check failed"));
-        }
+                    RemoteRelease enriched = best.map(found -> enrichReleaseNotesIfNeeded(found, cfg)).orElse(null);
+                    return new FetchOutcome(FetchStatus.OK, page1Etag, enriched, null, null, null);
+                });
     }
 
     private Optional<FetchOutcome> validateTokenHeader(URI targetUri, String token, String validPreviousEtag) {
@@ -421,7 +449,8 @@ public class GitHubReleaseClient {
                         "GITHUB_INVALID_PAYLOAD",
                         "Expected JSON array from GitHub Releases API"));
             }
-            best = pickHigher(best, selectLatestRelease(nextPage.root(), targetChannel));
+            best = GitHubReleaseJsonParser.pickHigher(
+                    best, GitHubReleaseJsonParser.selectLatestRelease(nextPage.root(), targetChannel));
             currentHeaders = nextPage.headers();
             currentUri = nextUri.get();
             pagesFetched++;
@@ -445,7 +474,8 @@ public class GitHubReleaseClient {
             return PageScanResult.found(null);
         }
         if (latestPage.root() != null && latestPage.root().isObject()) {
-            return PageScanResult.found(parseReleaseObject(latestPage.root(), UpdateChannel.STABLE).orElse(null));
+            return PageScanResult.found(
+                    GitHubReleaseJsonParser.parseReleaseObject(latestPage.root(), UpdateChannel.STABLE).orElse(null));
         }
         return PageScanResult.found(null);
     }
@@ -475,7 +505,7 @@ public class GitHubReleaseClient {
 
     private RawHttpResult executeHttpGet(
             URI uri,
-            java.time.Duration timeout,
+            Duration timeout,
             String acceptHeader,
             String ifNoneMatchEtag,
             String authBearerToken,
@@ -563,193 +593,110 @@ public class GitHubReleaseClient {
         }
     }
 
-    private Optional<Optional<RemoteRelease>> parseManifestNode(JsonNode root, UpdateChannel channel) {
-        if (root == null) {
-            return Optional.empty();
+    static boolean needsReleaseNotesEnrichment(String body) {
+        if (body == null || body.isBlank()) {
+            return false;
         }
-        if (root.isArray()) {
-            return Optional.of(selectLatestRelease(root, channel));
-        }
-        if (!root.isObject()) {
-            return Optional.empty();
-        }
-        boolean hasReleases = root.has("releases");
-        boolean hasStable = root.has("stable");
-        boolean hasPrerelease = root.has("prerelease");
-        if (!hasReleases && !hasStable && !hasPrerelease) {
-            return Optional.empty();
-        }
-        Optional<RemoteRelease> best = Optional.empty();
-        if (hasReleases) {
-            JsonNode releasesNode = root.get("releases");
-            if (releasesNode != null && !releasesNode.isNull()) {
-                if (!releasesNode.isArray()) {
-                    return Optional.empty();
-                }
-                best = pickHigher(best, selectLatestRelease(releasesNode, channel));
-            }
-        }
-        if (hasStable) {
-            best = pickHigher(best, parseReleaseObject(root.get("stable"), channel));
-        }
-        if (channel == UpdateChannel.PRERELEASE && hasPrerelease) {
-            best = pickHigher(best, parseReleaseObject(root.get("prerelease"), channel));
-        }
-        return Optional.of(best);
+        return FULL_CHANGELOG_ONLY_PATTERN.matcher(body.strip()).matches();
     }
 
-    private static Optional<RemoteRelease> parseAtomFeed(byte[] xmlBytes, UpdateChannel channel)
-            throws ParserConfigurationException, SAXException, IOException {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        factory.setNamespaceAware(true);
-
-        Document doc = factory.newDocumentBuilder().parse(new ByteArrayInputStream(xmlBytes));
-        Element root = doc.getDocumentElement();
-        if (root == null) {
-            throw new SAXException("Missing XML root element");
+    private RemoteRelease enrichReleaseNotesIfNeeded(RemoteRelease release, HumiteProperties.Updates cfg) {
+        if (release == null || !needsReleaseNotesEnrichment(release.body())
+                || cfg == null || !DEFAULT_GITHUB_API_BASE.equalsIgnoreCase(cfg.githubApiBaseUrl())) {
+            return release;
         }
-        String rootName = root.getLocalName() != null ? root.getLocalName() : root.getTagName();
-        if (!"feed".equals(rootName)) {
-            throw new SAXException("Expected Atom <feed> root element");
-        }
-
-        Optional<RemoteRelease> best = Optional.empty();
-        NodeList children = root.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            Node node = children.item(i);
-            if (!(node instanceof Element entry)) {
-                continue;
-            }
-            String name = entry.getLocalName() != null ? entry.getLocalName() : entry.getTagName();
-            if (!"entry".equals(name)) {
-                continue;
-            }
-            best = pickHigher(best, parseAtomEntry(entry, channel));
-        }
-        return best;
-    }
-
-    private static Optional<RemoteRelease> parseAtomEntry(Element entry, UpdateChannel channel) {
-        String href = extractAtomLinkHref(entry).orElse(null);
-        String idText = childElementText(entry, "id").orElse(null);
-        String tagName = extractTagFromUrlOrId(href, idText).orElse(null);
-        if (tagName == null || tagName.isEmpty() || tagName.length() > MAX_TAG_LENGTH) {
-            return Optional.empty();
-        }
-        Optional<SemVer> parsed = SemVer.tryParse(tagName);
-        if (parsed.isEmpty()) {
-            return Optional.empty();
-        }
-        SemVer version = parsed.get();
-        if (version.normalized().length() > MAX_TAG_LENGTH) {
-            return Optional.empty();
-        }
-        boolean prerelease = version.isPrerelease();
-        if (channel == UpdateChannel.STABLE && prerelease) {
-            return Optional.empty();
-        }
-
-        String title = childElementText(entry, "title").flatMap(GitHubReleaseClient::blankToOptional).orElse(null);
-        String body = childElementText(entry, "content")
-                .map(GitHubReleaseClient::atomHtmlToMarkdown)
-                .flatMap(GitHubReleaseClient::blankToOptional)
-                .orElse(null);
-        OffsetDateTime publishedAt = childElementText(entry, "updated")
-                .flatMap(GitHubReleaseClient::parsePublishedAt)
-                .orElse(null);
-        return Optional.of(new RemoteRelease(tagName, version, title, body, href, prerelease, publishedAt));
-    }
-
-    private static Optional<String> extractAtomLinkHref(Element entry) {
-        NodeList children = entry.getChildNodes();
-        String fallback = null;
-        for (int i = 0; i < children.getLength(); i++) {
-            Node node = children.item(i);
-            if (!(node instanceof Element el)) {
-                continue;
-            }
-            String localName = el.getLocalName() != null ? el.getLocalName() : el.getTagName();
-            if (!"link".equals(localName)) {
-                continue;
-            }
-            String href = blankToOptional(el.getAttribute("href")).orElse(null);
-            if (href == null || (!href.startsWith("https://") && !href.startsWith("http://"))) {
-                continue;
-            }
-            String rel = el.getAttribute("rel");
-            if (rel == null || rel.isBlank() || "alternate".equalsIgnoreCase(rel.strip())) {
-                return Optional.of(href);
-            }
-            if (fallback == null) {
-                fallback = href;
-            }
-        }
-        return Optional.ofNullable(fallback);
-    }
-
-    private static Optional<String> childElementText(Element parent, String targetName) {
-        NodeList children = parent.getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            Node node = children.item(i);
-            if (!(node instanceof Element el)) {
-                continue;
-            }
-            String localName = el.getLocalName() != null ? el.getLocalName() : el.getTagName();
-            if (targetName.equals(localName)) {
-                return Optional.ofNullable(el.getTextContent());
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<String> extractTagFromUrlOrId(String href, String idText) {
-        if (href != null) {
-            Matcher matcher = TAG_IN_URL_PATTERN.matcher(href);
+        String baseRef = null;
+        String headRef = release.tagName();
+        if (release.body() != null) {
+            Matcher matcher = COMPARE_RANGE_PATTERN.matcher(release.body());
             if (matcher.find()) {
-                try {
-                    return blankToOptional(URLDecoder.decode(matcher.group(1), StandardCharsets.UTF_8));
-                } catch (IllegalArgumentException ignored) {
-                    return blankToOptional(matcher.group(1));
+                baseRef = GitHubReleaseJsonParser.blankToOptional(matcher.group(1)).orElse(null);
+                headRef = GitHubReleaseJsonParser.blankToOptional(matcher.group(2)).orElse(headRef);
+            }
+        }
+        if (headRef == null || headRef.isBlank()) {
+            return release;
+        }
+        try {
+            List<CommitEntry> headCommits = fetchCommitAtomEntries(cfg, headRef);
+            if (headCommits.isEmpty()) {
+                return release;
+            }
+            Set<String> baseIds = new HashSet<>();
+            if (baseRef != null && !baseRef.equals(headRef)) {
+                for (CommitEntry baseEntry : fetchCommitAtomEntries(cfg, baseRef)) {
+                    if (baseEntry.id() != null) {
+                        baseIds.add(baseEntry.id());
+                    }
                 }
             }
-        }
-        if (idText != null) {
-            int lastSlash = idText.lastIndexOf('/');
-            if (lastSlash >= 0 && lastSlash + 1 < idText.length()) {
-                return blankToOptional(idText.substring(lastSlash + 1));
+            List<String> lines = new ArrayList<>();
+            for (CommitEntry entry : headCommits) {
+                if (entry.id() != null && baseIds.contains(entry.id())) {
+                    break;
+                }
+                StringBuilder bullet = new StringBuilder("- ").append(entry.summary());
+                if (entry.shortSha() != null && entry.href() != null) {
+                    bullet.append(" ([`").append(entry.shortSha()).append("`](").append(entry.href()).append("))");
+                }
+                lines.add(bullet.toString());
+                if (lines.size() >= MAX_COMMIT_NOTES) {
+                    break;
+                }
             }
+            if (lines.isEmpty()) {
+                return release;
+            }
+            String enrichedBody = String.join("\n", lines);
+            if (release.body() != null && !release.body().isBlank()) {
+                enrichedBody = enrichedBody + "\n\n" + release.body().strip();
+            }
+            return new RemoteRelease(
+                    release.tagName(),
+                    release.version(),
+                    release.name(),
+                    enrichedBody,
+                    release.htmlUrl(),
+                    release.prerelease(),
+                    release.publishedAt());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return release;
+        } catch (Exception ex) {
+            return release;
         }
-        return Optional.empty();
     }
 
-    private static String atomHtmlToMarkdown(String rawHtml) {
-        if (rawHtml == null || rawHtml.isBlank()) {
-            return "";
+    private List<CommitEntry> fetchCommitAtomEntries(HumiteProperties.Updates cfg, String ref)
+            throws IOException, InterruptedException, ParserConfigurationException, SAXException {
+        Optional<URI> commitsUri = buildCommitsAtomUri(cfg, ref);
+        if (commitsUri.isEmpty()) {
+            return List.of();
         }
-        String text = rawHtml
-                .replaceAll("(?i)<h[1-6][^>]*>", "\n## ")
-                .replaceAll("(?i)</h[1-6]>", "\n\n")
-                .replaceAll("(?i)<li[^>]*>", "\n- ")
-                .replaceAll("(?i)</li>", "")
-                .replaceAll("(?i)<br\\s*/?>", "\n")
-                .replaceAll("(?i)</p>", "\n\n")
-                .replaceAll("(?i)</(?:ul|ol|pre|blockquote|div)>", "\n\n")
-                .replaceAll("(?is)<code[^>]*>(.*?)</code>", "`$1`")
-                .replaceAll("<[^>]+>", "")
-                .replace("&nbsp;", " ")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'")
-                .replace("&amp;", "&");
-        return text.replaceAll("\\n{3,}", "\n\n").strip();
+        RawHttpResult result = executeHttpGet(
+                commitsUri.get(),
+                cfg.requestTimeout(),
+                "application/atom+xml, application/xml;q=0.9",
+                null,
+                null,
+                null,
+                cfg.githubToken(),
+                "");
+        if (result.terminalOutcome() != null || result.bodyBytes() == null) {
+            return List.of();
+        }
+        return GitHubReleaseXmlParser.parseCommitAtomFeed(result.bodyBytes());
+    }
+
+    private static Optional<URI> buildCommitsAtomUri(HumiteProperties.Updates cfg, String ref) {
+        if (cfg == null || cfg.githubOwner().isBlank() || cfg.githubRepo().isBlank()
+                || ref == null || ref.isBlank()) {
+            return Optional.empty();
+        }
+        String owner = URLEncoder.encode(cfg.githubOwner(), StandardCharsets.UTF_8);
+        String repo = URLEncoder.encode(cfg.githubRepo(), StandardCharsets.UTF_8);
+        String encodedRef = URLEncoder.encode(ref.strip(), StandardCharsets.UTF_8);
+        return parseHttpUri(GITHUB_WEB_BASE + "/" + owner + "/" + repo + "/commits/" + encodedRef + ".atom");
     }
 
     private static boolean isSuccessOutcome(FetchOutcome outcome) {
@@ -962,18 +909,6 @@ public class GitHubReleaseClient {
         return false;
     }
 
-    private static Optional<RemoteRelease> pickHigher(
-            Optional<RemoteRelease> first,
-            Optional<RemoteRelease> second) {
-        if (first.isEmpty()) {
-            return second;
-        }
-        if (second.isEmpty()) {
-            return first;
-        }
-        return second.get().version().isNewerThan(first.get().version()) ? second : first;
-    }
-
     private static Optional<byte[]> readBounded(InputStream inputStream) throws IOException {
         if (inputStream == null) {
             return Optional.of(new byte[0]);
@@ -994,58 +929,6 @@ public class GitHubReleaseClient {
         }) {
             return readBounded(decoded);
         }
-    }
-
-    private static Optional<RemoteRelease> selectLatestRelease(JsonNode arrayNode, UpdateChannel channel) {
-        Optional<RemoteRelease> best = Optional.empty();
-        for (JsonNode item : arrayNode) {
-            best = pickHigher(best, parseReleaseObject(item, channel));
-        }
-        return best;
-    }
-
-    private static Optional<RemoteRelease> parseReleaseObject(JsonNode item, UpdateChannel channel) {
-        if (item == null || !item.isObject() || item.path("draft").asBoolean(false)) {
-            return Optional.empty();
-        }
-        String tagName = textField(item, "tag_name", "tagName").orElse("");
-        if (tagName.isEmpty() || tagName.length() > MAX_TAG_LENGTH) {
-            return Optional.empty();
-        }
-        Optional<SemVer> parsed = SemVer.tryParse(tagName);
-        if (parsed.isEmpty()) {
-            return Optional.empty();
-        }
-        SemVer version = parsed.get();
-        if (version.normalized().length() > MAX_TAG_LENGTH) {
-            return Optional.empty();
-        }
-        boolean jsonPrerelease = item.path("prerelease").asBoolean(false);
-        boolean effectivePrerelease = jsonPrerelease || version.isPrerelease();
-        if (channel == UpdateChannel.STABLE && effectivePrerelease) {
-            return Optional.empty();
-        }
-
-        String name = textField(item, "name", "title").orElse(null);
-        String body = rawTextField(item, "body");
-        String htmlUrl = textField(item, "html_url", "htmlUrl").orElse(null);
-        OffsetDateTime publishedAt = textField(item, "published_at", "publishedAt")
-                .flatMap(GitHubReleaseClient::parsePublishedAt)
-                .orElse(null);
-        return Optional.of(new RemoteRelease(tagName, version, name, body, htmlUrl, effectivePrerelease, publishedAt));
-    }
-
-    private static Optional<String> textField(JsonNode node, String primary, String fallback) {
-        JsonNode field = node.path(primary);
-        if (field.isMissingNode() || field.isNull()) {
-            field = node.path(fallback);
-        }
-        return blankToOptional(field.asString(null));
-    }
-
-    private static String rawTextField(JsonNode node, String name) {
-        JsonNode field = node.path(name);
-        return field.isMissingNode() || field.isNull() ? null : field.asString(null);
     }
 
     private static boolean isRateLimitResponse(HttpHeaders headers) {
@@ -1106,25 +989,6 @@ public class GitHubReleaseClient {
             }
         }
         return Optional.empty();
-    }
-
-    private static Optional<OffsetDateTime> parsePublishedAt(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(OffsetDateTime.parse(raw.strip()));
-        } catch (DateTimeParseException ex) {
-            return Optional.empty();
-        }
-    }
-
-    private static Optional<String> blankToOptional(String raw) {
-        if (raw == null) {
-            return Optional.empty();
-        }
-        String trimmed = raw.strip();
-        return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
     }
 
     private static String sanitizeMessage(String raw, String token, String fallback) {

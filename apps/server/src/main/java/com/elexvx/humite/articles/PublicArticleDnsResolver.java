@@ -56,7 +56,7 @@ final class PublicArticleDnsResolver extends SystemDefaultDnsResolver {
         }
         // Never reinterpret private/loopback answers or numeric addresses through a public resolver.
         if (!fakeIp) return checked(addresses);
-        if (InetAddressUtils.isIPv4Address(host) || InetAddressUtils.isIPv6Address(host)) {
+        if (InetAddressUtils.isIPv4(host) || InetAddressUtils.isIPv6(host)) {
             throw new BlockedAddressException();
         }
         return checked(independent.resolve(host));
@@ -131,8 +131,8 @@ final class PublicArticleDnsResolver extends SystemDefaultDnsResolver {
         for (var answer : root.path("Answer")) {
             if (answer.path("type").asInt() != type) continue;
             String literal = answer.path("data").asString("");
-            boolean valid = type == 1 ? InetAddressUtils.isIPv4Address(literal)
-                    : type == 28 && !literal.contains("%") && InetAddressUtils.isIPv6Address(literal);
+            boolean valid = type == 1 ? InetAddressUtils.isIPv4(literal)
+                    : type == 28 && !literal.contains("%") && InetAddressUtils.isIPv6(literal);
             if (!valid) throw new IOException("DNS address is not a literal");
             var address = InetAddress.getByName(literal);
             checkPublic(address);

@@ -186,7 +186,7 @@ public class FileOperationService {
             }
             if (input.type() == FileOperationType.TRASH) warnings.add(messages.get("file_op.warning.trash"));
             if (input.type() == FileOperationType.WRITE_METADATA) {
-                if (file.encrypted() || file.drmProtected() || file.digitallySigned()) {
+                if (!file.format().supportsMetadataWriteback() || file.encrypted() || file.drmProtected() || file.digitallySigned()) {
                     conflicts.add(new FileConflict("WRITEBACK_PROTECTED", messages.get("file_op.conflict.writeback_protected"), sourceDisplay));
                 }
                 warnings.add(messages.get("file_op.warning.write_metadata"));

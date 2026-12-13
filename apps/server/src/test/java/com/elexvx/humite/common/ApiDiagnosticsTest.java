@@ -1,21 +1,30 @@
 package com.elexvx.humite.common;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class ApiDiagnosticsTest {
+    record ValidInput(@NotBlank String name) {}
+
     @RestController
     static class Failures {
         @GetMapping("/test/crash") String crash() { throw new IllegalStateException("private-path-and-secret"); }
         @GetMapping("/test/input") String input(@RequestParam("value") String value) { return value; }
         @GetMapping("/test/uuid") String uuid(@RequestParam("value") java.util.UUID value) { return value.toString(); }
+        @PostMapping("/test/body") String body(@Valid @RequestBody ValidInput input) { return input.name(); }
         @GetMapping("/test/missing") String missing() { throw ApiException.notFound("BOOK_NOT_FOUND", "书籍不存在。"); }
         @GetMapping("/test/list-title") String duplicateTitle() {
             throw new org.jooq.exception.DataAccessException("database error", new java.sql.SQLException("duplicate title", "HU001"));
@@ -44,8 +53,15 @@ class ApiDiagnosticsTest {
             .andExpect(jsonPath("$.code").value("HTTP_400")).andExpect(jsonPath("$.traceId").isString());
         mvc.perform(get("/test/uuid").param("value", "not-a-uuid")).andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("VALIDATION_FAILED")).andExpect(jsonPath("$.traceId").isString());
+        mvc.perform(post("/test/body").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+            .andExpect(jsonPath("$.instance").value("/test/body"))
+            .andExpect(jsonPath("$.errors[0].pointer").value("#/name"))
+            .andExpect(jsonPath("$.errors[0].code").value("NOT_BLANK"));
         mvc.perform(get("/test/missing")).andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND")).andExpect(jsonPath("$.traceId").isString());
+            .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND")).andExpect(jsonPath("$.traceId").isString())
+            .andExpect(jsonPath("$.instance").value("/test/missing"));
         mvc.perform(get("/test/denied")).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("HTTP_403"));
         mvc.perform(get("/test/unavailable")).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("HTTP_503"));
     }

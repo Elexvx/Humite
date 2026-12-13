@@ -1,0 +1,22 @@
+{
+  "data-share": {
+    "shares": [
+      {
+        "name": "Humite",
+        "permission": {
+          "rw": [
+            "humite"
+          ]
+        }
+      }
+    ]
+  },
+  "docker-project": {
+    "projects": [
+      {
+        "name": "humite",
+        "path": "docker"
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiRequestError, resetDemoSystemUpdateState } from "../api/client";
-import { defaultGrants } from "../auth/permissions";
+import * as permissions from "../auth/permissions";
 import { SiteLanguageMenu } from "../components/SiteLanguageMenu";
 import type { SystemUpdateStatusView, UpgradeJobView } from "../domain/types";
 import { getActiveLocale } from "../i18n/active-locale";
@@ -163,6 +163,7 @@ describe("SystemUpdatesPage", () => {
     renderPage();
     expect(await screen.findByText("1.0.0")).toBeInTheDocument();
     expect(screen.getByText("Docker 容器")).toBeInTheDocument();
+    expect(screen.queryByText("DOCKER_SOCKET")).not.toBeInTheDocument();
     expect(screen.getByText("已是最新版本")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
@@ -188,7 +189,7 @@ describe("SystemUpdatesPage", () => {
     expect(screen.getByText("错误代码：GITHUB_TIMEOUT")).toBeInTheDocument();
   });
 
-  it("saves release channel, auto-check switch, and validated interval, while enforcing read-only mode for view-only admins", async () => {
+  it("saves release channel, auto-check switch, and validated interval, while enforcing read-only mode for view-only members", async () => {
     const initial = makeStatus();
     vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(initial);
     const saveSpy = vi.spyOn(api, "updateSystemUpdateSettings").mockImplementation(async (input) => ({
@@ -224,20 +225,18 @@ describe("SystemUpdatesPage", () => {
     expect(await screen.findByText("更新设置已保存。")).toBeInTheDocument();
     ownerView.unmount();
 
-    // View-only admin sees read-only alert and disabled controls
-    authState.role = "ADMIN";
-    authState.id = "user-admin-ro";
-    sessionStorage.setItem(
-      "humite-demo-role-permissions",
-      JSON.stringify({
-        revision: 1,
-        grants: {
-          OWNER: defaultGrants("OWNER"),
-          ADMIN: defaultGrants("ADMIN").filter((code) => code !== "settings.updates.manage"),
-          MEMBER: defaultGrants("MEMBER"),
-        },
-      }),
-    );
+    // View-only permission sees read-only alert and disabled controls
+    vi.spyOn(permissions, "usePermissions").mockReturnValue({
+      grants: ["settings.updates.view"],
+      role: "ADMIN",
+      can: (code) => code === "settings.updates.view",
+      canVisit: () => true,
+      ready: true,
+      error: false,
+      requestError: null,
+      fetching: false,
+      retry: vi.fn(),
+    });
 
     renderPage();
     expect(await screen.findByText("当前账户仅有查看权限，无法修改更新设置或执行升级。")).toBeInTheDocument();
@@ -289,10 +288,12 @@ describe("SystemUpdatesPage", () => {
     expect(screen.queryByText("暂时无法获取最新升级进度，正在重试…")).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "95");
 
-    // Settle getCurrentSystemUpgrade to SUCCEEDED and confirm progress reaches 100% with no further setup-status polling
+    // Settle getCurrentSystemUpgrade to SUCCEEDED and confirm progress panel collapses to a clean success alert
     const callsAfterReconnect = setupStatusSpy.mock.calls.length;
     resolveSettledUpgrade({ job: makeJob({ status: "SUCCEEDED", stage: "SUCCEEDED", progressPercent: 100 }) });
-    await waitFor(() => expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100"), { timeout: 6_000 });
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument(), { timeout: 6_000 });
+    expect(screen.queryByText(/从 .* 升级至/)).not.toBeInTheDocument();
+    expect(screen.getByText("服务已重新上线，请刷新页面以加载新版本。")).toBeInTheDocument();
     expect(screen.queryByText("服务正在重启以应用新版本，正在等待恢复连接…")).not.toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 2_200));
     expect(setupStatusSpy).toHaveBeenCalledTimes(callsAfterReconnect);
@@ -346,6 +347,9 @@ describe("SystemUpdatesPage", () => {
 
     renderPage();
     expect(await screen.findByText("已成功升级到 1.2.0。")).toBeInTheDocument();
+    expect(screen.queryByText(/从 .* 升级至/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("当前已运行所选渠道的最新版本。")).not.toBeInTheDocument();
     await waitFor(() => expect(currentUpgradeSpy).toHaveBeenCalledTimes(1));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));

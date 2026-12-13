@@ -1,5 +1,6 @@
 package com.elexvx.humite.reading;
 
+import com.elexvx.humite.catalog.BookFile;
 import com.elexvx.humite.catalog.BookRepository;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.filemanagement.FileLeaseRepository;
@@ -15,15 +16,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.security.Principal;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpMethod;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,20 +35,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/books/{bookId}")
 public class ReadingController {
     private final BookRepository books;
-    private final LibraryRootRepository roots;
     private final UserRepository users;
     private final ReadingRepository positions;
-    private final FileLeaseRepository leases;
-    private final PathPolicy pathPolicy;
+    private final BookReadingContentSupport transfer;
 
     public ReadingController(BookRepository books, LibraryRootRepository roots, UserRepository users,
                              ReadingRepository positions, FileLeaseRepository leases, PathPolicy pathPolicy) {
         this.books = books;
-        this.roots = roots;
         this.users = users;
         this.positions = positions;
-        this.leases = leases;
-        this.pathPolicy = pathPolicy;
+        this.transfer = new BookReadingContentSupport(books, roots, leases, pathPolicy);
     }
 
     @GetMapping("/position")
@@ -84,8 +77,9 @@ public class ReadingController {
     void content(@PathVariable UUID bookId,
                  @RequestHeader(value = HttpHeaders.RANGE, required = false) String range,
                  HttpServletRequest request,
-                 HttpServletResponse response) throws Exception {
-        streamContent(bookId, range, request, response, false);
+                 HttpServletResponse response,
+                 Principal principal) throws Exception {
+        streamContent(bookId, range, request, response, false, principal);
     }
 
     /** Explicit attachment endpoint with its own permission; reader streaming remains governed by reader.read. */
@@ -93,39 +87,35 @@ public class ReadingController {
     void download(@PathVariable UUID bookId,
                   @RequestHeader(value = HttpHeaders.RANGE, required = false) String range,
                   HttpServletRequest request,
-                  HttpServletResponse response) throws Exception {
-        streamContent(bookId, range, request, response, true);
+                  HttpServletResponse response,
+                  Principal principal) throws Exception {
+        streamContent(bookId, range, request, response, true, principal);
+    }
+
+    @GetMapping("/readable-text")
+    ReadableContentSupport.ReadableBook readableText(@PathVariable UUID bookId, Principal principal) throws Exception {
+        var file = transfer.requireBookFile(bookId);
+        var summary = books.findSummary(userId(principal), bookId).orElse(null);
+        return transfer.readText(file, summary == null ? null : summary.title(), "readable:" + userId(principal));
+    }
+
+    @GetMapping("/pages/{index}")
+    org.springframework.http.ResponseEntity<byte[]> comicPage(@PathVariable UUID bookId, @PathVariable int index,
+                                                              Principal principal) throws Exception {
+        return transfer.readComicPage(transfer.requireBookFile(bookId), index, "comic:" + userId(principal));
     }
 
     private void streamContent(UUID bookId, String range, HttpServletRequest request,
-                               HttpServletResponse response, boolean attachment) throws Exception {
-        var file = books.findPreferredFile(bookId)
-                .orElseThrow(() -> ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.reading.book_file_not_found"));
-        String holder = "http:" + request.getSession().getId() + ":" + UUID.randomUUID();
-        var lease = leases.acquireRead(file.id(), holder, Duration.ofMinutes(15));
-        Path path;
-        long size;
-        BookContentResponse.ByteRange selected;
-        try {
-            var root = roots.findById(file.libraryRootId()).orElseThrow();
-            Path rootPath = Path.of(root.canonicalPath() == null ? root.configuredPath() : root.canonicalPath());
-            path = pathPolicy.resolveExisting(rootPath, file.relativePath());
-            size = java.nio.file.Files.size(path);
-            selected = BookContentResponse.select(response, range, size);
-        } catch (Exception exception) {
-            leases.release(lease);
-            throw exception;
+                               HttpServletResponse response, boolean attachment, Principal principal) throws Exception {
+        BookFile file = transfer.requireBookFile(bookId);
+        String filename = null;
+        if (attachment) {
+            var summary = books.findSummary(userId(principal), bookId).orElse(null);
+            filename = summary != null
+                    ? com.elexvx.humite.filemanagement.BookPlacementPath.filename(summary.title(), summary.author(), file.format(), null)
+                    : "book-" + bookId + "." + file.format().extension();
         }
-        try {
-            if (attachment) {
-                String filename = "book-" + bookId + "." + file.format().name().toLowerCase(java.util.Locale.ROOT);
-                response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString());
-        }
-            BookContentResponse.write(response, path, file.format(), selected, size,
-                    HttpMethod.HEAD.matches(request.getMethod()));
-        } finally {
-            leases.release(lease);
-        }
+        transfer.streamContent(file, "http:" + request.getSession().getId(), range, request, response, filename);
     }
 
     private UUID userId(Principal principal) {

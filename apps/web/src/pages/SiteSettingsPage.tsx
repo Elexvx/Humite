@@ -144,21 +144,6 @@ function SiteSettingsForm({ initial, canEdit, onSaved }: {
         </div>
       </Stack>
       <Stack className="bk-settings-card" spacing={2}>
-        <SectionHeader title={t("settings.site.optionalFeatures")} />
-        <div className="bk-settings-toggle-list">
-          <div className="bk-settings-toggle-row">
-            <Typography sx={{ minWidth: 0 }}>{t("settings.site.virtualLibraryEnabled")}</Typography>
-            <Switch
-              checked={form.virtualLibraryEnabled}
-              disabled={!canEdit}
-              sx={{ flexShrink: 0 }}
-              slotProps={{ input: { "aria-label": t("settings.site.virtualLibraryEnabled") } }}
-              onChange={(_, checked) => scheduleUpdate("virtualLibraryEnabled", checked, true)}
-            />
-          </div>
-        </div>
-      </Stack>
-      <Stack className="bk-settings-card" spacing={2}>
         <SectionHeader title={t("settings.site.domainAndSearch")} />
         <div className="bk-settings-field-grid">
           {field("publicUrl", t("settings.site.publicUrl"), 255, t("settings.site.publicUrlHelper"))}

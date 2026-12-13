@@ -61,10 +61,12 @@ public class PublicWebFetcher {
             .disableAutomaticRetries()
             .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
                 .setDnsResolver(new PublicArticleDnsResolver())
+                .setDefaultConnectionConfig(org.apache.hc.client5.http.config.ConnectionConfig.custom()
+                    .setConnectTimeout(Timeout.ofSeconds(CONNECTION_TIMEOUT_SECONDS))
+                    .build())
                 .build())
             .setDefaultRequestConfig(RequestConfig.custom()
                 .setConnectionRequestTimeout(Timeout.ofSeconds(CONNECTION_TIMEOUT_SECONDS))
-                .setConnectTimeout(Timeout.ofSeconds(CONNECTION_TIMEOUT_SECONDS))
                 .setResponseTimeout(Timeout.ofSeconds(RESPONSE_TIMEOUT_SECONDS))
                 .build())
             .build();
@@ -179,8 +181,8 @@ public class PublicWebFetcher {
             }
         }
 
-        boolean standardIpv4 = !ipv6 && InetAddressUtils.isIPv4Address(literal);
-        boolean standardIpv6 = ipv6 && InetAddressUtils.isIPv6Address(literal);
+        boolean standardIpv4 = !ipv6 && InetAddressUtils.isIPv4(literal);
+        boolean standardIpv6 = ipv6 && InetAddressUtils.isIPv6(literal);
         if (standardIpv4 || standardIpv6) {
             try {
                 validateAddress(InetAddress.getByName(literal));

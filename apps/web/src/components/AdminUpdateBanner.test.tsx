@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, resetDemoSystemUpdateState } from "../api/client";
@@ -94,11 +94,12 @@ describe("AdminUpdateBanner", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it("never queries system updates or renders banner for anonymous, MEMBER, or view-revoked ADMIN", () => {
-    const statusSpy = vi.spyOn(api, "getSystemUpdateStatus");
+  it("never queries system updates or renders banner for anonymous or MEMBER without view grant", async () => {
+    const statusSpy = vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(makeAvailableStatus());
 
     authState.signedIn = false;
     const anon = renderBanner();
@@ -121,18 +122,25 @@ describe("AdminUpdateBanner", () => {
       JSON.stringify({
         revision: 1,
         grants: {
-          OWNER: defaultGrants("OWNER"),
-          ADMIN: defaultGrants("ADMIN").filter((code) => code !== "settings.updates.view"),
           MEMBER: defaultGrants("MEMBER"),
+          GUEST: defaultGrants("GUEST"),
         },
       }),
     );
-    renderBanner();
-    expect(statusSpy).not.toHaveBeenCalled();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    renderBanner("zh-CN");
+    expect(await screen.findByText("发现新版本 1.2.0（当前 1.0.0）")).toBeInTheDocument();
   });
 
-  it("renders banner with prerelease tag, opens sanitized release notes modal, and navigates to settings", async () => {
+function closeNotificationBubble(labelNode: HTMLElement) {
+  const notice = labelNode.closest(".ant-notification-notice");
+  const closeButton = notice?.querySelector<HTMLButtonElement>("button.ant-notification-notice-close, a.ant-notification-notice-close");
+  if (!closeButton) {
+    throw new Error("Notification close button not found");
+  }
+  fireEvent.click(closeButton);
+}
+
+  it("renders bubble with prerelease tag, omits view/dismiss action buttons, and navigates to settings", async () => {
     vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(
       makeAvailableStatus({
         latestRelease: {
@@ -150,140 +158,66 @@ describe("AdminUpdateBanner", () => {
     renderBanner("zh-CN");
 
     expect(await screen.findByText("发现新版本 1.3.0-rc.1（当前 1.0.0）")).toBeInTheDocument();
+    expect(screen.getByText("发现新版本 1.3.0-rc.1（当前 1.0.0）").closest(".ant-notification-notice")).not.toBeNull();
     expect(screen.getByText("预发布版")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "查看更新" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "忽略此版本" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "查看更新" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("RC Notes");
-    expect(dialog.querySelector("script")).toBeNull();
-    expect(screen.getByRole("link", { name: "在 GitHub 查看" })).toHaveAttribute(
-      "href",
-      "https://github.com/johntao2004/Humite/releases/tag/v1.3.0-rc.1",
-    );
-
-    fireEvent.click(screen.getAllByRole("button", { name: "前往系统更新" }).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: "前往系统更新" }));
     await waitFor(() => {
       expect(screen.getByTestId("location")).toHaveTextContent("/settings#system/updates");
     });
+    expect(screen.queryByText("发现新版本 1.3.0-rc.1（当前 1.0.0）")).not.toBeInTheDocument();
   });
 
-  it("dismisses via backend API for managers and re-appears only when a newer tag arrives", async () => {
+  it("auto-dismisses the bubble after timeout without calling backend dismiss API", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(makeAvailableStatus());
+    const dismissSpy = vi.spyOn(api, "dismissSystemUpdate");
+
+    renderBanner();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText("发现新版本 1.2.0（当前 1.0.0）")).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_500);
+    });
+    expect(screen.queryByText("发现新版本 1.2.0（当前 1.0.0）")).not.toBeInTheDocument();
+    expect(dismissSpy).not.toHaveBeenCalled();
+  });
+
+  it("hides bubble when closed manually and re-surfaces when a newer tag arrives", async () => {
     const base = makeAvailableStatus();
     const getSpy = vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(base);
-    const dismissSpy = vi.spyOn(api, "dismissSystemUpdate").mockResolvedValue({
-      ...base,
-      dismissedTag: "v1.2.0",
-    });
+    const dismissSpy = vi.spyOn(api, "dismissSystemUpdate");
 
     const first = renderBanner();
-    expect(await screen.findByText("发现新版本 1.2.0（当前 1.0.0）")).toBeInTheDocument();
+    const noticeText = await screen.findByText("发现新版本 1.2.0（当前 1.0.0）");
 
-    fireEvent.click(screen.getByRole("button", { name: "忽略此版本" }));
-    await waitFor(() => expect(dismissSpy).toHaveBeenCalledWith("v1.2.0"));
+    closeNotificationBubble(noticeText);
     await waitFor(() => {
       expect(screen.queryByText("发现新版本 1.2.0（当前 1.0.0）")).not.toBeInTheDocument();
     });
+    expect(dismissSpy).not.toHaveBeenCalled();
     first.unmount();
 
     getSpy.mockResolvedValue({
       ...base,
-      dismissedTag: "v1.2.0",
       latestRelease: { ...base.latestRelease!, tagName: "v1.4.0", version: "1.4.0" },
     });
     renderBanner();
     expect(await screen.findByText("发现新版本 1.4.0（当前 1.0.0）")).toBeInTheDocument();
   });
 
-  it("keeps banner visible and shows error alert when POST /dismiss fails", async () => {
-    vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(makeAvailableStatus());
-    const dismissSpy = vi.spyOn(api, "dismissSystemUpdate").mockRejectedValue(new Error("Dismiss failed"));
-
-    renderBanner("en");
-    expect(await screen.findByText("New version 1.2.0 available (current: 1.0.0)")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    await waitFor(() => expect(dismissSpy).toHaveBeenCalledWith("v1.2.0"));
-    expect(await screen.findByText("Dismiss failed")).toBeInTheDocument();
-    expect(screen.getByText("New version 1.2.0 available (current: 1.0.0)")).toBeInTheDocument();
-  });
-
-  it("falls back to local per-user dismissal for view-only admins without calling dismiss API", async () => {
-    authState.role = "ADMIN";
-    authState.id = "user-admin-ro";
-    sessionStorage.setItem(
-      "humite-demo-role-permissions",
-      JSON.stringify({
-        revision: 1,
-        grants: {
-          OWNER: defaultGrants("OWNER"),
-          ADMIN: defaultGrants("ADMIN").filter((code) => code !== "settings.updates.manage"),
-          MEMBER: defaultGrants("MEMBER"),
-        },
-      }),
+  it("suppresses bubble when backend already recorded dismissedTag for the same release", async () => {
+    vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(
+      makeAvailableStatus({ dismissedTag: "v1.2.0" }),
     );
 
-    vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(makeAvailableStatus());
-    const dismissSpy = vi.spyOn(api, "dismissSystemUpdate");
-
     renderBanner("en");
-    expect(await screen.findByText("New version 1.2.0 available (current: 1.0.0)")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    await waitFor(() => {
-      expect(screen.queryByText("New version 1.2.0 available (current: 1.0.0)")).not.toBeInTheDocument();
-    });
-    expect(dismissSpy).not.toHaveBeenCalled();
-  });
-
-  it("suppresses unsafe GitHub URLs, shows empty release notes fallback, and re-surfaces locally dismissed banner for newer tags", async () => {
-    authState.role = "ADMIN";
-    authState.id = "user-admin-ro-2";
-    sessionStorage.setItem(
-      "humite-demo-role-permissions",
-      JSON.stringify({
-        revision: 1,
-        grants: {
-          OWNER: defaultGrants("OWNER"),
-          ADMIN: defaultGrants("ADMIN").filter((code) => code !== "settings.updates.manage"),
-          MEMBER: defaultGrants("MEMBER"),
-        },
-      }),
-    );
-
-    const base = makeAvailableStatus({
-      latestRelease: {
-        tagName: "v1.2.0",
-        version: "1.2.0",
-        name: "Humite 1.2.0",
-        body: null,
-        htmlUrl: "javascript:alert(1)",
-        prerelease: false,
-        publishedAt: null,
-      },
-    });
-    const statusSpy = vi.spyOn(api, "getSystemUpdateStatus").mockResolvedValue(base);
-
-    const first = renderBanner("en");
-    expect(await screen.findByText("New version 1.2.0 available (current: 1.0.0)")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "View update" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("No release notes were provided for this release.");
-    expect(screen.queryByRole("link", { name: "View on GitHub" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
-
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    await waitFor(() => {
-      expect(screen.queryByText("New version 1.2.0 available (current: 1.0.0)")).not.toBeInTheDocument();
-    });
-    first.unmount();
-
-    // Newer tag supersedes local per-user dismissal
-    statusSpy.mockResolvedValue({
-      ...base,
-      latestRelease: { ...base.latestRelease!, tagName: "v1.4.0", version: "1.4.0" },
-    });
-    renderBanner("en");
-    expect(await screen.findByText("New version 1.4.0 available (current: 1.0.0)")).toBeInTheDocument();
+    await waitFor(() => expect(api.getSystemUpdateStatus).toHaveBeenCalled());
+    expect(screen.queryByText("New version 1.2.0 available (current: 1.0.0)")).not.toBeInTheDocument();
   });
 });

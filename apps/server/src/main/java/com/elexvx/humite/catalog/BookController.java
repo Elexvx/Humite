@@ -1,18 +1,27 @@
 package com.elexvx.humite.catalog;
 
+import com.elexvx.humite.catalog.BookStatusService.BookStatusRequest;
+import com.elexvx.humite.catalog.BookStatusService.BookStatusResponse;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.users.UserRepository;
-import java.security.Principal;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.security.Principal;
+import java.time.Duration;
+import java.util.Locale;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,15 +29,27 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Profile("api")
 @RequestMapping("/api/v1/books")
-// 私有目录读取入口，把当前用户传入查询以关联其阅读进度。
-// Private catalog read endpoints pass the current user into queries for personal reading progress.
+// 私有目录读取、封面缓存与阅读状态变更统一入口。
+// Unified private catalog controller handling reads, covers, and personal reading status updates.
 public class BookController {
     private final BookRepository books;
     private final UserRepository users;
+    private final BookStatusService statusService;
 
     public BookController(BookRepository books, UserRepository users) {
+        this(books, users, (BookStatusService) null);
+    }
+
+    @Autowired
+    public BookController(BookRepository books, UserRepository users,
+                          ObjectProvider<BookStatusService> statusServiceProvider) {
+        this(books, users, statusServiceProvider == null ? null : statusServiceProvider.getIfAvailable());
+    }
+
+    private BookController(BookRepository books, UserRepository users, BookStatusService statusService) {
         this.books = books;
         this.users = users;
+        this.statusService = statusService;
     }
 
     @GetMapping
@@ -55,9 +76,22 @@ public class BookController {
                 .orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found"));
     }
 
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("isAuthenticated()")
+    BookStatusResponse updateStatus(@PathVariable UUID id,
+                                    @RequestBody(required = false) BookStatusRequest input,
+                                    Principal principal) {
+        return statusService.updateStatus(id, input, principal);
+    }
+
     @GetMapping("/{id}/cover")
     ResponseEntity<FileSystemResource> cover(@PathVariable UUID id) {
-        var location = books.findCover(id).orElseThrow(() -> ApiException.localizedNotFound("COVER_NOT_FOUND", "error.cover.not_generated"));
+        return buildCoverResponse(books, id, CacheControl.maxAge(Duration.ofDays(30)).cachePrivate());
+    }
+
+    static ResponseEntity<FileSystemResource> buildCoverResponse(BookRepository books, UUID id, CacheControl cacheControl) {
+        var location = books.findCover(id)
+                .orElseThrow(() -> ApiException.localizedNotFound("COVER_NOT_FOUND", "error.cover.not_generated"));
         Path root;
         Path cover;
         try {
@@ -71,10 +105,10 @@ public class BookController {
         } catch (java.io.IOException exception) {
             throw ApiException.localizedNotFound("COVER_NOT_FOUND", "error.cover.cache_missing");
         }
-        String lower = cover.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        String lower = cover.getFileName().toString().toLowerCase(Locale.ROOT);
         MediaType type = lower.endsWith(".png") ? MediaType.IMAGE_PNG
                 : lower.endsWith(".webp") ? MediaType.parseMediaType("image/webp") : MediaType.IMAGE_JPEG;
-        return ResponseEntity.ok().contentType(type).cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(30)).cachePrivate())
+        return ResponseEntity.ok().contentType(type).cacheControl(cacheControl)
                 .body(new FileSystemResource(cover));
     }
 

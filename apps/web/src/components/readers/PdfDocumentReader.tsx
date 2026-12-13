@@ -31,6 +31,7 @@ import { ReaderFootnotePopover, type ReaderFootnotePopoverData } from "./ReaderF
 import { readerSelectionFromRect, type ReaderSelection, type TocItem } from "./types";
 import { useReaderPageLayout } from "./use-reader-page-layout";
 import { usePageTurnTransition } from "./use-page-turn-transition";
+import { sanitizeCssFontUrl, sanitizeCssPrimaryFontFamilyName } from "./reader-fonts";
 
 GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -342,39 +343,6 @@ export function remapPdfSourceTarget(
   return start === undefined
     ? null
     : { ...target, virtualPageIndex: Math.min(Math.max(0, totalCount - 1), start + target.offset) };
-}
-
-const UNSAFE_CSS_FONT_CHARS = new Set(['"', "'", "\\", "{", "}", ";", "(", ")", "<", ">"]);
-
-function isControlChar(ch: string): boolean {
-  const code = ch.codePointAt(0) ?? 0;
-  return code <= 0x1f || code === 0x7f;
-}
-
-function sanitizeCssFontFamilyName(rawFontFamily: string): string | null {
-  const firstToken = rawFontFamily.split(",")[0]?.trim() ?? "";
-  const unquoted = firstToken.replace(/^["']|["']$/gu, "");
-  const cleaned = [...unquoted].filter((ch) => !isControlChar(ch) && !UNSAFE_CSS_FONT_CHARS.has(ch)).join("").trim();
-  return cleaned || null;
-}
-
-function sanitizeCssFontUrl(rawUrl?: string): string | null {
-  if (!rawUrl) return null;
-  const trimmed = rawUrl.trim();
-  if (!trimmed || [...trimmed].some((ch) => isControlChar(ch) || /\s/u.test(ch) || UNSAFE_CSS_FONT_CHARS.has(ch))) {
-    return null;
-  }
-  if (trimmed.startsWith("//")) return null;
-  try {
-    const base = typeof window !== "undefined" ? window.location.origin : "http://localhost";
-    const parsed = new URL(trimmed, base);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:" && parsed.protocol !== "blob:") {
-      return null;
-    }
-  } catch {
-    return null;
-  }
-  return trimmed;
 }
 
 type PdfErrorState = { kind: "key"; key: "openError" | "parseError" } | { kind: "raw"; message: string } | null;
@@ -964,7 +932,7 @@ export default function PdfDocumentReader({ bookId, annotations, theme, fontSize
 
   const customFontFaceRule = useMemo(() => {
     const safeUrl = sanitizeCssFontUrl(fontSourceUrl);
-    const safeFamily = sanitizeCssFontFamilyName(fontFamily);
+    const safeFamily = sanitizeCssPrimaryFontFamilyName(fontFamily);
     if (!safeUrl || !safeFamily) return null;
     return `@font-face { font-family: "${safeFamily}"; src: url("${safeUrl}"); font-display: swap; }`;
   }, [fontFamily, fontSourceUrl]);

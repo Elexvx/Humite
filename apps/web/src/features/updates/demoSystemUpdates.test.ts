@@ -64,6 +64,7 @@ describe("SemVer helper & demo mode system updates API", () => {
     await expect(api.getSystemUpdateStatus()).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
     await expect(api.checkSystemUpdates()).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
 
+    // ADMIN always has full permissions in demo mode regardless of stored partial policy.
     signInDemo("ADMIN");
     sessionStorage.setItem(
       "humite-demo-role-permissions",
@@ -71,8 +72,26 @@ describe("SemVer helper & demo mode system updates API", () => {
         revision: 1,
         grants: {
           OWNER: defaultGrants("OWNER"),
-          ADMIN: defaultGrants("ADMIN").filter((code) => code !== "settings.updates.manage"),
+          ADMIN: [],
           MEMBER: defaultGrants("MEMBER"),
+          GUEST: defaultGrants("GUEST"),
+        },
+      }),
+    );
+    const adminStatus = await api.getSystemUpdateStatus();
+    expect(adminStatus.currentVersion).toBe("1.0.0");
+
+    // MEMBER enforces granular view-only vs full manage vs denied grants from demoRolePolicy.
+    signInDemo("MEMBER");
+    sessionStorage.setItem(
+      "humite-demo-role-permissions",
+      JSON.stringify({
+        revision: 2,
+        grants: {
+          OWNER: defaultGrants("OWNER"),
+          ADMIN: defaultGrants("ADMIN"),
+          MEMBER: [...defaultGrants("MEMBER"), "settings.updates.view"],
+          GUEST: defaultGrants("GUEST"),
         },
       }),
     );
@@ -83,21 +102,6 @@ describe("SemVer helper & demo mode system updates API", () => {
     await expect(api.dismissSystemUpdate("v1.1.0")).rejects.toMatchObject({ status: 403 });
     await expect(api.triggerSystemUpgrade("v1.1.0")).rejects.toMatchObject({ status: 403 });
 
-    sessionStorage.setItem(
-      "humite-demo-role-permissions",
-      JSON.stringify({
-        revision: 2,
-        grants: {
-          OWNER: defaultGrants("OWNER"),
-          ADMIN: defaultGrants("ADMIN").filter((code) => code !== "settings.updates.view" && code !== "settings.updates.manage"),
-          MEMBER: defaultGrants("MEMBER"),
-        },
-      }),
-    );
-    await expect(api.getSystemUpdateStatus()).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
-    await expect(api.getCurrentSystemUpgrade()).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
-
-    signInDemo("MEMBER");
     sessionStorage.setItem(
       "humite-demo-role-permissions",
       JSON.stringify({
@@ -112,6 +116,7 @@ describe("SemVer helper & demo mode system updates API", () => {
     );
     const delegatedMemberStatus = await api.getSystemUpdateStatus();
     expect(delegatedMemberStatus.currentVersion).toBe("1.0.0");
+    await expect(api.checkSystemUpdates()).resolves.toMatchObject({ currentVersion: "1.0.0" });
   });
 
   it("exercises full demo update lifecycle: settings, check, dismiss validation, restricted 409, and simulated upgrade progression", async () => {

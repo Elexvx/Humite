@@ -20,7 +20,8 @@ coverage/
 
 # Local environment overrides and editor recovery files.
 .env.*
-!.env.example
 *.swp
 *.swo
 *~
+*.fpk
+dist-fpk/

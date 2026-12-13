@@ -3,6 +3,7 @@ import { getActiveLocale } from "../i18n/active-locale";
 import { translate } from "../i18n/messages";
 import { DEFAULT_LOCALE } from "../i18n/types";
 import type {
+  AdvancedSettings,
   AiProviderModelOption,
   AiSettings,
   AppLocale,
@@ -191,6 +192,18 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   copyright: "",
   contactEmail: "",
   defaultLanguage: DEFAULT_LOCALE,
+};
+
+export const DEFAULT_ADVANCED_SETTINGS: AdvancedSettings = {
+  virtualLibraryEnabled: true,
+  uploadMaxFileSizeBytes: 2147483648,
+  uploadMaxBatchFiles: 20,
+  uploadRetentionHours: 24,
+  uploadMaxCoverSizeBytes: 20971520,
+  fontMaxFileSizeBytes: 26214400,
+  recycleBinRetentionDays: 30,
+  fileVersionsRetentionDays: 30,
+  updatesManifestUrl: "",
 };
 
 export function getDemoLibraryRoots(locale: AppLocale = getActiveLocale()): LibraryRoot[] {

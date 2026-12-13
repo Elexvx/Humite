@@ -15,6 +15,7 @@ public class UploadPrecheckService {
     private final BookRepository books;
     private final RolePermissionService permissions;
     private final HumiteProperties properties;
+    private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
 
     public UploadPrecheckService(BookUploadRepository uploads, BookRepository books,
                                  RolePermissionService permissions, HumiteProperties properties) {
@@ -24,11 +25,19 @@ public class UploadPrecheckService {
         this.properties = properties;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAdvancedSettings(com.elexvx.humite.users.AdvancedSettingsService advancedSettings) {
+        this.advancedSettings = advancedSettings;
+    }
+
     public Match check(String fingerprint, long sizeBytes, Principal principal) {
         permissions.require(principal, "library.upload");
         var actor = permissions.actor(principal);
+        long maxFileSize = advancedSettings != null
+                ? advancedSettings.uploadMaxFileSizeBytes()
+                : properties.upload().maxFileSize();
         if (fingerprint == null || !fingerprint.matches("sha256:[0-9a-f]{64}")
-                || sizeBytes <= 0 || sizeBytes > properties.upload().maxFileSize()) {
+                || sizeBytes <= 0 || sizeBytes > maxFileSize) {
             throw ApiException.localizedBadRequest("INVALID_UPLOAD_PRECHECK", "error.upload.precheck_invalid");
         }
         // The regular catalog is shared by library.view users. Never probe vault or unavailable files.

@@ -106,7 +106,7 @@ function hasDemoUpdatePermission(
   permission: "settings.updates.view" | "settings.updates.manage",
 ): boolean {
   if (!user) return false;
-  if (user.role === "OWNER") return true;
+  if (user.role === "OWNER" || user.role === "ADMIN") return true;
   try {
     const stored = sessionStorage.getItem("humite-demo-role-permissions");
     if (stored) {
@@ -119,7 +119,7 @@ function hasDemoUpdatePermission(
   } catch {
     // Fall back to default role grants when sessionStorage is unavailable or invalid.
   }
-  return user.role === "ADMIN";
+  return false;
 }
 
 export async function demoGetSystemUpdateStatus(user: SessionUser | null): Promise<SystemUpdateStatusView> {

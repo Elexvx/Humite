@@ -26,6 +26,7 @@ vi.mock("./MailSettingsPage", () => ({ MailSettingsPage: () => <p>邮件面板</
 vi.mock("./SiteSettingsPage", () => ({ SiteSettingsPage: () => <p>网站面板</p> }));
 vi.mock("./SystemUpdatesPage", () => ({ SystemUpdatesPage: () => <p>系统更新面板</p> }));
 vi.mock("./SystemAboutPage", () => ({ SystemAboutPage: () => <p>关于面板</p> }));
+vi.mock("./AdvancedSettingsPage", () => ({ AdvancedSettingsPage: () => <p>高级设置面板</p> }));
 
 function History() {
   const location = useLocation(); const navigate = useNavigate();
@@ -67,10 +68,13 @@ it("places file tasks and the recycle bin under catalog management", async () =>
   expect(within(group).getAllByRole("tab").map(tab => tab.textContent)).toEqual(["用户列表", "角色权限"]);
 });
 
-it("keeps owner-only services hidden from administrators including direct legacy hashes", async () => {
+it("grants administrators full settings access automatically while keeping members out of administrative hashes", async () => {
   const owner = renderSettings("/settings#mail");
   expect(await screen.findByText("邮件面板")).toBeInTheDocument(); owner.unmount();
   authState.role = "ADMIN";
+  const admin = renderSettings("/settings#services/mail");
+  expect(await screen.findByText("邮件面板")).toBeInTheDocument(); admin.unmount();
+  authState.role = "MEMBER";
   renderSettings("/settings#services/mail");
   expect(await screen.findByRole("heading", {level: 1, name: "403"})).toBeInTheDocument();
   expect(screen.queryByText("邮件面板")).not.toBeInTheDocument();
@@ -100,6 +104,7 @@ it.each([
   ["#system/updates", "系统更新面板", "#system/updates"],
   ["#about", "关于面板", "#system/about"],
   ["#system/about", "关于面板", "#system/about"],
+  ["#advanced", "高级设置面板", "#advanced"],
 ])("retains bookmarked panel %s", async (hash, panel, canonical) => {
   renderSettings(`/settings${hash}`);
   expect(await screen.findByText(panel)).toBeInTheDocument();
@@ -114,7 +119,7 @@ it.each([["#recovery-email", "/profile"], ["#display-books", "/library"]])("pres
 it("opens catalog management by default", async () => {
   renderSettings("/settings");
   expect(await screen.findByText("书库面板")).toBeInTheDocument();
-  expect(screen.getAllByRole("tab").slice(0, 6).map(tab => tab.textContent)).toEqual(["馆藏文件", "用户权限", "登录安全", "网站阅读", "外部服务", "系统更新"]);
+  expect(screen.getAllByRole("tab").slice(0, 7).map(tab => tab.textContent)).toEqual(["馆藏文件", "用户权限", "登录安全", "网站阅读", "外部服务", "系统更新", "高级设置"]);
 });
 
 it("allows administrators to view system updates and about while denying members", async () => {
@@ -172,13 +177,14 @@ it("localizes SettingsPage title, groups, subsections, and aria-labels in Englis
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Settings sections" })).toBeInTheDocument();
   expect(screen.getByRole("navigation", { name: "Settings groups" })).toBeInTheDocument();
-  expect(screen.getAllByRole("tab").slice(0, 6).map(tab => tab.textContent)).toEqual([
+  expect(screen.getAllByRole("tab").slice(0, 7).map(tab => tab.textContent)).toEqual([
     "Catalog & Files",
     "Users & Permissions",
     "Sign-in & Security",
     "Website & Reading",
     "External Services",
     "System & Updates",
+    "Advanced Settings",
   ]);
   const usersRegion = screen.getByRole("region", { name: "Users & Permissions" });
   expect(within(usersRegion).getByRole("tablist", { name: "Users & Permissions subsections" })).toBeInTheDocument();

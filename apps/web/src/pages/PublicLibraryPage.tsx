@@ -7,7 +7,7 @@ import { useAuth } from "../auth/AuthContext";
 import { usePermissions } from "../auth/permissions";
 import { BookCardPresentation } from "../components/BookCardPresentation";
 import { LibraryCatalogView, useCatalogInfiniteQuery } from "../components/LibraryCatalogView";
-import type { DisplayBook } from "../domain/types";
+import type { BookFormat, DisplayBook } from "../domain/types";
 import { useCatalogFilterParams } from "../hooks/useCatalogFilterParams";
 import { useI18n } from "../i18n/I18nContext";
 
@@ -33,7 +33,7 @@ export function PublicLibraryPage() {
       q: deferredQuery.trim() || undefined,
       categoryId: categoryId || undefined,
       subjectCode: subjectCode || undefined,
-      format: format === "ALL" ? undefined : format as "EPUB" | "PDF",
+      format: format === "ALL" ? undefined : format as BookFormat,
       sort,
       cursor: pageParam,
       limit: 36,

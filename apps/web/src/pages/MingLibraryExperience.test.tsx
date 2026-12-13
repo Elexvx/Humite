@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({refresh: vi.fn(), publicRefresh: vi.fn()}));
 vi.mock('./virtual-library-query', async original => ({
   ...await original<typeof import('./virtual-library-query')>(), refreshVirtualLibraryBooks: state.refresh, fetchPublicVirtualLibraryBooks: state.publicRefresh,
 }));
-function Location() { const location = useLocation(); return <output aria-label="当前路径">{location.pathname}</output>; }
+function Location() { const location = useLocation(); return <><output aria-label="当前路径">{location.pathname}</output><output aria-label="路由状态">{JSON.stringify(location.state)}</output></>; }
 function Logout() { const { logout } = useAuth(); return <button onClick={() => void logout()}>退出验证</button>; }
 function renderScene() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -171,4 +171,21 @@ it('refetches and re-localizes 403 RequestErrorPage on live locale switch', asyn
 
   expect(await screen.findByText('Reason: You do not have permission to access the 3D library.')).toBeInTheDocument();
   expect(screen.queryByText(/当前账户无权访问/)).not.toBeInTheDocument();
+});
+
+it('navigates to library upload prompt when the 3D scene requests adding books', async () => {
+  renderScene();
+  const frame = await sceneFrame();
+  message(frame, { type: 'add-books' });
+  expect(screen.getByLabelText('当前路径')).toHaveTextContent('/library/all');
+  expect(screen.getByLabelText('路由状态')).toHaveTextContent('{"openUpload":true}');
+});
+
+it('navigates anonymous visitors to public library without upload modal on add-books', async () => {
+  sessionStorage.clear();
+  renderScene();
+  const frame = await sceneFrame();
+  message(frame, { type: 'add-books' });
+  expect(screen.getByLabelText('当前路径')).toHaveTextContent('/library');
+  expect(screen.getByLabelText('路由状态')).toHaveTextContent('null');
 });

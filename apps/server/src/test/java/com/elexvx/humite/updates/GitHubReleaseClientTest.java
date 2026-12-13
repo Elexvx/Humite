@@ -606,6 +606,81 @@ class GitHubReleaseClientTest {
         assertThat(xxeOutcome.errorCode()).isEqualTo("GITHUB_INVALID_PAYLOAD");
     }
 
+    @Test
+    void enrichesChangelogOnlyReleaseNotesFromCommitAtomFeed() throws Exception {
+        String manifest = """
+                {
+                  "schemaVersion": 1,
+                  "repository": "johntao2004/Humite",
+                  "stable": {
+                    "tagName": "v1.1.2",
+                    "version": "1.1.2",
+                    "name": "Humite v1.1.2",
+                    "body": "**Full Changelog**: https://github.com/johntao2004/Humite/compare/v1.1.1...v1.1.2",
+                    "htmlUrl": "https://github.com/johntao2004/Humite/releases/tag/v1.1.2",
+                    "prerelease": false,
+                    "publishedAt": "2026-12-06T20:04:37Z"
+                  },
+                  "releases": []
+                }
+                """;
+        String headCommitsAtom = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <feed xmlns="http://www.w3.org/2005/Atom">
+                  <entry>
+                    <id>tag:github.com,2008:Grit::Commit/239d1c4354df5bf9d45c439c3f6cb0a83c5b02c3</id>
+                    <link rel="alternate" href="https://github.com/johntao2004/Humite/commit/239d1c4354df5bf9d45c439c3f6cb0a83c5b02c3"/>
+                    <title>fix(docker,updates): bake image version…</title>
+                    <content type="html">&lt;pre&gt;fix(docker,updates): bake image version into /app/VERSION&lt;/pre&gt;</content>
+                  </entry>
+                  <entry>
+                    <id>tag:github.com,2008:Grit::Commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608</id>
+                    <link rel="alternate" href="https://github.com/johntao2004/Humite/commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608"/>
+                    <title>ci(docker,web): merge current release</title>
+                    <content type="html">&lt;pre&gt;ci(docker,web): merge current release&lt;/pre&gt;</content>
+                  </entry>
+                </feed>
+                """;
+        String baseCommitsAtom = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <feed xmlns="http://www.w3.org/2005/Atom">
+                  <entry>
+                    <id>tag:github.com,2008:Grit::Commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608</id>
+                    <link rel="alternate" href="https://github.com/johntao2004/Humite/commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608"/>
+                    <title>ci(docker,web): merge current release</title>
+                    <content type="html">&lt;pre&gt;ci(docker,web): merge current release&lt;/pre&gt;</content>
+                  </entry>
+                </feed>
+                """;
+
+        var http = mock(HttpClient.class);
+        when(http.send(any(HttpRequest.class), ArgumentMatchers.<HttpResponse.BodyHandler<InputStream>>any()))
+                .thenAnswer(inv -> {
+                    HttpRequest req = inv.getArgument(0);
+                    String url = req.uri().toString();
+                    if (url.endsWith("/updates.json")) {
+                        return textResponse(req, 200, manifest, Map.of("ETag", List.of("\"m-112\"")));
+                    }
+                    if (url.endsWith("/commits/v1.1.2.atom")) {
+                        return textResponse(req, 200, headCommitsAtom, Map.of());
+                    }
+                    if (url.endsWith("/commits/v1.1.1.atom")) {
+                        return textResponse(req, 200, baseCommitsAtom, Map.of());
+                    }
+                    return textResponse(req, 404, "", Map.of());
+                });
+
+        var client = new GitHubReleaseClient(properties("https://api.github.com", ""), json, http, FIXED_CLOCK, true);
+        FetchOutcome outcome = client.fetchLatest(UpdateChannel.STABLE, null);
+
+        assertThat(outcome.status()).isEqualTo(FetchStatus.OK);
+        assertThat(outcome.latestRelease()).isNotNull();
+        assertThat(outcome.latestRelease().body())
+                .contains("- fix(docker,updates): bake image version into /app/VERSION ([`239d1c4`](https://github.com/johntao2004/Humite/commit/239d1c4354df5bf9d45c439c3f6cb0a83c5b02c3))")
+                .contains("**Full Changelog**: https://github.com/johntao2004/Humite/compare/v1.1.1...v1.1.2")
+                .doesNotContain("merge current release");
+    }
+
     private static HumiteProperties properties(String baseUrl, String token) {
         var updates = new HumiteProperties.Updates(
                 "johntao2004", "Humite", baseUrl, token, "", null,

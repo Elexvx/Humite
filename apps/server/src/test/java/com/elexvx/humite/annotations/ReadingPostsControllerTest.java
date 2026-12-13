@@ -22,7 +22,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.elexvx.humite.articles.ArticleController;
-import com.elexvx.humite.articles.ArticleNotesController;
 import com.elexvx.humite.articles.ArticleNotesService;
 import com.elexvx.humite.articles.ArticleService;
 import com.elexvx.humite.auth.MustChangePasswordFilter;
@@ -64,7 +63,7 @@ class ReadingPostsControllerTest {
     @EnableWebSecurity
     @EnableWebMvc
     @Import({SecurityConfig.class, ApiExceptionHandler.class, ArticleController.class,
-        ArticleNotesController.class, ReadingPostsController.class})
+        ReadingPostsController.class})
     static class Config {
         @Bean SessionLifecycleService sessionLifecycle() {
             var service = mock(SessionLifecycleService.class);

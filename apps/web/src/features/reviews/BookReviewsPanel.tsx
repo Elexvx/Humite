@@ -24,14 +24,14 @@ export function BookReviewsPanel({ bookId, bookTitle }: { bookId: string; bookTi
   const query = useQuery({
     queryKey,
     queryFn: () => readingPosts.listBySource("BOOK", bookId),
-    enabled: Boolean(user) && can("notes.view"),
+    enabled: Boolean(user) && can("notes.posts.view"),
   });
   const [editor, setEditor] = useState<{ saved?: ReadingPost } | null>(null);
   const [notice, setNotice] = useState("");
   const open = (saved?: ReadingPost) => { setEditor({ saved }); setNotice(""); };
   const posts = query.data?.items ?? [];
 
-  if (!user || !can("notes.view")) return null;
+  if (!user || !can("notes.posts.view")) return null;
   return <Box component="section" aria-labelledby={headingId} sx={{ mt: 0, pt: `${tokens.spacing[5]}px`, borderTop: 1, borderColor: "divider", minWidth: 0 }}>
     <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", gap: `${tokens.spacing[3]}px`, mb: `${tokens.spacing[5]}px` }}>
       <Typography id={headingId} variant="h4" component="h2">{t("notes.reviews.heading")}</Typography>

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../auth/AuthContext";
+import { usePermissions } from "../../auth/permissions";
 import { AnnotationNoteMarkdown, annotationNotePlainText } from "../../components/AnnotationNoteMarkdown";
 import { BookCatalogEmptyState } from "../../components/BookCatalogEmptyState";
 import { tokens } from "../../theme/tokens";
@@ -30,6 +31,7 @@ export function NotesFeed({ kind }: { kind: PostFilter }) {
   const emptyStateCopy = useEmptyStateCopy();
   const labels = useMemo(() => getPostLabels(locale), [locale]);
   const { user } = useAuth();
+  const { can } = usePermissions();
   const isMobile = useIsMobileViewport();
   const [, setParams] = useSearchParams();
   const [source, setSource] = useState("ALL");
@@ -37,10 +39,14 @@ export function NotesFeed({ kind }: { kind: PostFilter }) {
   const [sort, setSort] = useState("recent");
   const [tag, setTag] = useState("ALL");
   const activeView = isMobile ? "cards" : view;
-  const books = useQuery({ queryKey: ["notes-feed-books", user?.id, locale], queryFn: listCompleteBookNotes, enabled: Boolean(user) && kind !== "ARTICLE" });
-  const articles = useQuery({ queryKey: ["article-notes", user?.id], queryFn: articleNotesApi.list, enabled: Boolean(user) && kind !== "BOOK" });
-  const posts = usePostCollection("ALL", kind === "ALL");
-  const catalog = useQuery({ queryKey: ["post-source-articles", user?.id], queryFn: articleCatalog.list, enabled: Boolean(user) && kind !== "BOOK" });
+  const booksEnabled = Boolean(user) && kind !== "ARTICLE" && can("notes.books.view");
+  const articlesEnabled = Boolean(user) && kind !== "BOOK" && can("notes.articles.view");
+  const postsEnabled = kind === "ALL" && can("notes.posts.view");
+  const catalogEnabled = Boolean(user) && kind !== "BOOK" && can("articles.view") && (articlesEnabled || postsEnabled);
+  const books = useQuery({ queryKey: ["notes-feed-books", user?.id, locale], queryFn: listCompleteBookNotes, enabled: booksEnabled });
+  const articles = useQuery({ queryKey: ["article-notes", user?.id], queryFn: articleNotesApi.list, enabled: articlesEnabled });
+  const posts = usePostCollection("ALL", postsEnabled);
+  const catalog = useQuery({ queryKey: ["post-source-articles", user?.id], queryFn: articleCatalog.list, enabled: catalogEnabled });
   const articleTags = useMemo(
     () => new Map((catalog.data ?? []).map(article => [article.id, article.tags.split(/[,，、;；\n]/u).map(value => value.trim()).filter(Boolean)])),
     [catalog.data],
@@ -70,8 +76,8 @@ export function NotesFeed({ kind }: { kind: PostFilter }) {
     next.delete("bookId"); next.delete("articleId");
     next.set(note.kind === "BOOK" ? "bookId" : "articleId", note.sourceId); return next;
   });
-  const pending = (kind !== "ARTICLE" && books.isPending) || (kind !== "BOOK" && articles.isPending) || (kind === "ALL" && posts.isPending);
-  const failed = (kind !== "ARTICLE" && books.isError) || (kind !== "BOOK" && articles.isError) || (kind === "ALL" && posts.isError);
+  const pending = (booksEnabled && books.isPending) || (articlesEnabled && articles.isPending) || (postsEnabled && posts.isPending);
+  const failed = (booksEnabled && books.isError) || (articlesEnabled && articles.isError) || (postsEnabled && posts.isError);
   const items = useMemo(() => [
     ...filtered.map(note => ({ key: `${note.kind}:${note.sourceId}:${note.id}`, time: note.updatedAt, content: <NoteCard note={note} onOpen={() => openSource(note)} /> })),
     ...postItems.map(post => ({ key: `post:${post.kind}:${post.id}`, time: post.updatedAt, content: <PostCard post={post} /> })),
@@ -87,7 +93,7 @@ export function NotesFeed({ kind }: { kind: PostFilter }) {
       {!isMobile && <Select label={t("notes.feed.viewLabel")} aria-label={t("notes.feed.viewLabel")} sx={{ minWidth: 0, width: "100%" }} value={view} onChange={event => setView(event.target.value)}><MenuItem value="cards">{t("notes.feed.viewCards")}</MenuItem><MenuItem value="table">{t("notes.feed.viewTable")}</MenuItem></Select>}
       </Box>
     </Box>
-    {pending ? <Box role="status" aria-label={kind === "ARTICLE" ? t("notes.feed.loadingArticles") : t("notes.feed.loadingAll")}><Skeleton active /></Box> : failed ? <Stack spacing={2}><Alert severity="error">{t("notes.feed.loadError")}</Alert><Button onClick={() => { if (kind !== "ARTICLE") void books.refetch(); if (kind !== "BOOK") void articles.refetch(); if (kind === "ALL") void posts.refetch(); }}>{t("common.retry")}</Button></Stack>
+    {pending ? <Box role="status" aria-label={kind === "ARTICLE" ? t("notes.feed.loadingArticles") : t("notes.feed.loadingAll")}><Skeleton active /></Box> : failed ? <Stack spacing={2}><Alert severity="error">{t("notes.feed.loadError")}</Alert><Button onClick={() => { if (booksEnabled) void books.refetch(); if (articlesEnabled) void articles.refetch(); if (postsEnabled) void posts.refetch(); }}>{t("common.retry")}</Button></Stack>
       : !items.length ? <BookCatalogEmptyState title={emptyStateCopy.readingNotes} />
         : activeView === "table" ? <>
           <DataTable<NoteRecord> key={`${kind}:${source}:${tag}:${sort}`} aria-label={t("notes.feed.tableAriaLabel")} rowKey={note => `${note.kind}:${note.sourceId}:${note.id}`} dataSource={filtered} scroll={{ x: tokens.layout.annotationCardMinWidth * 2 }} columns={[

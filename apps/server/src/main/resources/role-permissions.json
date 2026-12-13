@@ -143,7 +143,7 @@
       "GUEST"
     ],
     "requires": [
-      "library.view"
+      "library.details.view"
     ]
   },
   {
@@ -436,7 +436,8 @@
     "label": "永久清理文件",
     "kind": "action",
     "roles": [
-      "OWNER"
+      "OWNER",
+      "ADMIN"
     ],
     "requires": [
       "settings.recycle.view"
@@ -539,7 +540,8 @@
     "label": "修改注册、密码与会话策略",
     "kind": "action",
     "roles": [
-      "OWNER"
+      "OWNER",
+      "ADMIN"
     ],
     "requires": [
       "settings.security.view"
@@ -604,7 +606,8 @@
     "label": "访问网站设置",
     "kind": "page",
     "roles": [
-      "OWNER"
+      "OWNER",
+      "ADMIN"
     ],
     "requires": []
   },
@@ -615,10 +618,37 @@
     "label": "修改网站配置",
     "kind": "action",
     "roles": [
-      "OWNER"
+      "OWNER",
+      "ADMIN"
     ],
     "requires": [
       "settings.site.view"
+    ]
+  },
+  {
+    "code": "settings.advanced.view",
+    "groupKey": "settingsAdvanced",
+    "group": "高级设置",
+    "label": "访问高级设置",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.advanced.edit",
+    "groupKey": "settingsAdvanced",
+    "group": "高级设置",
+    "label": "修改高级设置",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.advanced.view"
     ]
   },
   {
@@ -628,7 +658,8 @@
     "label": "访问邮件服务",
     "kind": "page",
     "roles": [
-      "OWNER"
+      "OWNER",
+      "ADMIN"
     ],
     "requires": []
   },
@@ -639,7 +670,8 @@
     "label": "修改 SMTP 与发送配置测试邮件",
     "kind": "action",
     "roles": [
-      "OWNER"
+      "OWNER",
+      "ADMIN"
     ],
     "requires": [
       "settings.mail.view"
@@ -652,7 +684,8 @@
     "label": "配置角色权限与调整用户角色",
     "kind": "page",
     "roles": [
-      "OWNER"
+      "OWNER",
+      "ADMIN"
     ],
     "requires": []
   },
@@ -668,7 +701,9 @@
       "MEMBER",
       "GUEST"
     ],
-    "requires": []
+    "requires": [
+      "library.view"
+    ]
   },
   {
     "code": "library.search.view",
@@ -696,7 +731,9 @@
       "MEMBER",
       "GUEST"
     ],
-    "requires": []
+    "requires": [
+      "booklists.view"
+    ]
   },
   {
     "code": "articles.read",
@@ -709,7 +746,9 @@
       "ADMIN",
       "MEMBER"
     ],
-    "requires": []
+    "requires": [
+      "articles.view"
+    ]
   },
   {
     "code": "articles.annotate",
@@ -750,7 +789,9 @@
       "ADMIN",
       "MEMBER"
     ],
-    "requires": []
+    "requires": [
+      "articles.collections.view"
+    ]
   },
   {
     "code": "notes.books.view",
@@ -763,7 +804,9 @@
       "ADMIN",
       "MEMBER"
     ],
-    "requires": []
+    "requires": [
+      "notes.view"
+    ]
   },
   {
     "code": "notes.articles.view",
@@ -776,7 +819,9 @@
       "ADMIN",
       "MEMBER"
     ],
-    "requires": []
+    "requires": [
+      "notes.view"
+    ]
   },
   {
     "code": "notes.posts.view",
@@ -789,7 +834,9 @@
       "ADMIN",
       "MEMBER"
     ],
-    "requires": []
+    "requires": [
+      "notes.view"
+    ]
   },
   {
     "code": "settings.metadata.view",

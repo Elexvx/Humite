@@ -1,13 +1,22 @@
 import DOMPurify from "dompurify";
 import { marked, Renderer } from "marked";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
+import type { ReleaseSummaryView } from "../domain/types";
 import { highlightSanitizedCodeHtml } from "../features/content/code-highlighting";
 import "../features/content/content.css";
 import { getActiveLocale } from "../i18n/active-locale";
+import { formatDateTime } from "../i18n/format";
 import { useI18n } from "../i18n/I18nContext";
 import { translate } from "../i18n/messages";
 import type { AppLocale } from "../i18n/types";
-import { Box, mergeClassNames, Typography, type SxProps, type UiTheme } from "../ui/primitives";
+import { Button } from "../ui/buttons";
+import { Chip } from "../ui/feedback";
+import { Dialog, DialogActions, DialogContent, DialogTitle } from "../ui/overlays";
+import { Box, mergeClassNames, Stack, Typography, type SxProps, type UiTheme } from "../ui/primitives";
+
+export function isSafeExternalUrl(url: string | null | undefined): url is string {
+  return Boolean(url && /^https?:\/\//i.test(url));
+}
 
 export interface ReleaseNotesSanitizeLabels {
   checkboxDone?: string;
@@ -150,5 +159,64 @@ export function ReleaseNotesMarkdown({
       sx={sx}
       dangerouslySetInnerHTML={{ __html: html }}
     />
+  );
+}
+
+export function ReleaseNotesDialog({
+  open,
+  onClose,
+  release,
+  extraActions,
+}: {
+  open: boolean;
+  onClose: () => void;
+  release: ReleaseSummaryView;
+  extraActions?: ReactNode;
+}) {
+  const { locale, t } = useI18n();
+  const safeReleaseUrl = isSafeExternalUrl(release.htmlUrl) ? release.htmlUrl : null;
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
+      <DialogTitle>
+        {t("settings.updates.releaseNotes.title", { tag: release.name || release.tagName })}
+      </DialogTitle>
+      <DialogContent dividers>
+        <Stack spacing={2}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Chip size="small" variant="outlined" label={release.tagName} />
+            {release.prerelease && (
+              <Chip size="small" color="warning" label={t("settings.updates.banner.prereleaseTag")} />
+            )}
+            {release.publishedAt && (
+              <Typography variant="caption" color="text.secondary">
+                {t("settings.updates.releaseNotes.publishedAt", {
+                  date: formatDateTime(release.publishedAt, locale),
+                })}
+              </Typography>
+            )}
+          </Stack>
+          <ReleaseNotesMarkdown markdown={release.body ?? ""} />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        {safeReleaseUrl && (
+          <Button
+            component="a"
+            href={safeReleaseUrl}
+            target="_blank"
+            rel="noreferrer noopener"
+            variant="outlined"
+            sx={{ mr: { sm: "auto" } }}
+          >
+            {t("settings.updates.releaseNotes.openOnGitHub")}
+          </Button>
+        )}
+        <Button variant="outlined" onClick={onClose}>
+          {t("common.close")}
+        </Button>
+        {extraActions}
+      </DialogActions>
+    </Dialog>
   );
 }

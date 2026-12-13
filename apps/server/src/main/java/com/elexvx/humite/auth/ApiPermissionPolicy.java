@@ -18,11 +18,12 @@ public final class ApiPermissionPolicy {
     private static final Pattern CATEGORY_BOOKS = Pattern.compile("/categories/[^/]+/books");
     private static final Pattern BOOK_CATEGORIES = Pattern.compile("/books/[^/]+/categories");
     private static final Pattern ANNOTATIONS_BOOK_EXPORT = Pattern.compile("/annotations/books/[^/]+/export/[^/]+");
-    private static final Pattern READER_BOOK_ACTION = Pattern.compile("/(books|display-books)/[^/]+/(content|position|reading-time|excerpt)");
+    private static final Pattern READER_BOOK_ACTION = Pattern.compile("/(books|display-books)/[^/]+/(content|position|reading-time|excerpt|readable-text|pages/[0-9]+)");
     private static final Pattern DISPLAY_BOOK_DOWNLOAD = Pattern.compile("/display-books/[^/]+/download");
     private static final Pattern DISPLAY_BOOK_COVER = Pattern.compile("/display-books/[^/]+/cover");
     private static final Pattern DISPLAY_BOOK_META = Pattern.compile("/display-books/[^/]+/(metadata|bibliography-source)");
     private static final Pattern BOOK_META = Pattern.compile("/books/[^/]+/(metadata|bibliography-source)");
+    private static final Pattern BOOK_COVER = Pattern.compile("/books/[^/]+/cover");
     private static final Pattern BOOK_STATUS = Pattern.compile("/books/[^/]+/status");
     private static final Pattern BOOK_ITEM = Pattern.compile("/books/[^/]+");
     private static final Pattern DISPLAY_BOOK_ITEM = Pattern.compile("/display-books/[^/]+");
@@ -38,6 +39,7 @@ public final class ApiPermissionPolicy {
         boolean hasBookId = hasValidBookId(queryString);
         if (p.startsWith("/auth/")) return Set.of();
         if (p.equals("/site-settings") || p.equals("/site-settings/robots.txt")) return read ? Set.of() : Set.of("settings.site.edit");
+        if (p.equals("/advanced-settings")) return Set.of("settings.advanced." + (read ? "view" : "edit"));
         if (p.startsWith("/role-permissions") || USER_ROLE.matcher(p).matches()) return Set.of("roles.manage");
         if (p.equals("/metadata-providers")) return Set.of("settings.metadata." + (read ? "view" : "edit"));
         if (p.startsWith("/users/login-logs")) return Set.of("settings.logs.view");
@@ -51,9 +53,7 @@ public final class ApiPermissionPolicy {
         if (p.startsWith("/mail/")) return Set.of("settings.mail." + (read ? "view" : "edit"));
         // The endpoint has source-specific authorization in its service; this route gate admits each valid source grant.
         if (p.equals("/metadata-terms") || p.equals("/metadata-terms/ensure")) return Set.of("library.edit", "library.upload");
-        if (p.equals("/ai/metadata-terms")) return Set.of("reader.read", "library.edit", "library.upload");
-        if (p.equals("/ai/book-classification")) return Set.of("reader.read", "library.edit", "library.upload");
-        if (p.equals("/ai/book-knowledge")) return Set.of("reader.read", "library.edit", "library.upload");
+        if (p.equals("/ai/book-suggestions")) return Set.of("reader.read", "library.edit", "library.upload");
         if (p.equals("/ai/status")) return Set.of(); // Authenticated users may learn whether AI actions are configured; no settings are exposed.
         if (read && KNOWLEDGE_BOOK.matcher(p).matches()) return Set.of("knowledge.view", "reader.read");
         // The assistance service additionally requires the exact source/action grant and object access.
@@ -69,7 +69,8 @@ public final class ApiPermissionPolicy {
         if (p.startsWith("/vault/")) return Set.of("vault.use");
         if (p.equals("/library-roots/content-storage")) return Set.of("settings.roots.view");
         if (p.startsWith("/library-roots")) return !read ? Set.of("settings.roots.edit") : Set.of("settings.roots.view", "library.upload", "library.files");
-        if (p.startsWith("/book-uploads")) return Set.of(read ? "library.view" : "library.upload");
+        if (p.startsWith("/library-transfer")) return read ? Set.of("settings.roots.view") : Set.of("settings.roots.edit");
+        if (p.startsWith("/book-uploads")) return Set.of("library.upload");
         if (p.startsWith("/recycle-bin")) return Set.of("settings.recycle." + (read ? "view" : method.equals("DELETE") ? "purge" : "restore"));
         // Actual preview/execute action is checked against the server-side preview type by FileOperationService.
         if (p.equals("/file-task-history")) return Set.of("settings.operations.view");
@@ -81,11 +82,14 @@ public final class ApiPermissionPolicy {
             : "articles.collections.edit");
         if (p.equals("/articles/notes")) return Set.of("notes.articles.view");
         if (p.equals("/articles/knowledge")) return Set.of("articles.view");
-        if (p.startsWith("/articles/assets/")) return Set.of("articles.read", "articles.view");
+        if (p.startsWith("/articles/assets/")) return Set.of("articles.read", "articles.view", "notes.articles.view", "articles.collections.view", "articles.collections.details.view");
         if (p.startsWith("/articles")) {
             if (ARTICLE_READING.matcher(p).matches()) return Set.of("articles.read");
             if (!read && ARTICLE_KNOWLEDGE.matcher(p).matches()) return Set.of("articles.view");
             return Set.of(read ? (ARTICLE_DETAIL.matcher(p).matches() ? "articles.read" : "articles.view") : "articles.edit");
+        }
+        if (p.equals("/discover/recommendations") || p.startsWith("/discover/recommendations/")) {
+            return Set.of("booklists.view", "articles.collections.view");
         }
         if (p.startsWith("/booklists")) return Set.of(read
             ? (BOOKLIST_DETAIL.matcher(p).matches() ? "booklists.details.view" : "booklists.view")
@@ -94,7 +98,8 @@ public final class ApiPermissionPolicy {
         if (p.startsWith("/categories") || BOOK_CATEGORIES.matcher(p).matches()) return Set.of(read ? "library.view" : "library.organize");
         if (p.equals("/annotations/books") || ANNOTATIONS_BOOK_EXPORT.matcher(p).matches()) return Set.of("notes.books.view");
         if (p.startsWith("/annotations")) return read
-            ? Set.of(hasBookId ? "reader.read" : "notes.view") : Set.of("reader.annotate");
+            ? (hasBookId ? Set.of("reader.read", "notes.books.view") : Set.of("notes.view"))
+            : Set.of("reader.annotate");
         if (p.startsWith("/reading-posts")) return Set.of(read ? "notes.posts.view" : "notes.edit");
         if (p.equals("/reading-overview")) return Set.of("library.overview");
         if (p.startsWith("/reader-fonts")) return read ? Set.of("reader.read", "articles.read", "settings.fonts.view") : Set.of("settings.fonts.edit");
@@ -106,6 +111,7 @@ public final class ApiPermissionPolicy {
         if (p.equals("/display-books") && read) return Set.of("library.query");
         if (DISPLAY_BOOK_META.matcher(p).matches()) return Set.of(read ? "library.details.view" : "library.edit");
         if (BOOK_META.matcher(p).matches()) return Set.of(read ? "library.details.view" : "library.edit");
+        if (BOOK_COVER.matcher(p).matches()) return Set.of("library.view", "library.details.view", "library.query", "library.overview", "booklists.view", "booklists.details.view", "notes.books.view", "notes.posts.view", "knowledge.view", "virtual.view");
         if (BOOK_STATUS.matcher(p).matches()) return Set.of("library.view");
         if (BOOK_ITEM.matcher(p).matches() || DISPLAY_BOOK_ITEM.matcher(p).matches()) return Set.of(read ? "library.details.view" : "library.edit");
         if (p.startsWith("/display-books")) return Set.of(read ? "library.view" : "library.edit");

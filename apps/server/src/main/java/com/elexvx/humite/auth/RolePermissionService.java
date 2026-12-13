@@ -47,6 +47,33 @@ public class RolePermissionService {
         }
     }
 
+    private static final Set<String> GUEST_ALLOWABLE_CODES = Set.of(
+            "library.view",
+            "library.query",
+            "library.details.view",
+            "library.search.view",
+            "library.download",
+            "reader.read",
+            "knowledge.view",
+            "virtual.view",
+            "booklists.view",
+            "booklists.details.view",
+            "articles.view",
+            "articles.read");
+
+    public static boolean isSettingsPermission(String code) {
+        return code != null && (code.startsWith("settings.") || "roles.manage".equals(code));
+    }
+
+    public static boolean isAssignableToRole(UserRole role, String code) {
+        if (role == null || code == null) return false;
+        return switch (role) {
+            case OWNER, ADMIN -> true;
+            case MEMBER -> !isSettingsPermission(code);
+            case GUEST -> GUEST_ALLOWABLE_CODES.contains(code);
+        };
+    }
+
     public record Snapshot(UserRole role, long revision, Set<String> grants) {}
     private final DSLContext dsl;
     private final UserRepository users;
@@ -113,11 +140,11 @@ public class RolePermissionService {
             for (var role : UserRole.values()) {
                 var configured = storedGrants.get(role.name());
                 final Set<String> allowed;
-                if (role == UserRole.OWNER) {
+                if (role == UserRole.OWNER || role == UserRole.ADMIN) {
                     allowed = new LinkedHashSet<>(allCodes);
                 } else if (configured != null && configured.isArray()) {
                     var configuredCodes = new LinkedHashSet<String>();
-                    configured.forEach(value -> { if (value.isTextual()) configuredCodes.add(value.asText()); });
+                    configured.forEach(value -> { if (value.isString()) configuredCodes.add(value.asString()); });
                     allowed = new LinkedHashSet<>(allCodes);
                     allowed.retainAll(configuredCodes);
                 } else {
@@ -125,13 +152,14 @@ public class RolePermissionService {
                 }
                 // Old policies have no model marker. Preserve their former catalog/search and download access
                 // exactly once; after the next save, omitted new codes mean intentionally disabled.
-                if (!versioned && role != UserRole.OWNER && role != UserRole.GUEST) {
+                boolean uncappedRole = role != UserRole.OWNER && role != UserRole.ADMIN && role != UserRole.GUEST;
+                if (!versioned && uncappedRole) {
                     if (allowed.contains("library.view")) allowed.add("library.query");
                     if (allowed.contains("reader.read")) allowed.add("library.download");
                 }
                 // New page scopes retain their former parent access when loading an unversioned or v2 policy.
                 // Once saved as v3, omissions represent intentional revocations.
-                if (modelVersion < 3 && role != UserRole.OWNER && role != UserRole.GUEST) {
+                if (modelVersion < 3 && uncappedRole) {
                     inherit(allowed, "library.details.view", "library.view");
                     inherit(allowed, "library.search.view", "library.query");
                     inherit(allowed, "booklists.details.view", "booklists.view");
@@ -144,18 +172,16 @@ public class RolePermissionService {
                     inherit(allowed, "settings.metadata.view", "settings.ai.view");
                     inherit(allowed, "settings.metadata.edit", "settings.ai.edit");
                 }
-                if (modelVersion < 4 && role != UserRole.OWNER && role != UserRole.GUEST && allowed.contains("articles.read")) {
+                if (modelVersion < 4 && uncappedRole && allowed.contains("articles.read")) {
                     allowed.add("articles.annotate");
                 }
-                if (modelVersion < 4 && role != UserRole.OWNER && role != UserRole.GUEST && allowed.contains("vault.use")) {
+                if (modelVersion < 4 && uncappedRole && allowed.contains("vault.use")) {
                     allowed.addAll(Set.of("vault.read", "vault.upload", "vault.delete"));
-                }
-                if (modelVersion < 5 && role == UserRole.ADMIN) {
-                    allowed.addAll(Set.of("settings.updates.view", "settings.updates.manage"));
                 }
                 if (modelVersion < 6 && role == UserRole.MEMBER && allowed.contains("library.view")) {
                     allowed.add("library.upload");
                 }
+                allowed.removeIf(code -> !isAssignableToRole(role, code));
                 // Never allow a stale/invalid persisted action without its prerequisites.
                 boolean changed;
                 do { changed = allowed.removeIf(code -> !allowed.containsAll(definition(code).requires())); } while (changed);
@@ -207,18 +233,19 @@ public class RolePermissionService {
         if (actor.role() != UserRole.OWNER && !snapshot(principal).grants().contains("roles.manage")) {
             throw ApiException.localizedForbidden("OWNER_REQUIRED", "error.roles.owner_required");
         }
-        if (input.grants() == null || !input.grants().keySet().equals(Set.of(UserRole.ADMIN, UserRole.MEMBER, UserRole.GUEST)))
+        if (input.grants() == null || !input.grants().keySet().equals(Set.of(UserRole.MEMBER, UserRole.GUEST)))
             throw ApiException.localizedBadRequest("INVALID_ROLE_POLICY", "error.roles.invalid_policy");
         var allCodes = defaults(UserRole.OWNER);
         for (var entry : input.grants().entrySet()) {
-            if (entry.getValue() == null || !allCodes.containsAll(entry.getValue()))
+            if (entry.getValue() == null || !allCodes.containsAll(entry.getValue())
+                    || entry.getValue().stream().anyMatch(code -> !isAssignableToRole(entry.getKey(), code)))
                 throw ApiException.localizedBadRequest("INVALID_ROLE_POLICY", "error.roles.invalid_policy");
             for (var code : entry.getValue()) if (!entry.getValue().containsAll(definition(code).requires()))
                 throw ApiException.localizedBadRequest("PERMISSION_DEPENDENCY", "error.roles.dependency_required");
         }
         try {
             var envelope = new LinkedHashMap<String, Object>();
-            envelope.put("_permissionModelVersion", 7);
+            envelope.put("_permissionModelVersion", 8);
             envelope.put("grants", input.grants());
             int changed = dsl.execute("update role_permission_policy set grants = ?::jsonb, revision = revision + 1, updated_by = ?, updated_at = now() where id = 1 and revision = ?",
                 json.writeValueAsString(envelope), actor.id(), input.revision());

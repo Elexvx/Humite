@@ -26,6 +26,7 @@ const permissions = {
     otherPages: "其他页面",
     settingsCatalogGroup: "馆藏文件",
     settingsRoots: "书库目录",
+    settingsTransfer: "批量导入导出",
     settingsOperations: "文件操作记录",
     settingsRecycle: "回收站",
     settingsUsersGroup: "用户权限",
@@ -45,6 +46,8 @@ const permissions = {
     settingsSystemGroup: "系统更新",
     settingsUpdates: "系统更新",
     settingsAbout: "关于与版权",
+    settingsAdvancedGroup: "高级设置",
+    settingsAdvanced: "高级设置",
   },
   actions: {
     readerAnnotate: "批注与书签",
@@ -69,6 +72,7 @@ const permissions = {
     settingsSiteEdit: "配置网站",
     settingsMailEdit: "配置邮件",
     settingsUpdatesManage: "管理系统更新",
+    settingsAdvancedEdit: "修改高级设置",
     libraryUpload: "上传",
     libraryDownload: "下载",
     libraryUpdate: "更新",
@@ -106,6 +110,7 @@ const permissions = {
     treeAriaLabel: "角色权限设置表",
     expandAll: "展开全部",
     collapseAll: "收起全部",
+    roleModelHint: "权限按管理员、成员、访客三类配置；站点所有者归入管理员权限，成员可配置除管理设置外的功能，访客仅可配置公开可读权限。",
   },
 } as const;
 

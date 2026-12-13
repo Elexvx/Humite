@@ -22,6 +22,7 @@ vi.mock("./SecuritySettingsPage", () => ({ SecuritySettingsPage: () => <p>安全
 vi.mock("./FileOperationsPage", () => ({ FileOperationsPage: () => <p>任务面板</p> }));
 vi.mock("./RecycleBinPage", () => ({ RecycleBinPage: () => <p>回收站面板</p> }));
 vi.mock("./LibraryRootsPage", () => ({ LibraryRootsPage: () => <p>书库面板</p> }));
+vi.mock("./LibraryTransferPage", () => ({ LibraryTransferPage: () => <p>批量导入导出面板</p> }));
 vi.mock("./ReaderFontsPage", () => ({ ReaderFontsPage: () => <p>字体面板</p> }));
 vi.mock("./AiSettingsPage", () => ({ AiSettingsPage: () => <p>AI 面板</p> }));
 vi.mock("./MetadataProviderSettingsPage", () => ({ MetadataProviderSettingsPage: () => <p>元数据来源面板</p> }));
@@ -29,6 +30,7 @@ vi.mock("./MailSettingsPage", () => ({ MailSettingsPage: () => <p>邮件面板</
 vi.mock("./SiteSettingsPage", () => ({ SiteSettingsPage: () => <p>网站面板</p> }));
 vi.mock("./SystemUpdatesPage", () => ({ SystemUpdatesPage: () => <p>系统更新面板</p> }));
 vi.mock("./SystemAboutPage", () => ({ SystemAboutPage: () => <p>关于面板</p> }));
+vi.mock("./AdvancedSettingsPage", () => ({ AdvancedSettingsPage: () => <p>高级设置面板</p> }));
 
 const originalMatchMedia = window.matchMedia;
 
@@ -85,6 +87,7 @@ it("renders grouped index navigation on mobile without tab overflow", () => {
     "网站阅读",
     "外部服务",
     "系统更新",
+    "高级设置",
   ]);
   expect(document.querySelector(".ant-tabs-nav-more")).toBeNull();
   expect(document.querySelector(".ant-tabs")).toBeNull();
@@ -115,6 +118,7 @@ it("opens deep-linked panel directly on mobile with group sibling pills", async 
   const siblingNav = screen.getByRole("navigation", { name: "馆藏文件子分区" });
   expect(within(siblingNav).getAllByRole("button").map((button) => button.textContent)).toEqual([
     "书库目录",
+    "批量导入导出",
     "文件操作记录",
     "回收站",
   ]);
@@ -134,8 +138,7 @@ it("opens deep-linked system about panel on mobile with system sibling pills", a
 it("enforces permissions before rendering mobile settings index or panels", async () => {
   authState.role = "ADMIN";
   const adminView = renderSettings("/settings#services/mail");
-  expect(await screen.findByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
-  expect(screen.queryByText("邮件面板")).not.toBeInTheDocument();
+  expect(await screen.findByText("邮件面板")).toBeInTheDocument();
   adminView.unmount();
 
   authState.role = "MEMBER";
@@ -154,6 +157,7 @@ it("localizes mobile settings navigation, icon-only back button, and subsection 
     "Website & Reading",
     "External Services",
     "System & Updates",
+    "Advanced Settings",
   ]);
   fireEvent.click(screen.getByRole("button", { name: "File Operations" }));
   expect(await screen.findByText("任务面板")).toBeInTheDocument();
@@ -162,6 +166,7 @@ it("localizes mobile settings navigation, icon-only back button, and subsection 
   const siblingNav = screen.getByRole("navigation", { name: "Catalog & Files subsections" });
   expect(within(siblingNav).getAllByRole("button").map((button) => button.textContent)).toEqual([
     "Library Roots",
+    "Batch Import & Export",
     "File Operations",
     "Recycle Bin",
   ]);

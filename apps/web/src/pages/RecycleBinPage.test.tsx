@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, vi } from "vitest";
 import { Route, Routes } from "react-router-dom";
 import { api } from "../api/client";
+import * as permissions from "../auth/permissions";
 import { demoRecycleBin } from "../data/demo";
 import { formatDate, formatTime } from "../i18n/format";
 import { TestProviders } from "../test/TestProviders";
@@ -35,7 +36,7 @@ describe("RecycleBinPage", () => {
     expect(screen.queryByText(/主书库\/顾安安\/声之来信\.epub/)).not.toBeInTheDocument();
   });
 
-  it("keeps permanent purge owner-only and opens its preview without executing it", async () => {
+  it("gates permanent purge by settings.recycle.purge while keeping admins uncapped and opens purge preview without executing it", async () => {
     const preview = vi.spyOn(api, "previewRecycleOperation").mockResolvedValue({
       previewToken: "purge-preview", type: "PURGE", sourcePath: demoRecycleBin[0].trashPath,
       targetPath: demoRecycleBin[0].originalPath, requiredBytes: 0, expectedFingerprint: demoRecycleBin[0].fingerprint,
@@ -49,6 +50,20 @@ describe("RecycleBinPage", () => {
     expect(execute).not.toHaveBeenCalled();
     view.unmount();
     sessionStorage.setItem("humite-demo-session", JSON.stringify({ id: "admin", username: "admin", displayName: "管理员", role: "ADMIN", mustChangePassword: false }));
+    const adminView = render(<TestProviders><RecycleBinPage /></TestProviders>);
+    expect(await screen.findByRole("button", { name: `永久清理${demoRecycleBin[0].bookTitle}` })).toBeEnabled();
+    adminView.unmount();
+    vi.spyOn(permissions, "usePermissions").mockReturnValue({
+      grants: ["settings.recycle.view", "settings.recycle.restore"],
+      role: "ADMIN",
+      can: (code) => code === "settings.recycle.view" || code === "settings.recycle.restore",
+      canVisit: () => true,
+      ready: true,
+      error: false,
+      requestError: null,
+      fetching: false,
+      retry: vi.fn(),
+    });
     render(<TestProviders><RecycleBinPage /></TestProviders>);
     expect(await screen.findByText(demoRecycleBin[0].bookTitle)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /永久清理/ })).not.toBeInTheDocument();

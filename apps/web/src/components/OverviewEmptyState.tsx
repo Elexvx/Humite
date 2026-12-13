@@ -33,7 +33,7 @@ export function OverviewEmptyState({
       }}
     >
       <Box sx={{ lineHeight: 0, ...(inverse ? { opacity: 0.88 } : {}) }}>
-        <EmptyStateIllustration compact height={tokens.spacing[16]} />
+        <EmptyStateIllustration compact height={tokens.spacing[16]} inverse={inverse} />
       </Box>
       <Box sx={{ maxWidth: "26ch" }}>
         <Typography

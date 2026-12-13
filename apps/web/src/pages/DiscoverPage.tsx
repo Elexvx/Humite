@@ -4,11 +4,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { usePermissions } from "../auth/permissions";
+import { AddToBooklistDialog } from "../components/AddToBooklistDialog";
 import { BookCatalogEmptyState } from "../components/BookCatalogEmptyState";
 import { BooklistFormDialog } from "../components/BooklistFormDialog";
 import { ArticleCollectionGrid, BooklistSection } from "../components/CatalogDiscoveryCards";
 import { CatalogSection } from "../components/CatalogSection";
+import { DiscoverRecommendationsTab } from "../components/DiscoverRecommendations";
 import { PageContainer, PageHeader } from "../components/PageHeader";
+import type { BrowseBook } from "../domain/types";
 import { articleCollections } from "../features/article-collections/api";
 import { ArticleCollectionFormDialog } from "../features/article-collections/ArticleCollectionFormDialog";
 import { tokens } from "../theme/tokens";
@@ -20,7 +23,7 @@ import { Snackbar, Stack, Typography } from "@/ui/primitives";
 import { useEmptyStateCopy } from "../ui/empty-state-copy";
 import { RequestErrorPage } from "./HttpErrorPage";
 
-type DiscoverTab = "all" | "booklists" | "collections";
+type DiscoverTab = "recommendations" | "booklists" | "collections";
 
 export function DiscoverPage() {
   const { t, locale } = useI18n();
@@ -33,10 +36,12 @@ export function DiscoverPage() {
   const [params, setParams] = useSearchParams();
   const [createBooklistOpen, setCreateBooklistOpen] = useState(false);
   const [createCollectionOpen, setCreateCollectionOpen] = useState(false);
+  const [addRecommendedBook, setAddRecommendedBook] = useState<BrowseBook | null>(null);
   const [notice, setNotice] = useState("");
 
   const canViewBooklists = canVisit("/booklists");
   const canViewCollections = Boolean(user && can("articles.collections.view"));
+  const canViewDiscover = canViewBooklists || canViewCollections;
   const canCreateBooklist = Boolean(user && canViewBooklists && can("booklists.edit"));
   const canCreateCollection = Boolean(user && canViewCollections && can("articles.collections.edit"));
 
@@ -46,10 +51,10 @@ export function DiscoverPage() {
       ? "collections"
       : rawTab === "booklists" && canViewBooklists
         ? "booklists"
-        : "all";
+        : "recommendations";
 
   const tabs: Array<{ key: DiscoverTab; label: string }> = [
-    { key: "all", label: t("catalog.discover.tabs.all") },
+    { key: "recommendations", label: t("catalog.discover.tabs.recommendations") },
     ...(canViewBooklists ? [{ key: "booklists" as const, label: t("catalog.discover.tabs.booklists") }] : []),
     ...(canViewCollections ? [{ key: "collections" as const, label: t("catalog.discover.tabs.collections") }] : []),
   ];
@@ -57,26 +62,33 @@ export function DiscoverPage() {
   const selectTab = (nextTab: DiscoverTab) => {
     setParams((previous) => {
       const next = new URLSearchParams(previous);
-      if (nextTab === "all") next.delete("tab");
+      if (nextTab === "recommendations") next.delete("tab");
       else next.set("tab", nextTab);
       return next;
     }, { replace: true });
   };
 
-  const showBooklists = canViewBooklists && (activeTab === "all" || activeTab === "booklists");
-  const showCollections = canViewCollections && (activeTab === "all" || activeTab === "collections");
+  const showRecommendations = activeTab === "recommendations";
+  const showBooklists = canViewBooklists && activeTab === "booklists";
+  const showCollections = canViewCollections && activeTab === "collections";
 
   const audienceKey = user?.id ?? "anonymous";
+  const recommendationsQuery = useQuery({
+    queryKey: ["discover-recommendations", audienceKey, locale],
+    queryFn: ({ signal }) => api.getDiscoverRecommendations(signal),
+    enabled: ready && canViewDiscover && showRecommendations,
+  });
+
   const booklistsQuery = useQuery({
     queryKey: ["booklists", audienceKey, "", locale],
     queryFn: ({ signal }) => api.listBooklists({ signal }),
-    enabled: ready && canViewBooklists,
+    enabled: ready && canViewBooklists && showBooklists,
   });
 
   const collectionsQuery = useQuery({
     queryKey: ["article-collections", user?.id, locale],
     queryFn: ({ signal }) => articleCollections.list({ signal }),
-    enabled: ready && canViewCollections,
+    enabled: ready && canViewCollections && showCollections,
   });
 
   const allBooklists = booklistsQuery.data?.items ?? [];
@@ -103,7 +115,17 @@ export function DiscoverPage() {
     [allCollections],
   );
 
-  if (!canViewBooklists && !canViewCollections) return null;
+  if (!canViewDiscover) return null;
+
+  if (activeTab === "recommendations" && recommendationsQuery.isError && !recommendationsQuery.data) {
+    return (
+      <RequestErrorPage
+        error={recommendationsQuery.error}
+        retrying={recommendationsQuery.isFetching}
+        onRetry={() => void recommendationsQuery.refetch()}
+      />
+    );
+  }
 
   const booklistsFailed = showBooklists && booklistsQuery.isError && !booklistsQuery.data;
   const collectionsFailed = showCollections && collectionsQuery.isError && !collectionsQuery.data;
@@ -159,6 +181,17 @@ export function DiscoverPage() {
       />
 
       <Stack sx={{ gap: { xs: "28px", md: `${tokens.spacing[16]}px` } }}>
+        {showRecommendations ? (
+          <DiscoverRecommendationsTab
+            feed={recommendationsQuery.data}
+            loading={recommendationsQuery.isPending}
+            error={recommendationsQuery.isError && !recommendationsQuery.data}
+            onRetry={() => void recommendationsQuery.refetch()}
+            returnTo={returnTo}
+            onAddToBooklist={canCreateBooklist ? setAddRecommendedBook : undefined}
+          />
+        ) : null}
+
         {showBooklists ? (
           booklistsQuery.isPending ? (
             <Stack role="status" aria-label={t("catalog.discover.loadingBooklistsAriaLabel")} sx={{ alignItems: "center", py: `${tokens.spacing[12]}px` }}>
@@ -234,6 +267,16 @@ export function DiscoverPage() {
               { state: { returnTo } },
             );
           }}
+        />
+      ) : null}
+
+      {addRecommendedBook ? (
+        <AddToBooklistDialog
+          open
+          bookId={addRecommendedBook.id}
+          bookTitle={addRecommendedBook.title}
+          onClose={() => setAddRecommendedBook(null)}
+          onCompleted={setNotice}
         />
       ) : null}
 

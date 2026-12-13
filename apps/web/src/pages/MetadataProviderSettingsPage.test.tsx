@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { defaultGrants } from "../auth/permissions";
+import * as permissions from "../auth/permissions";
 import { SiteLanguageMenu } from "../components/SiteLanguageMenu";
 import { TestProviders } from "../test/TestProviders";
 import { MetadataProviderSettingsPage } from "./MetadataProviderSettingsPage";
@@ -47,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  vi.restoreAllMocks();
 });
 
 it("auto-saves source switches immediately without sending source URLs or API credentials", async () => {
@@ -71,14 +72,17 @@ it("auto-saves source switches immediately without sending source URLs or API cr
 });
 
 it("keeps metadata viewing separate from editing", async () => {
-  const adminGrants = defaultGrants("ADMIN").filter((code) => code !== "settings.metadata.edit");
-  sessionStorage.setItem("humite-demo-session", JSON.stringify({
-    id: "admin", username: "admin", displayName: "管理员", role: "ADMIN", mustChangePassword: false,
-  }));
-  sessionStorage.setItem("humite-demo-role-permissions", JSON.stringify({
-    revision: 1,
-    grants: { OWNER: defaultGrants("OWNER"), ADMIN: adminGrants, MEMBER: defaultGrants("MEMBER") },
-  }));
+  vi.spyOn(permissions, "usePermissions").mockReturnValue({
+    grants: ["settings.metadata.view"],
+    role: "ADMIN",
+    can: (code) => code === "settings.metadata.view",
+    canVisit: () => true,
+    ready: true,
+    error: false,
+    requestError: null,
+    fetching: false,
+    retry: vi.fn(),
+  });
   render(<TestProviders><MetadataProviderSettingsPage /></TestProviders>);
   expect(await screen.findByRole("switch", { name: "Open Library" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: /保存/ })).not.toBeInTheDocument();

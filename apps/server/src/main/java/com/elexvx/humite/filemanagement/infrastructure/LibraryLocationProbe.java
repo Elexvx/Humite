@@ -1,10 +1,9 @@
 package com.elexvx.humite.filemanagement.infrastructure;
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteMessages;
-import java.nio.file.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -50,7 +49,7 @@ public class LibraryLocationProbe {
             var real = path.toRealPath();
             if (content.overlaps(real)) throw new IllegalArgumentException(messages.get("error.library_probe.overlap"));
             var attrs = Files.readAttributes(real, BasicFileAttributes.class);
-            String fingerprint = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((real + ":" + attrs.fileKey()).getBytes(StandardCharsets.UTF_8)));
+            String fingerprint = Digests.sha256Hex(real + ":" + attrs.fileKey());
             return new Result(real.toString(), fingerprint, Files.isWritable(real), Files.getFileStore(real).getUsableSpace());
         } catch (IllegalArgumentException e) { throw e; }
         catch (Exception e) { throw new IllegalArgumentException(messages.get("error.library_probe.unreachable")); }

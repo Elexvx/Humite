@@ -50,4 +50,11 @@ describe("createHumiteTheme", () => {
       expect(antd.components.Select.fontSizeLG).toBe(selectFontSize);
     }
   });
+
+  it("uses ascending translucent fill levels in NIGHT mode so Ant Design illustrations keep proper contrast", () => {
+    const night = createAntdTheme("NIGHT");
+    expect(night.token.colorBgContainer).toBe(tokens.color.semantic.surfaceDarkRaised);
+    expect(night.token.colorFillTertiary).not.toBe(tokens.color.semantic.surfaceDarkSoft);
+    expect(night.token.colorTextQuaternary).not.toBe(tokens.color.primitive.ink300);
+  });
 });

@@ -39,6 +39,7 @@ public class BookCoverService {
     private final FileFingerprints fingerprints;
     private final HumiteProperties properties;
     private final AuditService audit;
+    private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
 
     public BookCoverService(BookRepository books, BookCoverRepository covers, LibraryRootRepository roots,
                             UserRepository users, FileFingerprints fingerprints, HumiteProperties properties, AuditService audit) {
@@ -49,6 +50,11 @@ public class BookCoverService {
         this.fingerprints = fingerprints;
         this.properties = properties;
         this.audit = audit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAdvancedSettings(com.elexvx.humite.users.AdvancedSettingsService advancedSettings) {
+        this.advancedSettings = advancedSettings;
     }
 
     public void upload(UUID bookId, byte[] input, Principal principal) {
@@ -106,8 +112,11 @@ public class BookCoverService {
     }
 
     private byte[] normalize(byte[] bytes) {
-        if (bytes == null || bytes.length == 0 || bytes.length > properties.upload().maxCoverSize()) {
-            throw ApiException.localized(HttpStatus.PAYLOAD_TOO_LARGE, "COVER_SIZE_LIMIT", "error.cover.size_limit");
+        long maxCoverSize = advancedSettings != null
+                ? advancedSettings.uploadMaxCoverSizeBytes()
+                : properties.upload().maxCoverSize();
+        if (bytes == null || bytes.length == 0 || bytes.length > maxCoverSize) {
+            throw ApiException.localized(HttpStatus.CONTENT_TOO_LARGE, "COVER_SIZE_LIMIT", "error.cover.size_limit");
         }
         try (ImageInputStream stream = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             Iterator<ImageReader> readers = stream == null ? java.util.Collections.emptyIterator() : ImageIO.getImageReaders(stream);

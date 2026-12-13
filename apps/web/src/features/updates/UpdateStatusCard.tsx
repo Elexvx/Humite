@@ -93,7 +93,6 @@ export function UpdateStatusCard(props: {
           </Typography>
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
             <Chip size="small" variant="outlined" label={runtimeLabel} />
-            <Chip size="small" variant="outlined" label={status.upgradeCapability.mode} />
           </Stack>
         </Stack>
 

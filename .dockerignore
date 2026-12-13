@@ -12,3 +12,6 @@ coverage
 *.log
 
 .artifacts
+fnos
+dist-fpk
+*.fpk

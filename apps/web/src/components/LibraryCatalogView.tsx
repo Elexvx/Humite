@@ -130,6 +130,14 @@ export function LibraryCatalogView<TBook extends { id: string }>({
     { value: "ALL", label: t("catalog.filters.formatAll") },
     { value: "EPUB", label: "EPUB" },
     { value: "PDF", label: "PDF" },
+    { value: "MOBI", label: "MOBI" },
+    { value: "AZW3", label: "AZW3" },
+    { value: "AZW", label: "AZW" },
+    { value: "KFX", label: "KFX" },
+    { value: "FB2", label: "FB2" },
+    { value: "TXT", label: "TXT" },
+    { value: "CBZ", label: "CBZ" },
+    { value: "DJVU", label: "DJVU" },
   ], [t]);
   const sortOptions = useMemo(() => [
     { value: "recent", label: t("catalog.filters.sortRecent") },

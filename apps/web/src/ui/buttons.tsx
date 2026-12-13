@@ -1,30 +1,35 @@
 import { ActionButton as AntButton, type ActionIntent } from "./action-button";
-import type { ElementType, ForwardedRef, ReactNode } from "react";
+import type { AllHTMLAttributes, ComponentProps, ElementType, ForwardedRef, ReactNode } from "react";
 import { createElement, forwardRef } from "react";
 import { useI18n } from "../i18n/I18nContext";
 import { tokens } from "../theme/tokens";
 import { flattenSx, mergeClassNames, sxClassName, useTheme, type SxProps } from "./primitives";
 
-type ButtonProps = Record<string, any> & {
+interface ButtonProps extends Omit<AllHTMLAttributes<HTMLElement>, "size" | "color" | "type"> {
   variant?: "contained" | "outlined" | "text";
   color?: string;
   intent?: ActionIntent;
+  danger?: boolean;
+  icon?: ReactNode;
+  loading?: boolean;
+  htmlType?: "button" | "submit" | "reset";
+  type?: string;
   size?: "small" | "medium" | "large";
   fullWidth?: boolean;
   startIcon?: ReactNode;
   endIcon?: ReactNode;
   component?: ElementType;
   to?: string;
+  state?: unknown;
+  edge?: string;
   href?: string;
   sx?: SxProps;
   disableElevation?: boolean;
   children?: ReactNode;
-  onClick?: (event: any) => void;
-  onChange?: (event: any) => void;
-  onKeyDown?: (event: any) => void;
-};
+  [dataAttr: `data-${string}`]: unknown;
+}
 
-export const Button = forwardRef<HTMLElement, ButtonProps>(function Button({ variant = "outlined", color, intent = "normal", danger, size = "medium", fullWidth, startIcon, endIcon, component: Component, to, href, sx, className, children, type, ...props }, ref) {
+export const Button = forwardRef<HTMLElement, ButtonProps>(function Button({ variant = "outlined", color, intent = "normal", danger, size = "medium", fullWidth, startIcon, endIcon, component: Component, to, href, sx, className, children, type, icon, ...props }, ref) {
   const theme = useTheme();
   const antdType = variant === "contained" ? "primary" : variant === "outlined" ? "default" : "text";
   const isError = danger || intent === "danger" || color === "error" || color === "error.main";
@@ -42,7 +47,8 @@ export const Button = forwardRef<HTMLElement, ButtonProps>(function Button({ var
   const classes = mergeClassNames("bk-button", `bk-button-${variant}`, sxClassName({ ...colorSx, ...flattenSx(sx, theme) }, theme), className);
   const style = { width: fullWidth ? "100%" : undefined };
   if (Component) return createElement(Component, { ...props, ref, to, href, "data-intent": resolvedIntent, className: classes, style }, leadingIcon, children, trailingIcon);
-  return <AntButton ref={ref as ForwardedRef<HTMLButtonElement>} autoInsertSpace={false} {...props} intent={resolvedIntent} icon={leadingIcon ?? props.icon} type={antdType as "primary" | "default" | "text"} size={size === "medium" ? "middle" : size} block={fullWidth} className={classes} style={style} htmlType={typeof type === "string" ? type as "button" | "submit" | "reset" : undefined}>{children}{trailingIcon}</AntButton>;
+  const antRest = props as unknown as Omit<ComponentProps<typeof AntButton>, "type" | "size" | "icon" | "intent">;
+  return <AntButton ref={ref as ForwardedRef<HTMLButtonElement>} autoInsertSpace={false} {...antRest} intent={resolvedIntent} icon={leadingIcon ?? icon} type={antdType as "primary" | "default" | "text"} size={size === "medium" ? "middle" : size} block={fullWidth} className={classes} style={style} htmlType={typeof type === "string" ? type as "button" | "submit" | "reset" : undefined}>{children}{trailingIcon}</AntButton>;
 });
 
 // 阅读器行内标记及无样式交互面不套用操作按钮外观。

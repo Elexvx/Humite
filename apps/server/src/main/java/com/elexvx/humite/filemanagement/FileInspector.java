@@ -46,6 +46,12 @@ public class FileInspector {
         return switch (format) {
             case EPUB -> inspectEpub(path);
             case PDF -> inspectPdf(path);
+            case MOBI, AZW, AZW3 -> inspectMobi(path);
+            case KFX -> inspectKfx(path);
+            case FB2 -> inspectFb2(path);
+            case TXT -> inspectTxt(path);
+            case CBZ -> inspectCbz(path);
+            case DJVU -> inspectDjvu(path);
         };
     }
 
@@ -164,6 +170,54 @@ public class FileInspector {
         } catch (IOException exception) {
             throw new LocalizedIoException("error.upload.invalid_pdf_file",
                     messages.get("error.upload.invalid_pdf_file"), exception);
+        }
+    }
+
+    private Inspection inspectMobi(Path path) throws IOException {
+        var parsed = com.elexvx.humite.ingestion.PalmMobiDocument.parse(path, false);
+        return new Inspection(parsed.valid(), parsed.encrypted(), parsed.drmProtected(), false);
+    }
+
+    private Inspection inspectKfx(Path path) throws IOException {
+        try (var input = java.nio.file.Files.newInputStream(path)) {
+            byte[] header = input.readNBytes(64);
+            if (header.length < 8) return new Inspection(false, false, false, false);
+            boolean kfxMagic = ((header[0] & 0xFF) == 0xEA && (header[1] & 0xFF) == 0xDF)
+                    || new String(header, StandardCharsets.US_ASCII).contains("$ION")
+                    || new String(header, StandardCharsets.US_ASCII).contains("CONT")
+                    || new String(header, StandardCharsets.US_ASCII).contains("DRMION");
+            boolean drm = new String(header, StandardCharsets.US_ASCII).contains("DRMION");
+            return new Inspection(kfxMagic, drm, drm, false);
+        }
+    }
+
+    private Inspection inspectFb2(Path path) throws IOException {
+        try {
+            com.elexvx.humite.ingestion.FictionBookDocument.parse(path, false);
+            return new Inspection(true, false, false, false);
+        } catch (IOException exception) {
+            return new Inspection(false, false, false, false);
+        }
+    }
+
+    private Inspection inspectTxt(Path path) throws IOException {
+        return new Inspection(com.elexvx.humite.ingestion.TextEncodingSupport.isReadableText(path), false, false, false);
+    }
+
+    private Inspection inspectCbz(Path path) throws IOException {
+        try {
+            var parsed = com.elexvx.humite.ingestion.ComicArchiveDocument.inspectAndExtract(path, false);
+            return new Inspection(!parsed.imageEntries().isEmpty(), false, false, false);
+        } catch (IOException exception) {
+            return new Inspection(false, false, false, false);
+        }
+    }
+
+    private Inspection inspectDjvu(Path path) throws IOException {
+        try (var input = java.nio.file.Files.newInputStream(path)) {
+            byte[] header = input.readNBytes(16);
+            boolean valid = header.length >= 8 && new String(header, 0, 8, StandardCharsets.US_ASCII).equals("AT&TFORM");
+            return new Inspection(valid, false, false, false);
         }
     }
 

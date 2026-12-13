@@ -220,6 +220,102 @@ class AiMetadataServiceTest {
         }
     }
 
+    @Test
+    void explainsExactMissingAiConfigurationWhenGeneratingStructuredOutput() {
+        var messages = com.elexvx.humite.common.HumiteMessages.defaultInstance();
+        var uploads = mock(BookUploadRepository.class);
+
+        var disabledProps = new HumiteProperties(null, null, null, null, null, null, null, null, null, null,
+                new HumiteProperties.Ai(false, true, 4, Duration.ofSeconds(10), List.of(), "test-key"));
+        ApiException disabledErr = assertThrows(ApiException.class, () ->
+                new AiMetadataService(disabledProps, uploads, new JsonMapper())
+                        .generateStructured("sys", Map.of("k", "v")));
+        assertEquals("AI_UNAVAILABLE", disabledErr.code());
+        assertEquals("error.ai.unavailable.disabled", disabledErr.messageKey());
+
+        var noProviderProps = new HumiteProperties(null, null, null, null, null, null, null, null, null, null,
+                new HumiteProperties.Ai(true, true, 4, Duration.ofSeconds(10), List.of(
+                        new AiProvider("openai", "OpenAI", AiProviderType.OPENAI_COMPATIBLE, false,
+                                "https://api.xingchiapi.com", "", "gpt-6.1-sol")), "test-key"));
+        ApiException noProviderErr = assertThrows(ApiException.class, () ->
+                new AiMetadataService(noProviderProps, uploads, new JsonMapper())
+                        .generateStructured("sys", Map.of("k", "v")));
+        assertEquals("error.ai.unavailable.no_provider", noProviderErr.messageKey());
+
+        var missingKeyProps = new HumiteProperties(null, null, null, null, null, null, null, null, null, null,
+                new HumiteProperties.Ai(true, true, 4, Duration.ofSeconds(10), List.of(
+                        new AiProvider("openai", "OpenAI", AiProviderType.OPENAI_COMPATIBLE, true,
+                                "https://api.xingchiapi.com", "", "gpt-6.1-sol")), "test-key"));
+        ApiException missingKeyErr = assertThrows(ApiException.class, () ->
+                new AiMetadataService(missingKeyProps, uploads, new JsonMapper())
+                        .generateStructured("sys", Map.of("k", "v")));
+        assertEquals("error.ai.unavailable.api_key_missing", missingKeyErr.messageKey());
+        assertEquals("已启用「OpenAI」，但尚未配置 API 密钥，请先填写后再试。",
+                messages.get(java.util.Locale.SIMPLIFIED_CHINESE,
+                        missingKeyErr.messageKey(), missingKeyErr.messageArgs()));
+        assertEquals("OpenAI is enabled, but no API key is configured. Enter an API key first.",
+                messages.get(java.util.Locale.ENGLISH,
+                        missingKeyErr.messageKey(), missingKeyErr.messageArgs()));
+
+        var missingModelProps = new HumiteProperties(null, null, null, null, null, null, null, null, null, null,
+                new HumiteProperties.Ai(true, true, 4, Duration.ofSeconds(10), List.of(
+                        new AiProvider("openai", "OpenAI", AiProviderType.OPENAI_COMPATIBLE, true,
+                                "https://api.xingchiapi.com", "sk-test", "")), "test-key"));
+        ApiException missingModelErr = assertThrows(ApiException.class, () ->
+                new AiMetadataService(missingModelProps, uploads, new JsonMapper())
+                        .generateStructured("sys", Map.of("k", "v")));
+        assertEquals("error.ai.unavailable.model_missing", missingModelErr.messageKey());
+
+        // Non-ASCII characters (e.g. copied placeholder "◊") return clean 400 instead of 500 header IAE
+        var cleanService = new AiMetadataService(missingModelProps, uploads, new JsonMapper());
+        ApiException invalidKeyErr = assertThrows(ApiException.class, () -> cleanService.listModels(
+                new AiMetadataService.FetchModelsInput("openai", "OPENAI_COMPATIBLE", "https://api.xingchiapi.com", "◊")));
+        assertEquals("AI_API_KEY_INVALID", invalidKeyErr.code());
+
+        // TUN Fake-IP (198.18.0.20 / ::ffff:0:c612:14) resolves cleanly for configured HTTPS AI hosts
+        var fakeIpService = new AiMetadataService(
+                missingModelProps,
+                uploads,
+                new JsonMapper(),
+                mock(HttpClient.class),
+                host -> new InetAddress[] {
+                        InetAddress.getByAddress(new byte[] {(byte) 198, 18, 0, 20}),
+                        InetAddress.getByName("::ffff:0:c612:14")
+                });
+        fakeIpService.validateOutboundUri(URI.create("https://api.xingchiapi.com/models"));
+    }
+
+    @Test
+    void fallsBackToV1PrefixForRootOpenAiCompatibleEndpointsOn404() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/models", exchange -> json(exchange, 404, "{}"));
+        server.createContext("/v1/models", exchange ->
+                json(exchange, 200, "{\"data\":[{\"id\":\"gpt-6.1-sol\"}]}"));
+        server.createContext("/chat/completions", exchange -> json(exchange, 404, "{}"));
+        server.createContext("/v1/chat/completions", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            json(exchange, 200, "{\"choices\":[{\"message\":{\"content\":\"{\\\"text\\\":\\\"connected\\\"}\"}}]}");
+        });
+        server.start();
+        try {
+            String rootUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            var props = new HumiteProperties(null, null, null, null, null, null, null, null, null, null,
+                    new HumiteProperties.Ai(true, true, 4, Duration.ofSeconds(5), List.of(
+                            new AiProvider("openai", "OpenAI", AiProviderType.OPENAI_COMPATIBLE, true,
+                                    rootUrl, "sk-test", "gpt-6.1-sol")), "test-key"));
+            var service = new AiMetadataService(props, mock(BookUploadRepository.class), new JsonMapper());
+
+            var models = service.listModels(new AiMetadataService.FetchModelsInput(
+                    "openai", "OPENAI_COMPATIBLE", rootUrl, "sk-test"));
+            assertEquals(List.of("gpt-6.1-sol"), models.models().stream().map(AiMetadataService.ModelOption::id).toList());
+
+            var result = service.generateStructured("sys", Map.of("task", "ping"));
+            assertEquals("connected", result.value().path("text").asString());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static void json(com.sun.net.httpserver.HttpExchange exchange, int status, String body)
             throws java.io.IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);

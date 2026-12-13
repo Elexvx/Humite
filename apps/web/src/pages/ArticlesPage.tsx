@@ -7,15 +7,13 @@ import { useSearchParams } from "react-router-dom";
 import { CatalogFilters } from "../components/CatalogFilters";
 import { getActiveLocale } from "../i18n/active-locale";
 import { createCollator } from "../i18n/format";
-import { useI18n, type I18nContextValue } from "../i18n/I18nContext";
-import { translate, type MessageKey } from "../i18n/messages";
-import type { TranslationParams } from "../i18n/types";
+import { useI18n } from "../i18n/I18nContext";
+import { translate } from "../i18n/messages";
 import {
   _AntAlert as Alert,
   Form,
   Input,
   _AntProgress as Progress,
-  _AntSwitch as Switch,
   Tag,
 } from "../ui/antd";
 import { useConfirmation } from "../ui/confirmations";
@@ -29,192 +27,26 @@ import { Drawer } from "../ui/overlays";
 import { Button } from "../ui/buttons";
 import { Box } from "../ui/primitives";
 import { tokens } from "../theme/tokens";
-import { articles, type ArticleSummary, type CaptureProgress, type Draft } from "../features/content/api";
+import { articles, type ArticleSummary, type Draft } from "../features/content/api";
 import { RequestErrorPage } from "./HttpErrorPage";
-import { ArticleCoverField } from "../features/content/ArticleCoverField";
-import { ArticleBodyEditor } from "../features/content/ArticleBodyEditor";
+import { ArticleDraftFields } from "../features/content/ArticleDraftFields";
+import {
+  ArticleKeyError,
+  articleTags,
+  createBlankArticleDraft as blank,
+  isValidHttpsUrl,
+  MAX_BATCH_CAPTURE_URLS,
+  parseCaptureUrls,
+  resolveArticleError,
+  toArticleError,
+  type ArticleErrorState,
+  type ImportQueueItem,
+} from "../features/content/article-import-helpers";
 import { readArticleImage } from "../features/content/imageImport";
 import { articleHtmlToMarkdown, articleMarkdownToHtml } from "../features/content/article-markdown";
 import "../features/content/content.css";
+
 const AddToArticleCollectionDialog = lazy(() => import("../features/article-collections/AddToArticleCollectionDialog").then(module => ({ default: module.AddToArticleCollectionDialog })));
-const articleTags = (tags: string) => tags.split(/[,，、;；\n]/).map(tag => tag.trim()).filter(Boolean);
-const MAX_BATCH_CAPTURE_URLS = 20;
-function parseCaptureUrls(raw: string): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const token of raw.split(/\s+/)) {
-    const value = token.trim();
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
-    result.push(value);
-  }
-  return result;
-}
-function isValidHttpsUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "https:" && Boolean(parsed.hostname);
-  } catch {
-    return false;
-  }
-}
-const blank = (): Draft => ({
-  title: "",
-  author: "",
-  sourceUrl: "",
-  publishedAt: "",
-  visibility: "PRIVATE",
-  tags: "",
-  html: "",
-  coverUrl: "",
-});
-
-type ArticleErrorState =
-  | { kind: "key"; key: MessageKey; params?: TranslationParams }
-  | { kind: "raw"; message: string }
-  | null;
-
-class ArticleKeyError extends Error {
-  readonly key: MessageKey;
-  constructor(key: MessageKey) {
-    super(translate(getActiveLocale(), key));
-    this.key = key;
-  }
-}
-
-function toArticleError(reason: unknown, fallbackKey: MessageKey): ArticleErrorState {
-  if (reason instanceof ArticleKeyError) return { kind: "key", key: reason.key };
-  return reason instanceof Error && reason.message.trim()
-    ? { kind: "raw", message: reason.message }
-    : { kind: "key", key: fallbackKey };
-}
-
-function resolveArticleError(error: ArticleErrorState, t: I18nContextValue["t"]): string {
-  if (!error) return "";
-  return error.kind === "raw" ? error.message : t(error.key, error.params);
-}
-
-type ImportItemStatus = "QUEUED" | "FETCHING" | "READY" | "SAVING" | "SAVED" | "ERROR";
-interface ImportQueueItem {
-  id: string;
-  url: string;
-  origin: "paste" | "submit" | "manual";
-  status: ImportItemStatus;
-  progress: CaptureProgress | null;
-  draft: Draft | null;
-  markdown: string;
-  bodyDirty: boolean;
-  error: ArticleErrorState;
-}
-
-function ArticleDraftFields({
-  editorKey,
-  draft,
-  markdown,
-  error,
-  busy,
-  onDraftChange,
-  onMarkdownChange,
-  onImportCover,
-  onRemoveCover,
-  onImportBodyImages,
-}: {
-  editorKey: string;
-  draft: Draft;
-  markdown: string;
-  error: string;
-  busy: boolean;
-  onDraftChange: (next: Draft) => void;
-  onMarkdownChange: (value: string) => void;
-  onImportCover: (file: File) => Promise<void>;
-  onRemoveCover: () => void;
-  onImportBodyImages: (files: File[]) => Promise<string | undefined>;
-}) {
-  const { t } = useI18n();
-  return (
-    <Form component={false} layout="vertical">
-      <div className="bk-content-stack">
-      {error && <Alert type="error" title={error} />}
-      <Form.Item label={t("content.articles.form.titleLabel")}>
-        <Input
-          disabled={busy}
-          aria-label={t("content.articles.form.titleLabel")}
-          placeholder={t("content.articles.form.titleLabel")}
-          maxLength={300}
-          value={draft.title}
-          onChange={(e) => onDraftChange({ ...draft, title: e.target.value })}
-        />
-      </Form.Item>
-      <Form.Item label={t("content.articles.form.authorLabel")}>
-        <Input
-          disabled={busy}
-          aria-label={t("content.articles.form.authorLabel")}
-          placeholder={t("content.articles.form.authorLabel")}
-          value={draft.author}
-          maxLength={300}
-          onChange={(e) => onDraftChange({ ...draft, author: e.target.value })}
-        />
-      </Form.Item>
-      <Form.Item label={t("content.articles.form.tagsLabel")}>
-        <Input
-          disabled={busy}
-          aria-label={t("content.articles.form.tagsLabel")}
-          placeholder={t("content.articles.form.tagsPlaceholder")}
-          value={draft.tags}
-          maxLength={1000}
-          onChange={(e) => onDraftChange({ ...draft, tags: e.target.value })}
-        />
-      </Form.Item>
-      <Form.Item label={t("content.articles.form.sourceUrlLabel")}>
-        <Input
-          disabled={busy}
-          aria-label={t("content.articles.form.sourceUrlAriaLabel")}
-          placeholder={t("content.articles.form.sourceUrlLabel")}
-          value={draft.sourceUrl}
-          onChange={(e) => onDraftChange({ ...draft, sourceUrl: e.target.value })}
-        />
-      </Form.Item>
-      <Form.Item label={t("content.articles.form.publishedAtLabel")}>
-        <Input
-          disabled={busy}
-          aria-label={t("content.articles.form.publishedAtAriaLabel")}
-          placeholder={t("content.articles.form.publishedAtPlaceholder")}
-          value={draft.publishedAt}
-          maxLength={100}
-          onChange={(e) => onDraftChange({ ...draft, publishedAt: e.target.value })}
-        />
-      </Form.Item>
-      <Form.Item label={t("content.articles.form.allowMembersRead")} layout="horizontal">
-        <Switch
-          disabled={busy}
-          aria-label={t("content.articles.form.allowMembersRead")}
-          checked={draft.visibility === "PUBLIC"}
-          onChange={(checked) =>
-            onDraftChange({
-              ...draft,
-              visibility: checked ? "PUBLIC" : "PRIVATE",
-            })
-          }
-        />
-      </Form.Item>
-      <ArticleCoverField
-        readOnly={false}
-        value={draft.coverUrl}
-        disabled={busy}
-        onImport={onImportCover}
-        onRemove={onRemoveCover}
-      />
-      <ArticleBodyEditor
-        key={editorKey}
-        markdown={markdown}
-        onChange={onMarkdownChange}
-        disabled={busy}
-        onImportImages={onImportBodyImages}
-      />
-      </div>
-    </Form>
-  );
-}
 
 export function ArticlesPage() {
   const { locale, t } = useI18n();

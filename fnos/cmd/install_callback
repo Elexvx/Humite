@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_ROOT="${TRIM_APPDEST:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+VAR_ROOT="${TRIM_PKGVAR:-$APP_ROOT/var}"
+if [[ -n "${TRIM_APPDEST:-}" ]]; then
+  COMPOSE_DIR="${TRIM_APPDEST}/docker"
+else
+  COMPOSE_DIR="$APP_ROOT/app/docker"
+fi
+ENV_FILE="$COMPOSE_DIR/.env"
+
+rand_hex() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex "$1"
+  else
+    head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'
+  fi
+}
+
+HTTP_PORT="${wizard_http_port:-8080}"
+DB_PASS="${wizard_db_password:-}"
+if [[ -z "$DB_PASS" ]]; then
+  DB_PASS="$(rand_hex 16)"
+fi
+IMAGE="${wizard_image:-ghcr.io/johntao2004/humite:latest}"
+
+SHARE_MAIN="${TRIM_DATA_SHARE_PATHS:-}"
+SHARE_MAIN="${SHARE_MAIN%%:*}"
+LIBRARY_DIR="${SHARE_MAIN:-$VAR_ROOT/library}"
+DATA_DIR="$VAR_ROOT/data"
+POSTGRES_DIR="$VAR_ROOT/postgres"
+
+mkdir -p "$COMPOSE_DIR" "$LIBRARY_DIR" "$DATA_DIR" "$POSTGRES_DIR"
+if [[ "$(id -u)" -eq 0 ]]; then
+  chown -R 1000:1000 "$DATA_DIR" 2>/dev/null || true
+  if [[ "$LIBRARY_DIR" == "$VAR_ROOT"/* ]]; then
+    chown -R 1000:1000 "$LIBRARY_DIR" 2>/dev/null || true
+  fi
+fi
+
+umask 077
+TMP_ENV="${ENV_FILE}.tmp.$$"
+cat > "$TMP_ENV" <<EOF
+POSTGRES_PASSWORD=${DB_PASS}
+HUMITE_HTTP_PORT=${HTTP_PORT}
+HUMITE_IMAGE=${IMAGE}
+HUMITE_LIBRARY_MAIN=${LIBRARY_DIR}
+HUMITE_DATA_DIR=${DATA_DIR}
+HUMITE_POSTGRES_DIR=${POSTGRES_DIR}
+HUMITE_PUBLIC_BASE_URL=http://localhost:${HTTP_PORT}
+EOF
+chmod 600 "$TMP_ENV"
+mv "$TMP_ENV" "$ENV_FILE"

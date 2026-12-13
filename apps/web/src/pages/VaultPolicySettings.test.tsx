@@ -3,10 +3,11 @@ import { vi, it, expect, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TestProviders } from "../test/TestProviders";
 import { VaultPolicySettings } from "./VaultPolicySettings";
+import { defaultGrants } from "../auth/permissions";
 import { vaultAccessApi } from "../features/vault/access-api";
 let role = "OWNER";
 vi.mock("../auth/AuthContext", async original => ({ ...await original<object>(), useAuth: () => ({ user: { id: "owner-1", role } }) }));
-beforeEach(() => { vi.restoreAllMocks(); localStorage.clear(); role = "OWNER"; });
+beforeEach(() => { vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); role = "OWNER"; });
 it("saves the owner's switch using the policy revision", async () => {
   vi.spyOn(vaultAccessApi, "policy").mockResolvedValue({ enabled: false, configured: true, revision: 2 });
   const save = vi.spyOn(vaultAccessApi, "savePolicy").mockResolvedValue({ enabled: true, configured: true, revision: 3 });
@@ -24,8 +25,18 @@ it("disables enabling when the server encryption key is not configured", async (
   vi.spyOn(vaultAccessApi, "policy").mockResolvedValue({ enabled: false, configured: false, revision: 0 }); render(<TestProviders><VaultPolicySettings /></TestProviders>);
   expect(await screen.findByRole("switch", { name: "启用加密书库" })).toBeDisabled();
 });
-it("keeps administrators read-only", async () => {
-  role = "ADMIN"; vi.spyOn(vaultAccessApi, "policy").mockResolvedValue({ enabled: true, configured: true, revision: 1 }); render(<TestProviders><VaultPolicySettings /></TestProviders>);
+it("keeps view-only members read-only while granting administrators full control", async () => {
+  role = "ADMIN"; vi.spyOn(vaultAccessApi, "policy").mockResolvedValue({ enabled: true, configured: true, revision: 1 });
+  const adminView = render(<TestProviders><VaultPolicySettings /></TestProviders>);
+  expect(await screen.findByRole("switch", { name: "启用加密书库" })).toBeEnabled();
+  adminView.unmount();
+
+  role = "MEMBER";
+  sessionStorage.setItem("humite-demo-role-permissions", JSON.stringify({
+    revision: 1,
+    grants: { MEMBER: [...defaultGrants("MEMBER"), "settings.security.view"], GUEST: defaultGrants("GUEST") },
+  }));
+  render(<TestProviders><VaultPolicySettings /></TestProviders>);
   expect(await screen.findByRole("switch", { name: "启用加密书库" })).toBeDisabled();
 });
 

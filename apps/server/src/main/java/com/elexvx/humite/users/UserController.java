@@ -41,29 +41,43 @@ public class UserController {
     private final AuditService audit;
     private final com.elexvx.humite.auth.PasswordPolicyService passwordPolicy;
     private final RolePermissionService permissions;
+    private final UserRoleService roles;
 
     public UserController(UserRepository users, PasswordEncoder passwords, AuditService audit, com.elexvx.humite.auth.PasswordPolicyService passwordPolicy, com.elexvx.humite.auth.SessionLifecycleService sessions) {
-        this(users, passwords, audit, passwordPolicy, sessions, (RolePermissionService) null);
+        this(users, passwords, audit, passwordPolicy, sessions, (RolePermissionService) null, (UserRoleService) null);
+    }
+
+    public UserController(UserRepository users, PasswordEncoder passwords, AuditService audit,
+                          com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
+                          com.elexvx.humite.auth.SessionLifecycleService sessions,
+                          ObjectProvider<RolePermissionService> permissionsProvider) {
+        this(users, passwords, audit, passwordPolicy, sessions,
+                permissionsProvider == null ? null : permissionsProvider.getIfAvailable(),
+                null);
     }
 
     @Autowired
     public UserController(UserRepository users, PasswordEncoder passwords, AuditService audit,
                           com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
                           com.elexvx.humite.auth.SessionLifecycleService sessions,
-                          ObjectProvider<RolePermissionService> permissionsProvider) {
+                          ObjectProvider<RolePermissionService> permissionsProvider,
+                          ObjectProvider<UserRoleService> rolesProvider) {
         this(users, passwords, audit, passwordPolicy, sessions,
-                permissionsProvider == null ? null : permissionsProvider.getIfAvailable());
+                permissionsProvider == null ? null : permissionsProvider.getIfAvailable(),
+                rolesProvider == null ? null : rolesProvider.getIfAvailable());
     }
 
     private UserController(UserRepository users, PasswordEncoder passwords, AuditService audit,
                            com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
                            com.elexvx.humite.auth.SessionLifecycleService sessions,
-                           RolePermissionService permissions) {
+                           RolePermissionService permissions,
+                           UserRoleService roles) {
         this.sessions=sessions;
         this.users = users;
         this.passwords = passwords;
         this.audit = audit; this.passwordPolicy=passwordPolicy;
         this.permissions = permissions;
+        this.roles = roles;
     }
 
     @GetMapping
@@ -185,6 +199,12 @@ public class UserController {
         return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
+    @PatchMapping("/{id}/role")
+    ManagedUser changeRole(@PathVariable UUID id, @Valid @RequestBody RoleChange input, Principal principal) {
+        return ManagedUser.from(roles.change(id, input.expectedRole(), input.role(), principal));
+    }
+
+    public record RoleChange(@NotNull UserRole expectedRole, @NotNull UserRole role) {}
     public record CreateUser(
             @NotBlank @Pattern(regexp = "[a-z0-9._-]{3,80}") String username,
             @NotBlank @Size(max = 120) String displayName,

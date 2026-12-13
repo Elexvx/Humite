@@ -8,6 +8,9 @@ import {
   readReaderSettings,
   readerFontDisplayName,
   readerFontFamily,
+  sanitizeCssFontFamilyList,
+  sanitizeCssFontUrl,
+  sanitizeCssPrimaryFontFamilyName,
 } from "./reader-fonts";
 
 describe("reader settings", () => {
@@ -82,5 +85,14 @@ describe("reader settings", () => {
     }));
 
     expect(readReaderSettings("reader").pageTurnEnabled).toBe(false);
+  });
+
+  it("sanitizes font families and font URLs against CSS injection", () => {
+    expect(sanitizeCssPrimaryFontFamilyName('"LXGW WenKai Screen", serif')).toBe("LXGW WenKai Screen");
+    expect(sanitizeCssPrimaryFontFamilyName('Evil"; } body { display: none;')).toBe("Evil  body  display: none");
+    expect(sanitizeCssFontFamilyList('"Noto Serif SC", sans-serif')).toBe('"Noto Serif SC", sans-serif');
+    expect(sanitizeCssFontUrl("/fonts/custom.woff2")).toBe("/fonts/custom.woff2");
+    expect(sanitizeCssFontUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeCssFontUrl("//evil.example/font.woff2")).toBeNull();
   });
 });

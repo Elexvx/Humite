@@ -13,6 +13,7 @@ const ArticlesPage = lazy(() => import("./pages/ArticlesPage").then(m => ({ defa
 const ArticleCollectionDetailPage = lazy(() => import("./pages/ArticleCollectionDetailPage").then(m => ({ default: m.ArticleCollectionDetailPage })));
 const ArticleReaderPage = lazy(() => import("./pages/ArticleReaderPage").then(m => ({ default: m.ArticleReaderPage })));
 const DiscoverPage = lazy(() => import("./pages/DiscoverPage").then(m => ({ default: m.DiscoverPage })));
+const RecommendationDetailPage = lazy(() => import("./pages/RecommendationDetailPage").then(m => ({ default: m.RecommendationDetailPage })));
 const VaultPage = lazy(() => import("./pages/VaultPage").then(m => ({ default: m.VaultPage })));
 const VirtualLibraryRoute = lazy(() => import("./pages/VirtualLibraryRoute").then(m => ({ default: m.VirtualLibraryRoute })));
 const SearchPage = lazy(() => import("./pages/SearchPage").then(m => ({ default: m.SearchPage })));
@@ -127,6 +128,7 @@ export default function App() {
         <Route element={<PublicShell />}>
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/discover" element={<DiscoverPage />} />
+          <Route path="/discover/recommendations/:shelfId" element={<RecommendationDetailPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/articles" element={<ArticlesPage />} />
           <Route path="/articles/:articleId" element={<ArticleReaderPage />} />

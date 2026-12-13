@@ -1,6 +1,8 @@
 package com.elexvx.humite.articles;
 
+import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.users.HumiteUser;
 import com.elexvx.humite.users.UserRepository;
 import java.security.Principal;
 import java.time.OffsetDateTime;
@@ -10,6 +12,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.jooq.DSLContext;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -24,11 +28,23 @@ public class ArticleNotesService {
     private final DSLContext db;
     private final UserRepository users;
     private final ObjectMapper json;
+    private final RolePermissionService permissions;
 
     public ArticleNotesService(DSLContext db, UserRepository users, ObjectMapper json) {
+        this(db, users, json, (RolePermissionService) null);
+    }
+
+    @Autowired
+    public ArticleNotesService(DSLContext db, UserRepository users, ObjectMapper json,
+                               ObjectProvider<RolePermissionService> permissionsProvider) {
+        this(db, users, json, permissionsProvider == null ? null : permissionsProvider.getIfAvailable());
+    }
+
+    ArticleNotesService(DSLContext db, UserRepository users, ObjectMapper json, RolePermissionService permissions) {
         this.db = db;
         this.users = users;
         this.json = json;
+        this.permissions = permissions;
     }
 
     @Transactional(readOnly = true)
@@ -45,7 +61,7 @@ public class ArticleNotesService {
                  where ar.user_id = ?
                    and (a.visibility = 'PUBLIC' or a.owner_id = ? or ?)
                  order by a.created_at desc, a.id
-                """, user.id(), user.id(), user.canManageFiles());
+                """, user.id(), user.id(), canManageArticles(principal, user));
 
         var result = new ArrayList<ArticleNotes>();
         for (var row : rows) {
@@ -57,6 +73,12 @@ public class ArticleNotesService {
                     entries));
         }
         return List.copyOf(result);
+    }
+
+    private boolean canManageArticles(Principal principal, HumiteUser user) {
+        return permissions != null
+                ? permissions.snapshot(principal).grants().contains("articles.edit")
+                : user.canManageFiles();
     }
 
     List<Entry> parseEntries(String state) {
@@ -100,7 +122,7 @@ public class ArticleNotesService {
 
     private static String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
-        return value != null && value.isTextual() ? value.asText() : null;
+        return value != null && value.isString() ? value.asString() : null;
     }
 
     private static String optionalEnum(JsonNode node, String field, Set<String> allowed) {

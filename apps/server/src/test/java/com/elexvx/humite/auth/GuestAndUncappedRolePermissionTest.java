@@ -151,38 +151,59 @@ class GuestAndUncappedRolePermissionTest {
     }
 
     @Test
-    void uncappedGrantsAllowMemberAdminAndDelegatedRolesManageWhileRejectingGuestAssignment() {
+    void adminHasFixedFullGrantsAndEditableRolesEnforceMemberNonSettingsAndGuestPublicBoundaries() {
         var fixture = new Fixture();
         Principal owner = () -> "owner";
         Principal admin = () -> "admin";
         Principal member = () -> "member";
 
+        var allCodes = fixture.permissions.defaults(UserRole.OWNER);
+        assertThat(fixture.permissions.defaults(UserRole.ADMIN)).containsExactlyInAnyOrderElementsOf(allCodes);
+        assertThat(fixture.permissions.snapshot(admin).grants()).containsExactlyInAnyOrderElementsOf(allCodes);
+
         var current = fixture.permissions.policy();
         var next = new EnumMap<UserRole, Set<String>>(UserRole.class);
-        current.grants().forEach((role, codes) -> {
-            if (role != UserRole.OWNER) {
-                next.put(role, new HashSet<>(codes));
-            }
-        });
-        next.get(UserRole.ADMIN).add("roles.manage");
+        next.put(UserRole.MEMBER, new HashSet<>(current.grants().get(UserRole.MEMBER)));
+        next.put(UserRole.GUEST, new HashSet<>(current.grants().get(UserRole.GUEST)));
         next.get(UserRole.MEMBER).add("library.files");
         next.get(UserRole.GUEST).add("articles.view");
 
-        var saved = fixture.permissions.update(new RolePermissionService.Policy(current.revision(), next), owner);
-        assertThat(saved.grants().get(UserRole.ADMIN)).contains("roles.manage");
-        assertThat(saved.grants().get(UserRole.MEMBER)).contains("library.files");
-        assertThat(saved.grants().get(UserRole.GUEST)).contains("articles.view");
+        // ADMIN already holds roles.manage and cannot have grants restricted through update().
+        var adminRejected = new EnumMap<>(next);
+        adminRejected.put(UserRole.ADMIN, Set.of("library.view"));
+        assertThat(assertThrows(ApiException.class,
+                () -> fixture.permissions.update(new RolePermissionService.Policy(current.revision(), adminRejected), owner)).code())
+                .isEqualTo("INVALID_ROLE_POLICY");
 
-        // Delegated ADMIN with roles.manage can now grant MEMBER roles.manage and save policy updates.
-        var delegated = new EnumMap<UserRole, Set<String>>(UserRole.class);
-        saved.grants().forEach((role, codes) -> {
-            if (role != UserRole.OWNER) {
-                delegated.put(role, new HashSet<>(codes));
-            }
-        });
-        delegated.get(UserRole.MEMBER).add("roles.manage");
-        var savedByAdmin = fixture.permissions.update(new RolePermissionService.Policy(saved.revision(), delegated), admin);
-        assertThat(savedByAdmin.grants().get(UserRole.MEMBER)).contains("roles.manage");
+        // MEMBER cannot be granted settings or role-management permissions.
+        var memberSettingsRejected = new EnumMap<>(next);
+        memberSettingsRejected.put(UserRole.MEMBER, new HashSet<>(next.get(UserRole.MEMBER)));
+        memberSettingsRejected.get(UserRole.MEMBER).add("roles.manage");
+        assertThat(assertThrows(ApiException.class,
+                () -> fixture.permissions.update(new RolePermissionService.Policy(current.revision(), memberSettingsRejected), owner)).code())
+                .isEqualTo("INVALID_ROLE_POLICY");
+
+        // GUEST cannot be granted private or write permissions such as vault or upload.
+        var guestPrivateRejected = new EnumMap<>(next);
+        guestPrivateRejected.put(UserRole.GUEST, new HashSet<>(next.get(UserRole.GUEST)));
+        guestPrivateRejected.get(UserRole.GUEST).add("vault.use");
+        assertThat(assertThrows(ApiException.class,
+                () -> fixture.permissions.update(new RolePermissionService.Policy(current.revision(), guestPrivateRejected), owner)).code())
+                .isEqualTo("INVALID_ROLE_POLICY");
+
+        var savedByAdmin = fixture.permissions.update(new RolePermissionService.Policy(current.revision(), next), admin);
+        assertThat(savedByAdmin.grants().get(UserRole.ADMIN)).containsExactlyInAnyOrderElementsOf(allCodes);
+        assertThat(savedByAdmin.grants().get(UserRole.MEMBER)).contains("library.files");
+        assertThat(savedByAdmin.grants().get(UserRole.GUEST)).contains("articles.view");
+
+        // MEMBER cannot update role permissions.
+        var byMember = new EnumMap<UserRole, Set<String>>(UserRole.class);
+        byMember.put(UserRole.MEMBER, new HashSet<>(savedByAdmin.grants().get(UserRole.MEMBER)));
+        byMember.put(UserRole.GUEST, new HashSet<>(savedByAdmin.grants().get(UserRole.GUEST)));
+        byMember.get(UserRole.GUEST).remove("articles.view");
+        assertThat(assertThrows(ApiException.class,
+                () -> fixture.permissions.update(new RolePermissionService.Policy(savedByAdmin.revision(), byMember), member)).code())
+                .isEqualTo("OWNER_REQUIRED");
 
         // UserRoleService and UserRepository reject GUEST as an assignable user account role.
         var realRepo = new UserRepository(mock(DSLContext.class));
@@ -196,8 +217,11 @@ class GuestAndUncappedRolePermissionTest {
                 .isEqualTo("INVALID_USER_ROLE");
         UUID adminId = fixture.users.findByUsername("admin").orElseThrow().id();
         assertThat(assertThrows(ApiException.class,
-                () -> roles.change(adminId, UserRole.GUEST, UserRole.ADMIN, member)).code())
+                () -> roles.change(adminId, UserRole.GUEST, UserRole.ADMIN, owner)).code())
                 .isEqualTo("INVALID_USER_ROLE");
+        assertThat(assertThrows(ApiException.class,
+                () -> roles.change(adminId, UserRole.ADMIN, UserRole.MEMBER, member)).code())
+                .isEqualTo("OWNER_REQUIRED");
     }
 
     @Test

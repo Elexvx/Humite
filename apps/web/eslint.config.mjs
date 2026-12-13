@@ -22,7 +22,7 @@ export default tseslint.config(
         }))),
       ],
       "@typescript-eslint/no-explicit-any": "error",
-      "@typescript-eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
+      "@typescript-eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "ignoreRestSiblings": true }],
       "no-var": "error",
       "prefer-const": "error",
       "no-debugger": "error",
@@ -30,7 +30,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ["src/ui/**/*.{ts,tsx}", "src/**/*.test.{ts,tsx}", "src/test/**/*.{ts,tsx}"],
+    files: ["src/**/*.test.{ts,tsx}", "src/test/**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
     },

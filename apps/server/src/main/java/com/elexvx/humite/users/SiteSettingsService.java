@@ -80,6 +80,17 @@ public class SiteSettingsService {
         audit.record(actor.id(),"SITE_SETTINGS_CHANGED","SITE","site-settings",null,null,null,null,"SUCCEEDED","{}");
         return clean;
     }
+    @Transactional
+    public void updateVirtualLibraryEnabled(boolean enabled) {
+        var current = current();
+        var updated = new Settings(
+                current.name(), current.tagline(), current.description(), current.keywords(),
+                current.publicUrl(), current.allowIndexing(), enabled,
+                current.icpNumber(), current.policeNumber(), current.copyright(),
+                current.contactEmail(), current.defaultLanguage());
+        db.execute("update site_settings set settings=?::jsonb,updated_at=now() where id=1",
+                json.writeValueAsString(updated));
+    }
     public String robots() {
         if(!current().allowIndexing()) return "User-agent: *\nDisallow: /\n";
         return "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /settings\nDisallow: /admin/\nDisallow: /reader/\nDisallow: /vault\nDisallow: /annotations\nDisallow: /profile\nDisallow: /login\nDisallow: /setup\n";

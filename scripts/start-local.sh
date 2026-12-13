@@ -8,7 +8,6 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SERVER_DIR="$REPO_ROOT/apps/server"
 RUN_DIR="$REPO_ROOT/.local/run"
 LOG_DIR="$REPO_ROOT/.local/logs"
-SOURCE_JAR="$SERVER_DIR/target/humite-1.0.0.jar"
 API_PORT="${HUMITE_API_PORT:-8080}"
 API_HEALTH_URL="http://127.0.0.1:${API_PORT}/actuator/health"
 
@@ -115,7 +114,14 @@ stop_managed_process() {
   rm -f "$pid_file"
 }
 
+rm -f "$SERVER_DIR/target"/humite-*.jar
 "$SERVER_DIR/mvnw" -f "$SERVER_DIR/pom.xml" -DskipTests package
+
+SOURCE_JAR="$(ls -t "$SERVER_DIR/target"/humite-*.jar 2>/dev/null | grep -vE -- '-(sources|javadoc)\.jar$' | head -n 1 || true)"
+if [[ -z "$SOURCE_JAR" || ! -s "$SOURCE_JAR" ]]; then
+  echo "Failed to locate built server JAR in $SERVER_DIR/target." >&2
+  exit 1
+fi
 
 SNAPSHOT_ID="$(date +%Y%m%d-%H%M%S)-$$"
 RUNTIME_JAR="$RUN_DIR/humite-$SNAPSHOT_ID.jar"

@@ -157,7 +157,8 @@ public class BookRepository {
                 .map(this::mapSummary)
                 .collect(java.util.stream.Collectors.toMap(
                         summary -> UUID.fromString(summary.id()),
-                        java.util.function.Function.identity()));
+                        java.util.function.Function.identity(),
+                        (existing, replacement) -> replacement));
     }
 
     // 概览的窄查询网关：只返回当前用户读过且仍有可用文件的书籍。
@@ -234,7 +235,8 @@ public class BookRepository {
                         (Object) distinct.toArray(UUID[]::new)).stream()
                 .collect(java.util.stream.Collectors.toMap(
                         row -> row.get("id", UUID.class),
-                        row -> row.get("title", String.class)));
+                        row -> java.util.Objects.requireNonNullElse(row.get("title", String.class), ""),
+                        (existing, replacement) -> replacement));
     }
 
     public record BookReference(UUID id, String title) {}

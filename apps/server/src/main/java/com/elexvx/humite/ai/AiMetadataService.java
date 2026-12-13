@@ -4,8 +4,8 @@ import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataCandid
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataDraft;
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataSource;
 
-import com.elexvx.humite.articles.PublicWebFetcher;
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.common.RequestLocaleResolver;
 import com.elexvx.humite.config.HumiteProperties;
@@ -24,7 +24,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -36,7 +35,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
-import org.apache.hc.core5.net.InetAddressUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -90,7 +88,7 @@ public class AiMetadataService {
     private final BookUploadRepository uploads;
     private final ObjectMapper json;
     private final HttpClient http;
-    private final DnsResolver dnsResolver;
+    private final AiOutboundUriValidator uriValidator;
     private final HumiteMessages messages;
 
     public AiMetadataService(AiSettingsService settings, BookUploadRepository uploads, ObjectMapper json) {
@@ -123,7 +121,7 @@ public class AiMetadataService {
         this.uploads = uploads;
         this.json = json;
         this.http = http;
-        this.dnsResolver = dnsResolver;
+        this.uriValidator = new AiOutboundUriValidator(dnsResolver);
         this.messages = messages != null ? messages : HumiteMessages.defaultInstance();
     }
 
@@ -245,9 +243,9 @@ public class AiMetadataService {
         var values = json.readTree(extractJson(raw)).path("points");
         if (!values.isArray()) throw new IllegalArgumentException(messages.get("error.ai.knowledge_format_invalid"));
         for (var value : values) {
-            String name = value.path("name").asText("").strip();
-            String quote = value.path("quote").asText("").strip();
-            String locator = value.path("locator").asText("");
+            String name = value.path("name").asString("").strip();
+            String quote = value.path("quote").asString("").strip();
+            String locator = value.path("locator").asString("");
             KnowledgePoint point = new KnowledgePoint(name, quote, locator);
             if (verifiedKnowledgePoint(point, passages) && seen.add(name.toLowerCase(Locale.ROOT))) result.add(point);
             if (result.size() == 10) break;
@@ -333,11 +331,10 @@ public class AiMetadataService {
     }
 
     private ModelListResult fetchOpenAiModels(String baseUrl, String apiKey) {
-        HttpRequest.Builder builder = getRequest(join(baseUrl, "/models"));
-        if (!apiKey.isBlank()) {
-            builder.header("Authorization", "Bearer " + apiKey);
+        HttpResult result = executeModelRequest(buildOpenAiModelsRequest(baseUrl, "/models", apiKey));
+        if (result.statusCode() == 404 && hasRootPathOnly(baseUrl)) {
+            result = executeModelRequest(buildOpenAiModelsRequest(baseUrl, "/v1/models", apiKey));
         }
-        HttpResult result = executeModelRequest(builder.build());
         if (result.statusCode() == 404 && isLocal(baseUrl)) {
             HttpRequest.Builder tagsRequest = getRequest(originOf(baseUrl) + "/api/tags");
             if (!apiKey.isBlank()) {
@@ -355,10 +352,20 @@ public class AiMetadataService {
         return new ModelListResult(parseOpenAiModels(result.body()), "live");
     }
 
+    private HttpRequest buildOpenAiModelsRequest(String baseUrl, String suffix, String apiKey) {
+        HttpRequest.Builder builder = getRequest(join(baseUrl, suffix));
+        if (!apiKey.isBlank()) {
+            AiSettingsService.requirePrintableAsciiKey(apiKey);
+            builder.header("Authorization", "Bearer " + apiKey);
+        }
+        return builder.build();
+    }
+
     private ModelListResult fetchAnthropicModels(String baseUrl, String apiKey) {
         HttpRequest.Builder builder = getRequest(originOf(baseUrl) + "/v1/models")
                 .header("anthropic-version", "2023-06-01");
         if (!apiKey.isBlank()) {
+            AiSettingsService.requirePrintableAsciiKey(apiKey);
             builder.header("x-api-key", apiKey);
         }
         HttpResult result = executeModelRequest(builder.build());
@@ -371,6 +378,7 @@ public class AiMetadataService {
     private ModelListResult fetchGeminiModels(String baseUrl, String apiKey) {
         HttpRequest.Builder builder = getRequest(join(baseUrl, "/models"));
         if (!apiKey.isBlank()) {
+            AiSettingsService.requirePrintableAsciiKey(apiKey);
             builder.header("x-goog-api-key", apiKey);
         }
         HttpResult result = executeModelRequest(builder.build());
@@ -486,7 +494,9 @@ public class AiMetadataService {
 
     private String resolveModelDiscoveryKey(String id, String rawBaseUrl, String suppliedKey) {
         if (suppliedKey != null && !suppliedKey.isBlank()) {
-            return suppliedKey.strip();
+            String trimmed = suppliedKey.strip();
+            AiSettingsService.requirePrintableAsciiKey(trimmed);
+            return trimmed;
         }
         if (rawBaseUrl.isBlank()) {
             return "";
@@ -530,10 +540,11 @@ public class AiMetadataService {
     public StructuredResult generateStructured(String systemPrompt, Map<String, Object> input) throws Exception {
         var config = configuration.get();
         var provider = config.providers().stream().filter(this::available).findFirst().filter(value -> config.enabled())
-                .orElseThrow(() -> ApiException.localizedBadRequest("AI_UNAVAILABLE", "error.ai.unavailable"));
+                .orElseThrow(() -> unavailableException(config));
         String raw;
         try { raw = invoke(provider, json.writeValueAsString(input), systemPrompt); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); throw e; }
+        catch (ApiException e) { throw e; }
         catch (Exception e) {
             throw ApiException.localized(HttpStatus.BAD_GATEWAY, "AI_PROVIDER_FAILED", "error.ai.provider_failed");
         }
@@ -565,6 +576,7 @@ public class AiMetadataService {
     }
 
     private String invoke(AiProvider provider, String prompt, String systemPrompt) throws Exception {
+        AiSettingsService.requirePrintableAsciiKey(provider.apiKey());
         return switch (provider.type()) {
             case OPENAI_COMPATIBLE -> invokeOpenAiCompatible(provider, prompt, systemPrompt);
             case ANTHROPIC -> invokeAnthropic(provider, prompt, systemPrompt);
@@ -580,7 +592,8 @@ public class AiMetadataService {
         // DeepSeek and supported Zhipu GLM versions enable thinking by default;
         // reasoning can consume the bounded output budget before producing JSON.
         // Keep provider-specific parameters scoped to official hosts and models.
-        URI baseUri = URI.create(defaultValue(provider.baseUrl(), "https://api.openai.com/v1"));
+        String rawBaseUrl = defaultValue(provider.baseUrl(), "https://api.openai.com/v1");
+        URI baseUri = URI.create(rawBaseUrl);
         String host = baseUri.getHost();
         if ("api.deepseek.com".equalsIgnoreCase(host)
                 || ("open.bigmodel.cn".equalsIgnoreCase(host) && supportsZhipuThinkingControl(provider.model()))) {
@@ -589,18 +602,23 @@ public class AiMetadataService {
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
                 Map.of("role", "user", "content", prompt)));
-        HttpRequest.Builder request = request(join(defaultValue(provider.baseUrl(), "https://api.openai.com/v1"), "/chat/completions"), body);
-        if (!provider.apiKey().isBlank()) request.header("Authorization", "Bearer " + provider.apiKey());
-        JsonNode root = json.readTree(send(request.build()));
-        if ("length".equals(root.at("/choices/0/finish_reason").asText())) {
+        HttpResult result = sendRaw(buildOpenAiChatRequest(rawBaseUrl, "/chat/completions", provider.apiKey(), body));
+        if (result.statusCode() == 404 && hasRootPathOnly(rawBaseUrl)) {
+            result = sendRaw(buildOpenAiChatRequest(rawBaseUrl, "/v1/chat/completions", provider.apiKey(), body));
+        }
+        if (result.statusCode() < 200 || result.statusCode() >= 300) {
+            throw new IllegalStateException(messages.get("error.ai.provider_http_error", String.valueOf(result.statusCode())));
+        }
+        JsonNode root = json.readTree(result.body());
+        if ("length".equals(root.at("/choices/0/finish_reason").asString())) {
             throw new IllegalStateException(messages.get("error.ai.output_length_limit"));
         }
         JsonNode content = root.at("/choices/0/message/content");
-        if (content.isTextual()) return content.asText();
+        if (content.isString()) return content.asString();
         if (content.isArray()) {
             for (JsonNode part : content) {
                 JsonNode text = part.path("text");
-                if (text.isTextual()) return text.asText();
+                if (text.isString()) return text.asString();
             }
         }
         throw new IllegalStateException(messages.get("error.ai.empty_response"));
@@ -625,8 +643,8 @@ public class AiMetadataService {
                 .build();
         JsonNode root = json.readTree(send(request));
         JsonNode text = root.at("/content/0/text");
-        if (!text.isTextual()) throw new IllegalStateException(messages.get("error.ai.provider_empty_response", "Anthropic"));
-        return text.asText();
+        if (!text.isString()) throw new IllegalStateException(messages.get("error.ai.provider_empty_response", "Anthropic"));
+        return text.asString();
     }
 
     private String invokeGemini(AiProvider provider, String prompt, String systemPrompt) throws Exception {
@@ -640,8 +658,8 @@ public class AiMetadataService {
         HttpRequest request = request(endpoint, body).header("x-goog-api-key", provider.apiKey()).build();
         JsonNode root = json.readTree(send(request));
         JsonNode text = root.at("/candidates/0/content/parts/0/text");
-        if (!text.isTextual()) throw new IllegalStateException(messages.get("error.ai.provider_empty_response", "Gemini"));
-        return text.asText();
+        if (!text.isString()) throw new IllegalStateException(messages.get("error.ai.provider_empty_response", "Gemini"));
+        return text.asString();
     }
 
     private HttpRequest.Builder request(String endpoint, Map<String, Object> body) throws Exception {
@@ -695,118 +713,40 @@ public class AiMetadataService {
     }
 
     void validateOutboundUri(URI uri) {
-        if (uri == null) {
-            throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.invalid");
-        }
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if ((!"http".equals(scheme) && !"https".equals(scheme)) || uri.getUserInfo() != null) {
-            throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.scheme_or_credentials");
-        }
-        int port = uri.getPort();
-        if (port != -1 && (port < 1 || port > 65535)) {
-            throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.invalid_port");
-        }
-        String rawHost = uri.getHost();
-        if (rawHost == null || rawHost.isBlank()) {
-            throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.invalid_host");
-        }
-        String host = stripIpv6Brackets(rawHost);
-        if (host.contains("%")) {
-            throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.disallowed_host_format");
-        }
-        boolean ipv6Literal = rawHost.startsWith("[") && rawHost.endsWith("]") && InetAddressUtils.isIPv6Address(host);
-        boolean ipv4Literal = !ipv6Literal && InetAddressUtils.isIPv4Address(host);
-        if (ipv4Literal || ipv6Literal) {
-            try {
-                InetAddress address = InetAddress.getByName(host);
-                if (address.isLoopbackAddress()) {
-                    return;
-                }
-                if (!"https".equals(scheme)) {
-                    throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.https_required");
-                }
-                PublicWebFetcher.validateAddress(address);
-                return;
-            } catch (UnknownHostException exception) {
-                throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.disallowed_target");
-            }
-        }
-        if (looksLikeNonStandardNumericAddress(host)) {
-            throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.disallowed_host_format");
-        }
-        if ("localhost".equalsIgnoreCase(host)) {
-            if (dnsResolver != null) {
-                try {
-                    InetAddress[] addresses = dnsResolver.resolve(host);
-                    if (addresses == null || addresses.length == 0) {
-                        throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.localhost_unresolvable");
-                    }
-                    for (InetAddress address : addresses) {
-                        if (!address.isLoopbackAddress()) {
-                            throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.localhost_non_loopback");
-                        }
-                    }
-                } catch (UnknownHostException exception) {
-                    throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.localhost_unresolvable");
-                }
-            }
-            return;
-        }
-        if (!"https".equals(scheme)) {
-            throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.https_required");
-        }
-        if (dnsResolver != null) {
-            try {
-                InetAddress[] addresses = dnsResolver.resolve(host);
-                if (addresses == null || addresses.length == 0) {
-                    throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.domain_unresolvable");
-                }
-                for (InetAddress address : addresses) {
-                    PublicWebFetcher.validateAddress(address);
-                }
-            } catch (UnknownHostException exception) {
-                throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.domain_disallowed");
-            }
-        }
+        uriValidator.validate(uri);
     }
 
-    private static String stripIpv6Brackets(String host) {
-        return host.startsWith("[") && host.endsWith("]") ? host.substring(1, host.length() - 1) : host;
-    }
-
-    private static boolean looksLikeNonStandardNumericAddress(String host) {
-        return host.matches("[0-9.]+")
-                || host.matches("(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*");
-    }
-
-    static boolean isLoopbackHost(String rawHost) {
-        if (rawHost == null || rawHost.isBlank()) return false;
-        String host = stripIpv6Brackets(rawHost.strip());
-        if (host.contains("%")) return false;
-        if ("localhost".equalsIgnoreCase(host)) return true;
-        boolean ipv6Literal = rawHost.strip().startsWith("[") && rawHost.strip().endsWith("]")
-                && InetAddressUtils.isIPv6Address(host);
-        boolean ipv4Literal = !ipv6Literal && InetAddressUtils.isIPv4Address(host);
-        if (ipv4Literal || ipv6Literal) {
-            try {
-                return InetAddress.getByName(host).isLoopbackAddress();
-            } catch (UnknownHostException exception) {
-                return false;
-            }
+    private HttpRequest buildOpenAiChatRequest(
+            String baseUrl,
+            String suffix,
+            String apiKey,
+            Map<String, Object> body) throws Exception {
+        HttpRequest.Builder builder = request(join(baseUrl, suffix), body);
+        if (apiKey != null && !apiKey.isBlank()) {
+            AiSettingsService.requirePrintableAsciiKey(apiKey);
+            builder.header("Authorization", "Bearer " + apiKey);
         }
-        return false;
+        return builder.build();
     }
 
-    static boolean isLocalBaseUrl(String baseUrl) {
-        if (baseUrl == null || baseUrl.isBlank()) return false;
+    private static boolean hasRootPathOnly(String baseUrl) {
+        if (baseUrl == null || baseUrl.isBlank()) {
+            return false;
+        }
         try {
-            URI uri = URI.create(baseUrl.strip());
-            String scheme = uri.getScheme();
-            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return false;
-            return isLoopbackHost(uri.getHost());
+            String path = URI.create(baseUrl.strip()).getPath();
+            return path == null || path.isEmpty() || "/".equals(path);
         } catch (IllegalArgumentException exception) {
             return false;
         }
+    }
+
+    static boolean isLoopbackHost(String rawHost) {
+        return AiOutboundUriValidator.isLoopbackHost(rawHost);
+    }
+
+    static boolean isLocalBaseUrl(String baseUrl) {
+        return AiOutboundUriValidator.isLocalBaseUrl(baseUrl);
     }
 
     private record HttpResult(int statusCode, String body) {}
@@ -826,7 +766,7 @@ public class AiMetadataService {
             Double confidence = number(node, "confidence");
             String identity = candidateIdentity(node, title, authors);
             String fingerprint = sha256(provider.id() + "|" + identity);
-            String cachedId = MetadataSource.AI.name().equals(node.path("provider").asText()) ? text(node, "id") : null;
+            String cachedId = MetadataSource.AI.name().equals(node.path("provider").asString()) ? text(node, "id") : null;
             String candidateId = cachedId == null ? "ai:" + provider.id() + ":" + fingerprint.substring(0, 20) : cachedId;
             candidates.add(new MetadataCandidate(candidateId, MetadataSource.AI,
                     providerLabel(provider), title, limit(text(node, "subtitle"), 500), authors,
@@ -886,6 +826,32 @@ public class AiMetadataService {
         return configuration.get().enabled() && provider.enabled() && configured(provider);
     }
 
+    private ApiException unavailableException(HumiteProperties.Ai config) {
+        if (config == null || !config.enabled()) {
+            return ApiException.localizedBadRequest("AI_UNAVAILABLE", "error.ai.unavailable.disabled");
+        }
+        AiProvider enabledProvider = config.providers().stream()
+                .filter(AiProvider::enabled)
+                .findFirst()
+                .orElse(null);
+        if (enabledProvider == null) {
+            return ApiException.localizedBadRequest("AI_UNAVAILABLE", "error.ai.unavailable.no_provider");
+        }
+        String label = providerLabel(enabledProvider);
+        if (enabledProvider.baseUrl().isBlank()) {
+            return ApiException.localizedBadRequest("AI_UNAVAILABLE", "error.ai.unavailable.base_url_missing", label);
+        }
+        boolean requiresApiKey = enabledProvider.type() != AiProviderType.OPENAI_COMPATIBLE
+                || !isLocal(enabledProvider.baseUrl());
+        if (requiresApiKey && enabledProvider.apiKey().isBlank()) {
+            return ApiException.localizedBadRequest("AI_UNAVAILABLE", "error.ai.unavailable.api_key_missing", label);
+        }
+        if (enabledProvider.model().isBlank()) {
+            return ApiException.localizedBadRequest("AI_UNAVAILABLE", "error.ai.unavailable.model_missing", label);
+        }
+        return ApiException.localizedBadRequest("AI_UNAVAILABLE", "error.ai.unavailable");
+    }
+
     private boolean isLocal(String baseUrl) {
         return isLocalBaseUrl(baseUrl);
     }
@@ -910,7 +876,7 @@ public class AiMetadataService {
 
     private String text(JsonNode node, String field) {
         JsonNode value = node.path(field);
-        return value.isTextual() && !value.asText().isBlank() ? value.asText().strip() : null;
+        return value.isString() && !value.asString().isBlank() ? value.asString().strip() : null;
     }
 
     private String safeSourceUrl(String value) {
@@ -952,8 +918,8 @@ public class AiMetadataService {
         List<String> result = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (JsonNode value : node) {
-            if (!value.isTextual()) continue;
-            String clean = limit(value.asText().strip(), maxLength);
+            if (!value.isString()) continue;
+            String clean = limit(value.asString().strip(), maxLength);
             if (clean != null && seen.add(clean)) result.add(clean);
             if (result.size() >= maxItems) break;
         }
@@ -989,12 +955,7 @@ public class AiMetadataService {
     }
 
     private String sha256(String value) {
-        try {
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception exception) {
-            throw new IllegalStateException(exception);
-        }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(Digests.sha256Bytes(value));
     }
 
     private String providerLabel(AiProvider provider) {

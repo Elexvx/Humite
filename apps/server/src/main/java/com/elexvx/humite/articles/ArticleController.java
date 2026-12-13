@@ -20,60 +20,74 @@ public class ArticleController {
  private static final Logger log = LoggerFactory.getLogger(ArticleController.class);
  private final ArticleService service;
  private final HumiteMessages messages;
+ private final ArticleNotesService articleNotes;
 
  public ArticleController(ArticleService service) {
-  this(service, (HumiteMessages) null);
+  this(service, (HumiteMessages) null, null);
+ }
+
+ public ArticleController(ArticleService service, ObjectProvider<HumiteMessages> messagesProvider) {
+  this(service, messagesProvider == null ? null : messagesProvider.getIfAvailable(), null);
  }
 
  @Autowired
- public ArticleController(ArticleService service, ObjectProvider<HumiteMessages> messagesProvider) {
-  this(service, messagesProvider == null ? null : messagesProvider.getIfAvailable());
+ public ArticleController(ArticleService service,
+                          ObjectProvider<HumiteMessages> messagesProvider,
+                          ObjectProvider<ArticleNotesService> articleNotesProvider) {
+  this(service,
+          messagesProvider == null ? null : messagesProvider.getIfAvailable(),
+          articleNotesProvider == null ? null : articleNotesProvider.getIfAvailable());
  }
 
- private ArticleController(ArticleService service, HumiteMessages messages) {
+ private ArticleController(ArticleService service, HumiteMessages messages, ArticleNotesService articleNotes) {
   this.service = service;
   this.messages = messages == null ? HumiteMessages.defaultInstance() : messages;
+  this.articleNotes = articleNotes;
  }
 
  @GetMapping public Object list(Principal p){return service.list(p);}
+ @GetMapping("/notes")
+ public ResponseEntity<List<ArticleNotesService.ArticleNotes>> notes(Principal principal) {
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(articleNotes.notes(principal));
+ }
  @PostMapping("/fetch") public Object fetch(@Valid @RequestBody Fetch input,Principal p){return service.fetch(input.url(),p);}
  @PostMapping("/fetch-stream") public void fetchStream(@Valid @RequestBody Fetch input,Principal p,jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
   Locale locale = messages.currentLocale();
   String prepared = service.prepareFetch(input.url(), p);
-  startNdjsonStream(response);
-  var writer = response.getWriter();
-  try {
+  streamNdjson(response, locale, "Article fetch stream failed", "FETCH_FAILED", "error.article.fetch_failed", writer -> {
    var draft = service.executeFetch(prepared, p, event -> writeNdjson(writer, event), locale);
    writeNdjson(writer, ArticleService.StreamEvent.result(draft, messages.get(locale, "article.stream.fetch_done")));
-  } catch (com.elexvx.humite.common.ApiException error) {
-   log.warn("Article fetch stream failed status={} code={}", error.status().value(), error.code(), error);
-   String detail = error.messageKey() != null
-           ? messages.get(locale, error.messageKey(), error.messageArgs())
-           : error.getMessage();
-   writeNdjson(writer, ArticleService.StreamEvent.error(error.status().value(), error.code(), detail));
-  } catch (Exception error) {
-   log.error("Article fetch stream failed unexpectedly", error);
-   writeNdjson(writer, ArticleService.StreamEvent.error(500, "FETCH_FAILED", messages.get(locale, "error.article.fetch_failed")));
-  }
+  });
  }
  @PostMapping("/batch-import") public Object batchImport(@Valid @RequestBody BatchImport input,Principal p){return service.batchImport(input.urls(),input.visibility(),input.tags(),p);}
  @PostMapping("/batch-import-stream") public void batchImportStream(@Valid @RequestBody BatchImport input,Principal p,jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
   Locale locale = messages.currentLocale();
   var prepared = service.prepareBatchImport(input.urls(), input.visibility(), input.tags(), p);
+  streamNdjson(response, locale, "Article batch import stream failed", "BATCH_IMPORT_FAILED", "error.article.batch_import_failed", writer -> {
+   var result = service.executeBatchImport(prepared, p, event -> writeNdjson(writer, event), locale);
+   writeNdjson(writer, ArticleService.StreamEvent.batchResult(result, messages.get(locale, "article.stream.batch_done")));
+  });
+ }
+ @FunctionalInterface
+ private interface NdjsonStreamWork {
+  void run(java.io.PrintWriter writer) throws Exception;
+ }
+ private void streamNdjson(jakarta.servlet.http.HttpServletResponse response, Locale locale,
+                           String logPrefix, String fallbackCode, String fallbackMessageKey,
+                           NdjsonStreamWork work) throws java.io.IOException {
   startNdjsonStream(response);
   var writer = response.getWriter();
   try {
-   var result = service.executeBatchImport(prepared, p, event -> writeNdjson(writer, event), locale);
-   writeNdjson(writer, ArticleService.StreamEvent.batchResult(result, messages.get(locale, "article.stream.batch_done")));
+   work.run(writer);
   } catch (com.elexvx.humite.common.ApiException error) {
-   log.warn("Article batch import stream failed status={} code={}", error.status().value(), error.code(), error);
+   log.warn("{} status={} code={}", logPrefix, error.status().value(), error.code(), error);
    String detail = error.messageKey() != null
            ? messages.get(locale, error.messageKey(), error.messageArgs())
            : error.getMessage();
    writeNdjson(writer, ArticleService.StreamEvent.error(error.status().value(), error.code(), detail));
   } catch (Exception error) {
-   log.error("Article batch import stream failed unexpectedly", error);
-   writeNdjson(writer, ArticleService.StreamEvent.error(500, "BATCH_IMPORT_FAILED", messages.get(locale, "error.article.batch_import_failed")));
+   log.error("{} unexpectedly", logPrefix, error);
+   writeNdjson(writer, ArticleService.StreamEvent.error(500, fallbackCode, messages.get(locale, fallbackMessageKey)));
   }
  }
  private static void startNdjsonStream(jakarta.servlet.http.HttpServletResponse response) {

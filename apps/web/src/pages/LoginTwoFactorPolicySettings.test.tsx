@@ -3,13 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiRequestError } from "../api/client";
+import { defaultGrants } from "../auth/permissions";
 import { SiteLanguageMenu } from "../components/SiteLanguageMenu";
 import { I18nProvider } from "../i18n/I18nContext";
 import { TestProviders } from "../test/TestProviders";
 import { HumiteThemeProvider } from "../theme/HumiteThemeProvider";
 import { LoginTwoFactorPolicySettings } from "./LoginTwoFactorPolicySettings";
 
-let role: "OWNER" | "ADMIN" = "OWNER";
+let role: "OWNER" | "ADMIN" | "MEMBER" = "OWNER";
 
 vi.mock("../auth/AuthContext", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -20,6 +21,7 @@ describe("LoginTwoFactorPolicySettings", () => {
   beforeEach(() => {
     role = "OWNER";
     localStorage.clear();
+    sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
@@ -63,9 +65,23 @@ describe("LoginTwoFactorPolicySettings", () => {
     expect(screen.getByText(/Set HUMITE_TWO_FACTOR_ENCRYPTION_KEY on the server and restart before enabling sign-in two-factor verification\./)).toBeInTheDocument();
   });
 
-  it("keeps administrators read-only", async () => {
+  it("keeps view-only members read-only while granting admins full control", async () => {
     role = "ADMIN";
     vi.spyOn(api, "loginTwoFactorPolicy").mockResolvedValue({ enabled: true, configured: true, revision: 1 });
+    const adminView = render(<TestProviders><LoginTwoFactorPolicySettings /></TestProviders>);
+    const adminToggle = await screen.findByRole("switch", { name: "启用登录二次验证" });
+    expect(adminToggle).toBeChecked();
+    expect(adminToggle).toBeEnabled();
+    adminView.unmount();
+
+    role = "MEMBER";
+    sessionStorage.setItem(
+      "humite-demo-role-permissions",
+      JSON.stringify({
+        revision: 1,
+        grants: { MEMBER: [...defaultGrants("MEMBER"), "settings.security.view"], GUEST: defaultGrants("GUEST") },
+      }),
+    );
     render(<TestProviders><LoginTwoFactorPolicySettings /></TestProviders>);
 
     const toggle = await screen.findByRole("switch", { name: "启用登录二次验证" });

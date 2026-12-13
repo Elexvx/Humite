@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 public class AiAssistanceService {
     public enum SourceType { BOOK, ARTICLE, COLLECTION, NOTE_DRAFT, ARTICLE_DRAFT, METADATA_DRAFT }
     public enum Action { SUMMARY, OUTLINE, QUESTIONS, ASK, READING_PLAN, POLISH, TITLES, DESCRIPTION, TAGS, AUTHOR_BIOGRAPHY }
+    public record Command(SourceType source, String id, Action action, String question, String draft, boolean consent) {}
     public record Passage(String locator, String text) {}
     public record Evidence(String locator, String quote) {}
     public record Result(String text, List<Evidence> evidence, String provider, String model,
@@ -80,7 +81,7 @@ public class AiAssistanceService {
         this.messages = messages != null ? messages : HumiteMessages.defaultInstance();
     }
 
-    public Result assist(AiAssistanceController.Input input, Principal principal) throws Exception {
+    public Result assist(Command input, Principal principal) throws Exception {
         if (input.source() == SourceType.ARTICLE || input.source() == SourceType.COLLECTION || input.source() == SourceType.ARTICLE_DRAFT)
             throw ApiException.localized(HttpStatus.GONE, "ARTICLE_AI_DISABLED", "error.ai.article_disabled");
         authorize(input.source(), principal);
@@ -101,7 +102,7 @@ public class AiAssistanceService {
             // Recheck current grants, object visibility and source content after an external request.
             authorize(input.source(), principal);
             if (!source.equals(load(input, principal))) throw ApiException.localizedConflict("AI_SOURCE_CHANGED", "error.ai.source_changed.assistance");
-            String text = generated.value().path("text").asText("").strip();
+            String text = generated.value().path("text").asString("").strip();
             if (text.isEmpty() || text.length() > 6000) throw ApiException.localizedBadRequest("AI_RESULT_INVALID", "error.ai.result_invalid.assistance");
             var evidence = verifiedEvidence(generated.value().path("evidence"), source.passages());
             if (!isDraft(input.source()) && evidence.isEmpty()) {
@@ -138,7 +139,7 @@ public class AiAssistanceService {
     }
 
     private static boolean isDraft(SourceType source) { return source.name().endsWith("_DRAFT"); }
-    private static void validate(AiAssistanceController.Input input) {
+    private static void validate(Command input) {
         Set<Action> allowed = switch (input.source()) {
             case BOOK, ARTICLE -> Set.of(Action.SUMMARY, Action.OUTLINE, Action.QUESTIONS, Action.ASK);
             case COLLECTION -> Set.of(Action.SUMMARY, Action.READING_PLAN, Action.QUESTIONS, Action.ASK);
@@ -152,7 +153,7 @@ public class AiAssistanceService {
             throw ApiException.localizedBadRequest("AI_DRAFT_INVALID", "error.ai.draft_invalid");
     }
 
-    private Source load(AiAssistanceController.Input input, Principal principal) throws Exception {
+    private Source load(Command input, Principal principal) throws Exception {
         if (isDraft(input.source())) return new Source(messages.get("ai.assistance.source.draft"), List.of(new Passage("draft", input.draft())), 1, 1);
         UUID id;
         try { id = UUID.fromString(input.id()); } catch (Exception e) { throw ApiException.localizedBadRequest("AI_SOURCE_INVALID", "error.ai.source_invalid"); }
@@ -188,7 +189,7 @@ public class AiAssistanceService {
     static List<Evidence> verifiedEvidence(tools.jackson.databind.JsonNode values, List<Passage> passages) {
         var evidence = new LinkedHashSet<Evidence>();
         if (values.isArray()) for (var value : values) {
-            String quote = value.path("quote").asText("").strip(), locator = value.path("locator").asText("");
+            String quote = value.path("quote").asString("").strip(), locator = value.path("locator").asString("");
             if (quote.length() >= 8 && quote.length() <= 300 && passages.stream().anyMatch(p -> p.locator().equals(locator) && p.text().contains(quote)))
                 evidence.add(new Evidence(locator, quote));
             if (evidence.size() == 8) break;

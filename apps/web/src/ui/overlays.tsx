@@ -3,25 +3,34 @@
 import AntDrawer from "antd/es/drawer";
 import AntModal from "antd/es/modal";
 import { NoCompactStyle } from "antd/es/space/Compact";
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { createContext, useContext, useId, useLayoutEffect, useRef } from "react";
 import { Box, flattenSx, mergeClassNames, Stack, Typography, useTheme, sxClassName, type BoxProps, type SxProps } from "./primitives";
 
-type OverlayProps = Record<string, any> & { open?: boolean; onClose?: () => void; children?: ReactNode; sx?: SxProps; };
+type OverlayProps = Omit<ComponentProps<typeof AntDrawer>, "open" | "onClose" | "placement" | "title" | "children"> & {
+  open?: boolean;
+  onClose?: () => void;
+  title?: ReactNode;
+  closeLabel?: string;
+  children?: ReactNode;
+  sx?: SxProps;
+  [dataAttr: `data-${string}`]: unknown;
+};
 
 export function Drawer({ open, onClose, anchor = "left", children, slotProps, title, closeLabel, closable, className, ...props }: OverlayProps & { anchor?: "left" | "right" | "top" | "bottom"; slotProps?: { paper?: { sx?: SxProps } } }) {
   const theme = useTheme();
   const { width, height, ...paperStyle } = flattenSx(slotProps?.paper?.sx, theme);
   const dimension = anchor === "left" || anchor === "right" ? width : height;
-  const length = (value: unknown) => typeof value === "number" ? `${value}px` : value;
+  const length = (value: unknown): string | undefined => typeof value === "number" ? `${value}px` : typeof value === "string" ? value : undefined;
   const responsiveSize = dimension && typeof dimension === "object"
     ? Object.fromEntries(Object.entries(dimension).map(([key, value]) => [key, length(value)]))
     : length(dimension);
-  return <AntDrawer {...props} open={open} onClose={onClose} placement={anchor}
+  const drawerProps = props as ComponentProps<typeof AntDrawer>;
+  return <AntDrawer {...drawerProps} open={open} onClose={onClose} placement={anchor}
     title={typeof title === "string" ? <span role="heading" aria-level={2}>{title}</span> : title}
     closable={closable ?? (title ? { placement: "end", disabled: !onClose, ...(closeLabel ? { "aria-label": closeLabel } : {}) } : false)}
     className={mergeClassNames("bk-drawer", className)}
-    size={dimension === undefined ? props.size : "var(--bk-drawer-size)"}
+    size={(dimension === undefined ? drawerProps.size : "var(--bk-drawer-size)") as ComponentProps<typeof AntDrawer>["size"]}
     classNames={{
       wrapper: sxClassName({ "--bk-drawer-size": responsiveSize, maxWidth: "var(--app-viewport-width, 100vw)", maxHeight: "var(--app-viewport-height, 100dvh)" }, theme),
       section: sxClassName({ bgcolor: "var(--color-surface)", ...paperStyle }, theme),
@@ -75,7 +84,7 @@ export function Dialog({ open, onClose, children, fullWidth, maxWidth = "sm", fu
   const ariaLabel = typeof props["aria-label"] === "string" ? props["aria-label"] : undefined;
   const ariaLabelledBy = typeof props["aria-labelledby"] === "string" ? props["aria-labelledby"] : undefined;
   const width = fullScreen ? "100vw" : maxWidth === "xs" ? 360 : maxWidth === "sm" ? 560 : maxWidth === "md" ? 760 : maxWidth === "lg" ? 1040 : 1280;
-  return <DialogContext.Provider value={{ titleId }}><AntModal {...(props as any)} open={open} onCancel={onClose} destroyOnHidden footer={null} className="bk-dialog" width={fullWidth ? width : undefined} centered={!fullScreen} transitionName="" maskTransitionName="" modalRender={(node) => <NoCompactStyle><DialogA11yBridge titleId={titleId} ariaLabel={ariaLabel} ariaLabelledBy={ariaLabelledBy}>{node}</DialogA11yBridge></NoCompactStyle>} classNames={{ container: sxClassName({ bgcolor: "var(--color-surface)", ...flattenSx(sx, theme), ...flattenSx(slotProps?.paper?.sx, theme) }, theme) }} styles={{ container: { padding: 0, borderRadius: "var(--radius-xl)" }, body: { overflow: "auto", padding: 0 } } as Record<string, CSSProperties>}>{children}</AntModal></DialogContext.Provider>;
+  return <DialogContext.Provider value={{ titleId }}><AntModal {...(props as ComponentProps<typeof AntModal>)} open={open} onCancel={onClose} destroyOnHidden footer={null} className="bk-dialog" width={fullWidth ? width : undefined} centered={!fullScreen} transitionName="" maskTransitionName="" modalRender={(node) => <NoCompactStyle><DialogA11yBridge titleId={titleId} ariaLabel={ariaLabel} ariaLabelledBy={ariaLabelledBy}>{node}</DialogA11yBridge></NoCompactStyle>} classNames={{ container: sxClassName({ bgcolor: "var(--color-surface)", ...flattenSx(sx, theme), ...flattenSx(slotProps?.paper?.sx, theme) }, theme) }} styles={{ container: { padding: 0, borderRadius: "var(--radius-xl)" }, body: { overflow: "auto", padding: 0 } } as Record<string, CSSProperties>}>{children}</AntModal></DialogContext.Provider>;
 }
 
 export function DialogTitle({ sx, className, children, ...props }: BoxProps) {
@@ -84,7 +93,7 @@ export function DialogTitle({ sx, className, children, ...props }: BoxProps) {
 }
 
 export function DialogContent({ sx, className, children, dividers, ...props }: BoxProps & { dividers?: boolean }) {
-  return <Box {...props} sx={{ ...(dividers ? { borderTop: "1px solid var(--color-border)", borderBottom: "1px solid var(--color-border)" } : {}), ...flattenSx(sx, useTheme()) }} className={mergeClassNames("bk-dialog-content", className)}>{children}</Box>;
+  return <Box {...props} data-dividers={dividers ? "true" : undefined} sx={{ ...(dividers ? { borderTop: "1px solid var(--color-border)", borderBottom: "1px solid var(--color-border)" } : {}), ...flattenSx(sx, useTheme()) }} className={mergeClassNames("bk-dialog-content", className)}>{children}</Box>;
 }
 
 export function DialogActions({ sx, className, children, ...props }: BoxProps) {

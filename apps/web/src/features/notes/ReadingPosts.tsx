@@ -47,9 +47,10 @@ export function PostCard({ post }: { post: ReadingPost }) {
   const { locale, t } = useI18n();
   const labels = getPostLabels(locale);
   const { user } = useAuth();
+  const { can } = usePermissions();
   const sourceUnavailable = UNAVAILABLE_SOURCE_TITLES.has(post.sourceTitle) || post.sourceTitle === t("notes.posts.sourceUnavailable");
-  const book = useQuery({ queryKey: ["book", post.sourceId, user?.id, locale], queryFn: () => api.getBook(post.sourceId), enabled: post.kind === "BOOK" && !sourceUnavailable, retry: false });
-  const articleList = useQuery({ queryKey: ["post-source-articles", user?.id], queryFn: articles.list, enabled: post.kind === "ARTICLE" });
+  const book = useQuery({ queryKey: ["book", post.sourceId, user?.id, locale], queryFn: () => api.getBook(post.sourceId), enabled: post.kind === "BOOK" && !sourceUnavailable && can("library.details.view"), retry: false });
+  const articleList = useQuery({ queryKey: ["post-source-articles", user?.id], queryFn: articles.list, enabled: post.kind === "ARTICLE" && can("articles.view") });
   const coverUrl = post.kind === "BOOK" ? book.data?.coverUrl : articleList.data?.find(article => article.id === post.sourceId)?.cover_url;
   return <BookCardPresentation variant="article" href={postHref(post)} book={{ id: post.id, title: post.title, author: `${labels[post.kind]} · ${post.sourceTitle}`, coverUrl: coverUrl || undefined }} description={plainExcerpt(post.excerpt, locale)} />;
 }

@@ -12,7 +12,7 @@ import { AccessDeniedPage } from "../pages/AccessDeniedPage";
 import { Button } from "../ui/buttons";
 import { CircularProgress } from "../ui/feedback";
 import { HttpErrorPage, pageFailure } from "../pages/HttpErrorPage";
-import { normalizeSettingsHash } from "../pages/settings-navigation";
+import { getSettingsGroups, normalizeSettingsHash } from "../pages/settings-navigation";
 
 export interface PermissionDefinition {
   code: string;
@@ -46,7 +46,8 @@ export type PermissionGroupKey =
   | "settingsSite"
   | "settingsMail"
   | "roles"
-  | "settingsUpdates";
+  | "settingsUpdates"
+  | "settingsAdvanced";
 
 const codePrefixGroupKey: ReadonlyArray<readonly [string, PermissionGroupKey]> = [
   ["library.", "library"],
@@ -71,6 +72,7 @@ const codePrefixGroupKey: ReadonlyArray<readonly [string, PermissionGroupKey]> =
   ["settings.mail.", "settingsMail"],
   ["roles.", "roles"],
   ["settings.updates.", "settingsUpdates"],
+  ["settings.advanced.", "settingsAdvanced"],
 ];
 
 export function permissionGroupKey(permission: Pick<PermissionDefinition, "code" | "groupKey">): string {
@@ -83,6 +85,50 @@ export function permissionGroupKey(permission: Pick<PermissionDefinition, "code"
 export const permissionCatalog = catalog as PermissionDefinition[];
 export interface RolePolicy { revision: number; grants: Record<UserRole, string[]> }
 interface PermissionSnapshot { role: UserRole; revision: number; grants: string[] }
+
+const GUEST_ALLOWABLE_CODES: ReadonlySet<string> = new Set([
+  "library.view",
+  "library.query",
+  "library.details.view",
+  "library.search.view",
+  "library.download",
+  "reader.read",
+  "knowledge.view",
+  "virtual.view",
+  "booklists.view",
+  "booklists.details.view",
+  "articles.view",
+  "articles.read",
+]);
+
+export function isSettingsPermission(code: string): boolean {
+  return code.startsWith("settings.") || code === "roles.manage";
+}
+
+export function isRolePermissionAssignable(role: UserRole, code: string): boolean {
+  if (role === "OWNER" || role === "ADMIN") return true;
+  if (role === "MEMBER") return !isSettingsPermission(code);
+  return GUEST_ALLOWABLE_CODES.has(code);
+}
+
+function sanitizeRoleGrants(role: UserRole, codes: readonly string[]): string[] {
+  const validCodes = new Set(permissionCatalog.map((permission) => permission.code));
+  const allowed = new Set(
+    codes.filter((code) => validCodes.has(code) && isRolePermissionAssignable(role, code)),
+  );
+  let changed: boolean;
+  do {
+    changed = false;
+    for (const permission of permissionCatalog) {
+      if (allowed.has(permission.code) && permission.requires.some((required) => !allowed.has(required))) {
+        allowed.delete(permission.code);
+        changed = true;
+      }
+    }
+  } while (changed);
+  return [...allowed];
+}
+
 export const defaultGrants = (role: UserRole) => permissionCatalog.filter(p => p.roles.includes(role)).map(p => p.code);
 const demoKey = "humite-demo-role-permissions";
 export function demoRolePolicy(): RolePolicy {
@@ -93,10 +139,10 @@ export function demoRolePolicy(): RolePolicy {
       return {
         revision: parsed.revision ?? 0,
         grants: {
-          OWNER: parsed.grants?.OWNER ?? defaultGrants("OWNER"),
-          ADMIN: parsed.grants?.ADMIN ?? defaultGrants("ADMIN"),
-          MEMBER: parsed.grants?.MEMBER ?? defaultGrants("MEMBER"),
-          GUEST: parsed.grants?.GUEST ?? defaultGrants("GUEST"),
+          OWNER: defaultGrants("OWNER"),
+          ADMIN: defaultGrants("ADMIN"),
+          MEMBER: sanitizeRoleGrants("MEMBER", parsed.grants?.MEMBER ?? defaultGrants("MEMBER")),
+          GUEST: sanitizeRoleGrants("GUEST", parsed.grants?.GUEST ?? defaultGrants("GUEST")),
         },
       };
     }
@@ -114,19 +160,43 @@ export function demoRolePolicy(): RolePolicy {
 export const rolePermissionApi = {
   policy: () => api.isDemo ? Promise.resolve(demoRolePolicy()) : request<RolePolicy>("/role-permissions"),
   save: async (policy: RolePolicy) => {
-    const grants = { ADMIN: policy.grants.ADMIN, MEMBER: policy.grants.MEMBER, GUEST: policy.grants.GUEST };
+    const grants = {
+      MEMBER: sanitizeRoleGrants("MEMBER", policy.grants.MEMBER ?? []),
+      GUEST: sanitizeRoleGrants("GUEST", policy.grants.GUEST ?? []),
+    };
     if (!api.isDemo) return request<RolePolicy>("/role-permissions", { method: "PUT", body: JSON.stringify({ revision: policy.revision, grants }) });
     if (demoRolePolicy().revision !== policy.revision) throw new Error(translate(getActiveLocale(), "permissions.demoRevisionConflict"));
-    const result = { revision: policy.revision + 1, grants: { ...grants, OWNER: defaultGrants("OWNER") } };
+    const result = { revision: policy.revision + 1, grants: { ...grants, OWNER: defaultGrants("OWNER"), ADMIN: defaultGrants("ADMIN") } };
     sessionStorage.setItem(demoKey, JSON.stringify(result)); return result;
   },
 };
 export const settingsPermissions: Record<string, string> = {
-  "#catalog/library-roots": "settings.roots.view", "#catalog/operations": "settings.operations.view", "#catalog/recycle-bin": "settings.recycle.view",
+  "#catalog/library-roots": "settings.roots.view", "#catalog/transfer": "settings.roots.view", "#catalog/operations": "settings.operations.view", "#catalog/recycle-bin": "settings.recycle.view",
   "#users": "settings.users.view", "#users/roles": "roles.manage", "#users/sessions": "settings.sessions.view", "#users/logins": "settings.logs.view", "#users/security": "settings.security.view",
   "#services/personalization": "settings.site.view", "#services/reader-fonts": "settings.fonts.view", "#services/mail": "settings.mail.view", "#services/ai": "settings.ai.view", "#services/metadata": "settings.metadata.view",
-  "#system/updates": "settings.updates.view",
+  "#system/updates": "settings.updates.view", "#advanced": "settings.advanced.view",
 };
+const settingsGroupHashes = new Set(getSettingsGroups("zh-CN").map((group) => `#${group.key}`));
+function groupHasAllowedSection(groupHash: string, can: (code: string) => boolean): boolean {
+  const groupKey = groupHash.slice(1);
+  const group = getSettingsGroups("zh-CN").find((entry) => entry.key === groupKey);
+  if (!group) return false;
+  return group.sections.some((section) => {
+    const permission = settingsPermissions[section.hash];
+    return permission ? can(permission) : false;
+  });
+}
+export function isSettingsHashAllowed(hash: string, can: (code: string) => boolean): boolean {
+  if (hash === "#recovery-email" || hash === "#display-books") return true;
+  const normalized = normalizeSettingsHash(hash);
+  const canAccessAnySettings = Object.values(settingsPermissions).some(can);
+  if (!normalized) return canAccessAnySettings;
+  const sectionPermission = settingsPermissions[normalized];
+  if (sectionPermission) return can(sectionPermission);
+  if (normalized === "#system/about") return canAccessAnySettings;
+  if (settingsGroupHashes.has(normalized)) return groupHasAllowedSection(normalized, can);
+  return false;
+}
 export function routePermission(path: string, hash = ""): string | undefined {
   if (path === "/settings") {
     if (hash === "#recovery-email" || hash === "#display-books") return undefined;
@@ -139,10 +209,11 @@ export function routePermission(path: string, hash = ""): string | undefined {
   if (path === "/admin/reader-fonts") return "settings.fonts.view";
   if (path === "/admin/updates") return "settings.updates.view";
   if (path === "/library/overview") return "library.overview";
-  if (path.startsWith("/library/uploads/")) return "library.view";
+  if (path.startsWith("/library/uploads/")) return "library.upload";
   if (/^\/library\/books\/[^/]+\/edit$/.test(path)) return "library.edit";
   if (/^\/library\/books\/[^/]+\/?$/.test(path)) return "library.details.view";
   if (path === "/search") return "library.search.view";
+  if (path === "/display-books" || path === "/settings/display-books") return "library.view";
   if (path.startsWith("/library") || path.startsWith("/categories")) return "library.view";
   if (path.startsWith("/reader/")) return "reader.read";
   if (/^\/article-collections\/[^/]+\/?$/.test(path)) return "articles.collections.details.view";
@@ -176,7 +247,7 @@ export function usePermissions() {
   const roleKey: UserRole = user?.role ?? "GUEST";
   const demo = api.isDemo ? demoRolePolicy() : undefined;
   const grants = api.isDemo
-    ? (roleKey === "OWNER" ? defaultGrants("OWNER") : demo?.grants[roleKey] ?? [])
+    ? ((roleKey === "OWNER" || roleKey === "ADMIN") ? defaultGrants(roleKey) : demo?.grants[roleKey] ?? [])
     : query.isError
       ? []
       : query.data?.grants ?? [];
@@ -188,11 +259,7 @@ export function usePermissions() {
     }
     if (pathname === "/settings") {
       if (!user) return false;
-      if (hash === "#recovery-email" || hash === "#display-books") return true;
-      const normalized = normalizeSettingsHash(hash);
-      if (!normalized) return Object.values(settingsPermissions).some(can);
-      const sectionPermission = settingsPermissions[normalized];
-      return sectionPermission ? can(sectionPermission) : Object.values(settingsPermissions).some(can);
+      return isSettingsHashAllowed(hash, can);
     }
     if (!user && (
       pathname === "/library/overview"

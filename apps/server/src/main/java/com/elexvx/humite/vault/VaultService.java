@@ -1,16 +1,14 @@
 package com.elexvx.humite.vault;
 
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.filemanagement.infrastructure.PrivateContentStore;
 import com.elexvx.humite.users.UserRepository;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.Principal;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import org.jooq.DSLContext;
@@ -277,10 +275,6 @@ public class VaultService {
     }
 
     private String sha256Hex(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 algorithm unavailable", exception);
-        }
+        return Digests.sha256Hex(bytes);
     }
 }

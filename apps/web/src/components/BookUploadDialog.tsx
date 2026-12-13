@@ -71,7 +71,15 @@ export function BookUploadDialog({ open, initialRootId, onClose }: {
   const [local, setLocal] = useState<LocalUpload[]>([]);
   const [freshUploadIds, setFreshUploadIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [messageKey, setMessageKey] = useState<"" | "acceptedFormatsError" | "maxBatchError">("");
+  const [messageKey, setMessageKey] = useState<"" | "acceptedFormatsError" | "maxBatchError" | "maxFileSizeError">("");
+  const limitsQuery = useQuery({
+    queryKey: ["book-upload-limits"],
+    queryFn: () => api.bookUploadLimits(),
+    enabled: open && Boolean(user?.id),
+    staleTime: 60_000,
+  });
+  const maxBatchFiles = limitsQuery.data?.maxBatchFiles ?? 20;
+  const maxFileSizeBytes = limitsQuery.data?.maxFileSizeBytes ?? 2147483648;
   const rootsQuery = useQuery({ queryKey: ["library-roots", locale], queryFn: () => api.listLibraryRoots(), enabled: open });
   const pendingQuery = useQuery({ queryKey: ["book-uploads", user?.id, locale], queryFn: api.listBookUploads, enabled: open && Boolean(user?.id) });
   const writableRoots = useMemo(() => (rootsQuery.data ?? []).filter(isWritable), [rootsQuery.data]);
@@ -153,9 +161,18 @@ export function BookUploadDialog({ open, initialRootId, onClose }: {
   };
   const addFiles = (files: FileList | File[]) => {
     if (uploading.current || !rootId) return;
-    const accepted = Array.from(files).filter(file => /\.(epub|pdf)$/i.test(file.name));
-    setMessageKey(accepted.length !== files.length ? "acceptedFormatsError" : accepted.length > 20 ? "maxBatchError" : "");
-    const queue: LocalUpload[] = accepted.slice(0, 20).map(file => ({ id: randomId(), file, progress: 0, state: "QUEUED" }));
+    const accepted = Array.from(files).filter(file => /\.(epub|pdf|mobi|azw|azw3|kfx|fb2|txt|cbz|djvu)$/i.test(file.name));
+    const sized = accepted.filter(file => file.size > 0 && file.size <= maxFileSizeBytes);
+    setMessageKey(
+      accepted.length !== files.length
+        ? "acceptedFormatsError"
+        : sized.length !== accepted.length
+          ? "maxFileSizeError"
+          : sized.length > maxBatchFiles
+            ? "maxBatchError"
+            : "",
+    );
+    const queue: LocalUpload[] = sized.slice(0, maxBatchFiles).map(file => ({ id: randomId(), file, progress: 0, state: "QUEUED" }));
     setLocal(current => [...current, ...queue]);
     void start(queue);
   };
@@ -216,14 +233,14 @@ export function BookUploadDialog({ open, initialRootId, onClose }: {
         >
           <CloudUploadOutlined color="primary" sx={{ fontSize: 42 }} />
           <Typography variant="h5">{uploadPromptLabel}</Typography>
-          <Typography color="text.secondary">{t("metadata.upload.maxBatchHint")}</Typography>
+          <Typography color="text.secondary">{t("metadata.upload.maxBatchHint", { count: maxBatchFiles })}</Typography>
           <input
             ref={fileInput}
             onClick={(event) => event.stopPropagation()}
             hidden
             multiple
             type="file"
-            accept=".epub,.pdf,application/epub+zip,application/pdf"
+            accept=".epub,.pdf,.mobi,.azw,.azw3,.kfx,.fb2,.txt,.cbz,.djvu,application/epub+zip,application/pdf"
             onChange={(event: ChangeEvent<HTMLInputElement>) => {
               if (event.target.files) addFiles(event.target.files);
               event.target.value = "";
@@ -232,7 +249,15 @@ export function BookUploadDialog({ open, initialRootId, onClose }: {
         </Box>
         {local.length > 0 && <LocalQueue items={local} onRemove={id => setLocal(current => current.filter(item => item.id !== id))} />}
         {!busy && editIds.length > 0 && <Alert severity="success">{t("metadata.upload.uploadedBanner")}</Alert>}
-        {messageKey && <Alert severity="warning">{t(`metadata.upload.${messageKey}`)}</Alert>}
+        {messageKey && (
+          <Alert severity="warning">
+            {messageKey === "maxBatchError"
+              ? t("metadata.upload.maxBatchError", { count: maxBatchFiles })
+              : messageKey === "maxFileSizeError"
+                ? t("metadata.upload.maxFileSizeError", { size: formatBytes(maxFileSizeBytes, locale) })
+                : t(`metadata.upload.${messageKey}`)}
+          </Alert>
+        )}
       </Stack>
     </DialogContent>
     <DialogActions>

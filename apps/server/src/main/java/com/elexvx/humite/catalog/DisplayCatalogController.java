@@ -1,11 +1,8 @@
 package com.elexvx.humite.catalog;
 
-import com.elexvx.humite.common.ApiException;
-import java.nio.file.Path;
 import java.security.Principal;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -13,7 +10,6 @@ import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -62,27 +58,7 @@ public class DisplayCatalogController {
         // Looking up the public relationship first is intentional: a private book's
         // cached cover must not become an anonymous enumeration endpoint.
         display.findPublic(id);
-        var location = books.findCover(id).orElseThrow(() -> ApiException.localizedNotFound("COVER_NOT_FOUND", "error.cover.not_generated"));
-        Path root;
-        Path cover;
-        try {
-            root = Path.of(location.canonicalRoot() == null ? location.configuredRoot() : location.canonicalRoot()).toRealPath();
-            Path candidate = BookController.resolveCoverCandidate(root, location.relativePath());
-            if (candidate == null) {
-                throw ApiException.localizedNotFound("COVER_NOT_FOUND", "error.cover.cache_missing");
-            }
-            cover = candidate.toRealPath();
-            if (!cover.startsWith(root)) throw ApiException.localizedNotFound("COVER_NOT_FOUND", "error.cover.cache_missing");
-        } catch (java.io.IOException | RuntimeException exception) {
-            if (exception instanceof ApiException apiException) throw apiException;
-            throw ApiException.localizedNotFound("COVER_NOT_FOUND", "error.cover.cache_missing");
-        }
-        String lower = cover.getFileName().toString().toLowerCase(Locale.ROOT);
-        MediaType type = lower.endsWith(".png") ? MediaType.IMAGE_PNG
-                : lower.endsWith(".webp") ? MediaType.parseMediaType("image/webp") : MediaType.IMAGE_JPEG;
-        return ResponseEntity.ok().contentType(type)
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic())
-                .body(new FileSystemResource(cover));
+        return BookController.buildCoverResponse(books, id, CacheControl.maxAge(Duration.ofDays(30)).cachePublic());
     }
 
     @PostMapping

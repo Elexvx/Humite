@@ -1,5 +1,5 @@
 import { FeedbackBubble } from "./notifications";
-import type { CSSProperties, ElementType, ReactElement, ReactNode } from "react";
+import type { AllHTMLAttributes, ButtonHTMLAttributes, CSSProperties, ElementType, ReactElement, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Children,
@@ -20,7 +20,7 @@ import { translate } from "../i18n/messages";
 import { tokens } from "../theme/tokens";
 
 export type Theme = UiTheme;
-export type SxObject = Record<string, any>;
+export type SxObject = Record<string, unknown>;
 export type SxProps<T = UiTheme> = SxObject | Array<SxObject | false | null | undefined> | ((theme: T) => SxObject);
 
 export interface UiTheme {
@@ -283,15 +283,17 @@ export function mergeClassNames(...values: Array<string | undefined | false>) {
   return values.filter(Boolean).join(" ") || undefined;
 }
 
-export type BoxProps = Record<string, any> & {
+export interface BoxProps extends Omit<AllHTMLAttributes<HTMLElement>, "color" | "as" | "size"> {
   component?: ElementType;
   sx?: SxProps;
   children?: ReactNode;
-  onClick?: (event: any) => void;
-  onKeyDown?: (event: any) => void;
-  onBlur?: (event: any) => void;
-  onFocus?: (event: any) => void;
-};
+  to?: string;
+  state?: unknown;
+  loading?: "eager" | "lazy";
+  decoding?: "sync" | "async" | "auto";
+  fetchPriority?: "auto" | "high" | "low";
+  [dataAttr: `data-${string}`]: unknown;
+}
 
 
 export const Box = forwardRef<HTMLElement, BoxProps>(function Box({ component: Component = "div", sx, className, children, ...props }, ref) {
@@ -302,6 +304,7 @@ type StackProps = BoxProps & {
   direction?: "row" | "column" | { xs?: "row" | "column"; sm?: "row" | "column"; md?: "row" | "column"; lg?: "row" | "column"; xl?: "row" | "column" };
   spacing?: number;
   divider?: ReactNode;
+  useFlexGap?: boolean;
 };
 
 export const Stack = forwardRef<HTMLElement, StackProps>(function Stack({ direction = "column", spacing, divider, useFlexGap: _useFlexGap, sx, children, ...props }, ref) {
@@ -384,16 +387,14 @@ export const CardContent = forwardRef<HTMLDivElement, BoxProps>(function CardCon
   return <Box ref={ref} sx={{ p: 4, ...flattenSx(sx, useTheme()) }} className={mergeClassNames("bk-card-content", className)} {...props} />;
 });
 
-export function CardActionArea({ component: Component, to, href, sx, className, children, ...props }: BoxProps & { to?: string; href?: string }) {
+export function CardActionArea({ component: Component, to, href, sx, className, children, type, ...props }: BoxProps & { to?: string; href?: string }) {
   const classes = mergeClassNames("bk-card-action-area", sxClassName(sx, useTheme()), className);
-  if (Component) return createElement(Component, { ...props, to, href, className: classes }, children);
-  return <button type="button" {...props} className={classes}>{children}</button>;
+  if (Component) return createElement(Component, { ...props, type, to, href, className: classes }, children);
+  const buttonType: ButtonHTMLAttributes<HTMLButtonElement>["type"] = type === "submit" || type === "reset" ? type : "button";
+  return <button type={buttonType} {...(props as ButtonHTMLAttributes<HTMLButtonElement>)} className={classes}>{children}</button>;
 }
 
 export function AppBar({ component: Component = "header", sx, className, children, position: _position, elevation: _elevation, color: _color, ...props }: BoxProps & { position?: string; elevation?: number; color?: string }) {
-  void _position;
-  void _elevation;
-  void _color;
   return createElement(Component, { ...props, className: mergeClassNames("bk-app-bar", sxClassName(sx, useTheme()), className) }, children);
 }
 
@@ -403,13 +404,11 @@ export function Toolbar({ sx, className, children, ...props }: BoxProps) {
 
 export function InputAdornment({ children, ...props }: { children?: ReactNode; position?: "start" | "end" }) {
   const { position, ...rest } = props;
-  void position;
   return <span className="bk-input-adornment" {...rest}>{children}</span>;
 }
 
 export function FormControl({ sx, className, children, ...props }: BoxProps & { fullWidth?: boolean; size?: string }) {
   const { fullWidth, size, ...rest } = props as BoxProps & { fullWidth?: boolean; size?: string };
-  void size;
   return <Box {...rest} sx={{ display: "flex", flexDirection: "column", minWidth: 0, width: fullWidth ? "100%" : undefined, ...flattenSx(sx, useTheme()) }} className={mergeClassNames("bk-form-control", className)}>{children}</Box>;
 }
 
@@ -418,8 +417,8 @@ export function InputLabel({ children, id, ...props }: BoxProps & { id?: string 
 }
 
 interface MenuItemProps extends BoxProps { value?: string; selected?: boolean; dense?: boolean; sx?: SxProps }
-export function MenuItem({ value, selected, dense: _dense, sx, className, children, ...props }: MenuItemProps) {
-  return <button type="button" role="menuitem" aria-selected={selected || undefined} data-value={value} {...props} className={mergeClassNames("bk-menu-item", selected && "bk-menu-item-selected", sxClassName(sx, useTheme()), className)}>{children}</button>;
+export function MenuItem({ value, selected, dense: _dense, type: _type, sx, className, children, ...props }: MenuItemProps) {
+  return <button type="button" role="menuitem" aria-selected={selected || undefined} data-value={value} {...(props as ButtonHTMLAttributes<HTMLButtonElement>)} className={mergeClassNames("bk-menu-item", selected && "bk-menu-item-selected", sxClassName(sx, useTheme()), className)}>{children}</button>;
 }
 
 
@@ -449,8 +448,8 @@ export function ListItem({ secondaryAction, divider, sx, className, children, ..
   return <div {...props} className={mergeClassNames("bk-list-item", divider && "bk-list-item-divider", sxClassName(sx, useTheme()), className)}><div className="bk-list-item-content">{children}</div>{secondaryAction && <div className="bk-list-item-secondary">{secondaryAction}</div>}</div>;
 }
 
-export function ListItemButton({ selected, divider, sx, className, children, ...props }: BoxProps & { selected?: boolean; dense?: boolean; divider?: boolean }) {
-  return <button type="button" {...props} aria-pressed={selected || undefined} className={mergeClassNames("bk-list-item-button", selected && "bk-list-item-button-selected", divider && "bk-list-item-divider", sxClassName(sx, useTheme()), className)}>{children}</button>;
+export function ListItemButton({ selected, dense: _dense, divider, type: _type, sx, className, children, ...props }: BoxProps & { selected?: boolean; dense?: boolean; divider?: boolean }) {
+  return <button type="button" {...(props as ButtonHTMLAttributes<HTMLButtonElement>)} aria-pressed={selected || undefined} className={mergeClassNames("bk-list-item-button", selected && "bk-list-item-button-selected", divider && "bk-list-item-divider", sxClassName(sx, useTheme()), className)}>{children}</button>;
 }
 
 export function ListItemIcon({ sx, className, children, ...props }: BoxProps) {
@@ -461,7 +460,21 @@ export function ListItemText({ primary, secondary, sx, className, ...props }: { 
   return <span {...props} className={mergeClassNames("bk-list-item-text", sxClassName(sx, useTheme()), className)}><span className="bk-list-item-primary">{primary}</span>{secondary && <span className="bk-list-item-secondary-text">{secondary}</span>}</span>;
 }
 
-interface OverlayProps extends Record<string, any> { open?: boolean; onClose?: () => void; anchorEl?: HTMLElement | null; anchorPosition?: { top: number; left: number }; children?: ReactNode; sx?: SxProps; role?: string; className?: string }
+interface OverlayOrigin { horizontal?: "left" | "center" | "right" | number; vertical?: "top" | "center" | "bottom" | number }
+interface OverlayProps extends Record<string, unknown> {
+  open?: boolean;
+  onClose?: () => void;
+  anchorEl?: HTMLElement | null;
+  anchorPosition?: { top: number; left: number };
+  anchorReference?: string;
+  marginThreshold?: number;
+  anchorOrigin?: OverlayOrigin;
+  transformOrigin?: OverlayOrigin;
+  children?: ReactNode;
+  sx?: SxProps;
+  role?: string;
+  className?: string;
+}
 function Overlay({ open, onClose, anchorEl, anchorPosition, children, sx, role = "menu", className, anchorReference: _anchorReference, marginThreshold: _marginThreshold, anchorOrigin, transformOrigin, ...props }: OverlayProps) {
   const theme = useTheme();
   const overlayRef = useRef<HTMLDivElement>(null);

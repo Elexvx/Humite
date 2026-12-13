@@ -1,4 +1,4 @@
-openapi: 3.1.0
+openapi: 3.1.1
 info:
   title: Humite API
   version: 1.0.0
@@ -133,12 +133,14 @@ paths:
   /users/vault-policy:
     get:
       tags: [Users]
+      operationId: getVaultPolicy
       summary: 查看加密书库开关及 2FA 服务配置状态
       responses:
         '200': { description: 管理员与站点所有者可查看, content: { application/json: { schema: { $ref: '#/components/schemas/VaultPolicy' } } } }
-        '403': { description: 无安全设置查看权限 }
+        '403': { $ref: '#/components/responses/Problem' }
     put:
       tags: [Users]
+      operationId: saveVaultPolicy
       summary: 站点所有者配置加密书库开关，关闭或重新启用均使旧 2FA 授权失效
       requestBody:
         required: true
@@ -152,8 +154,8 @@ paths:
                 revision: { type: integer, format: int64, minimum: 0 }
       responses:
         '200': { description: 已保存, content: { application/json: { schema: { $ref: '#/components/schemas/VaultPolicy' } } } }
-        '403': { description: 仅站点所有者可修改 }
-        '409': { description: 修订冲突或服务器未配置加密密钥 }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /users/login-two-factor-policy:
     get:
       tags: [Users]
@@ -178,12 +180,14 @@ paths:
   /auth/two-factor/status:
     get:
       tags: [Auth]
+      operationId: getTwoFactorStatus
       summary: 当前用户身份验证器绑定状态、登录二次验证开关与本会话的加密书库授权状态
       responses:
         '200': { description: 不返回种子或备用验证码, content: { application/json: { schema: { $ref: '#/components/schemas/TwoFactorStatus' } } } }
   /auth/two-factor/enrollment:
     post:
       tags: [Auth]
+      operationId: beginTwoFactorEnrollment
       summary: 验证当前登录密码，获取 10 分钟有效的 TOTP 二维码资料（所有已激活账户均可绑定）
       requestBody:
         required: true
@@ -200,12 +204,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TwoFactorEnrollment' }
-        '400': { description: 登录密码不正确 }
-        '409': { description: 已绑定或未配置服务器密钥 }
-        '429': { description: 验证尝试过于频繁 }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /auth/two-factor/confirm:
     post:
       tags: [Auth]
+      operationId: confirmTwoFactorEnrollment
       summary: 验证 6 位动态验证码并完成绑定，生成 10 条一次性备用验证码
       requestBody:
         required: true
@@ -222,12 +227,13 @@ paths:
                 required: [recoveryCodes]
                 properties:
                   recoveryCodes: { type: array, items: { type: string } }
-        '400': { description: 动态验证码无效 }
-        '409': { description: 绑定过期、已完成或未配置服务器密钥 }
-        '429': { description: 验证尝试过于频繁 }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /auth/two-factor/verify:
     post:
       tags: [Auth]
+      operationId: verifyTwoFactor
       summary: 使用动态验证码或一次性备用验证码验证，授予当前会话 5 分钟加密书库访问权限
       requestBody:
         required: true
@@ -236,25 +242,28 @@ paths:
             schema: { $ref: '#/components/schemas/TwoFactorVerification' }
       responses:
         '200': { description: 当前授权状态, content: { application/json: { schema: { $ref: '#/components/schemas/TwoFactorStatus' } } } }
-        '400': { description: 验证码无效、过期或已使用 }
-        '403': { description: 功能关闭、无角色权限或尚未绑定 }
-        '429': { description: 验证尝试过于频繁 }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /auth/two-factor/lock:
     post:
       tags: [Auth]
+      operationId: lockTwoFactor
       summary: 撤销当前会话的加密书库访问授权，不退出普通登录
       responses:
         '204': { description: 已锁定 }
   /auth/two-factor/renew:
     post:
       tags: [Auth]
+      operationId: renewTwoFactor
       summary: 为仍已验证的可见阅读会话续期，不能恢复已锁定或已到期的授权
       responses:
         '200': { description: 新的授权到期时间, content: { application/json: { schema: { $ref: '#/components/schemas/TwoFactorStatus' } } } }
-        '403': { description: 尚未验证、已锁定、已到期或功能被关闭 }
+        '403': { $ref: '#/components/responses/Problem' }
   /auth/two-factor/reset:
     post:
       tags: [Auth]
+      operationId: resetTwoFactor
       summary: 同时验证登录密码与动态验证码或备用验证码后解除旧绑定，要求重新绑定并使所有旧授权失效
       requestBody:
         required: true
@@ -269,11 +278,12 @@ paths:
                     password: { type: string, format: password, maxLength: 256 }
       responses:
         '204': { description: 旧绑定与剩余备用验证码已失效，书籍密文未改变 }
-        '400': { description: 密码或验证码不正确 }
-        '429': { description: 验证尝试过于频繁 }
+        '400': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /articles/notes:
     get:
       tags: [Annotations]
+      operationId: listArticleNotes
       summary: 当前用户的文章笔记，独立于图书批注和加密书库
       responses:
         '200':
@@ -293,10 +303,11 @@ paths:
                     annotations:
                       type: array
                       items: { $ref: '#/components/schemas/ArticleNoteEntry' }
-        '401': { description: 需要登录 }
+        '401': { $ref: '#/components/responses/Problem' }
   /auth/profile:
     put:
       tags: [Auth]
+      operationId: updateAuthProfile
       summary: 修改当前账户用户名和显示名称
       description: 需要当前密码；用户名变化时撤销旧身份会话并重建当前会话。
       requestBody:
@@ -311,11 +322,11 @@ paths:
                 displayName: { type: string, minLength: 1, maxLength: 120 }
                 currentPassword: { type: string, format: password, maxLength: 200 }
       responses:
-        '200': { description: 更新后的当前会话用户 }
-        '400': { description: 输入格式不正确 }
-        '403': { description: 当前密码不正确或没有登录 }
-        '409': { description: 用户名已存在 }
-        '429': { description: 操作过于频繁 }
+        '200': { description: 更新后的当前会话用户, content: { application/json: { schema: { $ref: '#/components/schemas/SessionUser' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /auth/password-policy:
     get:
       tags: [Auth]
@@ -626,6 +637,21 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SiteSettings' } } } }
       responses:
         '200': { description: Saved site personalization settings, content: { application/json: { schema: { $ref: '#/components/schemas/SiteSettings' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+  /advanced-settings:
+    get:
+      tags: [Site settings]
+      operationId: getAdvancedSettings
+      responses:
+        '200': { description: Persisted runtime advanced settings, content: { application/json: { schema: { $ref: '#/components/schemas/AdvancedSettings' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Site settings]
+      operationId: updateAdvancedSettings
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AdvancedSettings' } } } }
+      responses:
+        '200': { description: Saved runtime advanced settings, content: { application/json: { schema: { $ref: '#/components/schemas/AdvancedSettings' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
   /site-settings/robots.txt:
     get:
@@ -1297,42 +1323,32 @@ paths:
             schema: { type: object, required: [kind, items], properties: { kind: { type: string, enum: [LANGUAGE, SERIES, TAG, KNOWLEDGE] }, items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/MetadataTermInput' } } } }
       responses:
         '200': { description: Canonical reusable terms in input order }
-  /ai/metadata-terms:
+  /ai/book-suggestions:
     post:
       tags: [AI]
-      operationId: previewMetadataTerms
-      description: Language or explicitly evidenced series suggestions from authorized bounded book text. Does not persist vocabulary until adopted.
+      operationId: suggestBookContent
+      description: Consent-based preview suggestions derived only from bounded PDF/EPUB body samples (CLASSIFICATION, KNOWLEDGE, LANGUAGE, or SERIES). BOOK requires reader.read and library.edit; UPLOAD requires library.upload. No metadata or graph state is mutated.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { type: object, required: [kind, source, id, consent], properties: { kind: { type: string, enum: [LANGUAGE, SERIES] }, source: { type: string, enum: [BOOK, UPLOAD] }, id: { type: string, format: uuid }, consent: { type: boolean } } }
+            schema: { $ref: '#/components/schemas/BookSuggestionRequest' }
       responses:
-        '200': { description: At most five value/label suggestions }
-  /ai/book-knowledge:
-    post:
-      tags: [AI]
-      operationId: previewBookKnowledge
-      description: Consent-based preview of evidence-backed knowledge points extracted only from bounded PDF/EPUB body samples. BOOK requires reader.read and library.edit; UPLOAD requires library.upload and OWNER or ADMIN. Results are never persisted until explicitly included in a metadata edit or upload confirmation.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/BookKnowledgeRequest' }
-      responses:
-        '200': { description: Preview knowledge points with source fingerprint and server-measured sample coverage, content: { application/json: { schema: { $ref: '#/components/schemas/KnowledgeDraft' } } } }
-  /ai/book-classification:
-    post:
-      tags: [AI]
-      operationId: classifyBookBody
-      description: Consent-based, read-only suggestions derived only from bounded PDF/EPUB body samples. BOOK requires reader.read and library.edit; UPLOAD requires library.upload and OWNER or ADMIN. No metadata is saved.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/BookClassificationRequest' }
-      responses:
-        '200': { description: Thema subjects and evidence-backed ordinary tags from sampled body text, content: { application/json: { schema: { $ref: '#/components/schemas/BookClassificationResult' } } } }
+        '200':
+          description: Classification, knowledge draft, or metadata term suggestions for the selected book suggestion type
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/BookClassificationResult' }
+                  - { $ref: '#/components/schemas/KnowledgeDraft' }
+                  - { $ref: '#/components/schemas/TermSuggestionList' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /knowledge:
     get:
       tags: [Knowledge]
@@ -1439,7 +1455,7 @@ paths:
         - { name: page, in: query, schema: { type: integer, default: 0, minimum: 0 } }
         - { name: pageSize, in: query, schema: { type: integer, default: 10, minimum: 1, maximum: 100 } }
       responses:
-        '200': { description: Unified chronologically merged file operation and book upload history, content: { application/json: { schema: { type: object, required: [total, items], properties: { total: { type: integer, format: int64 }, items: { type: array, items: { type: object, required: [id, type, status, title, createdAt, updatedAt], properties: { id: { type: string, format: uuid }, type: { type: string, enum: [FILE_OPERATION, BOOK_UPLOAD] }, action: { type: string, nullable: true }, status: { type: string }, stage: { type: string, nullable: true }, title: { type: string }, originalFilename: { type: string, nullable: true }, createdAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } } } } } } } }
+        '200': { description: Unified chronologically merged file operation and book upload history, content: { application/json: { schema: { type: object, required: [total, items], properties: { total: { type: integer, format: int64 }, items: { type: array, items: { type: object, required: [id, type, status, title, createdAt, updatedAt], properties: { id: { type: string, format: uuid }, type: { type: string, enum: [FILE_OPERATION, BOOK_UPLOAD] }, action: { type: [string, 'null'] }, status: { type: string }, stage: { type: [string, 'null'] }, title: { type: string }, originalFilename: { type: [string, 'null'] }, createdAt: { type: string, format: date-time }, updatedAt: { type: string, format: date-time } } } } } } } } }
   /file-operations/preview:
     post:
       tags: [File operations]
@@ -1560,8 +1576,8 @@ paths:
                     kind: { type: string, enum: [ARTICLES, VAULT] }
                     canRead: { type: boolean }
                     canWrite: { type: boolean }
-                    freeBytes: { type: integer, format: int64, nullable: true }
-                    lastScanAt: { type: string, format: date-time, nullable: true }
+                    freeBytes: { type: [integer, 'null'], format: int64 }
+                    lastScanAt: { type: [string, 'null'], format: date-time }
   /book-uploads:
     get:
       tags: [Book uploads]
@@ -1574,6 +1590,13 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateBookUploadRequest' } } } }
       responses:
         '200': { description: Created staging session, content: { application/json: { schema: { $ref: '#/components/schemas/BookUpload' } } } }
+  /book-uploads/limits:
+    get:
+      tags: [Book uploads]
+      operationId: getBookUploadLimits
+      responses:
+        '200': { description: Effective upload file-size and batch-count limits, content: { application/json: { schema: { $ref: '#/components/schemas/BookUploadLimits' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
   /book-uploads/precheck:
     post:
       tags: [Book uploads]
@@ -2049,9 +2072,24 @@ components:
           required: [password]
           properties:
             password: { type: string, writeOnly: true, minLength: 1, maxLength: 64 }
+    ProblemError:
+      type: object
+      required: [pointer, code, detail]
+      properties:
+        pointer: { type: string }
+        code: { type: string }
+        detail: { type: string }
     Problem:
       type: object
-      properties: { type: { type: string, format: uri }, title: { type: string }, status: { type: integer }, detail: { type: string }, code: { type: string } }
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code: { type: string }
+        traceId: { type: string }
+        errors: { type: array, items: { $ref: '#/components/schemas/ProblemError' } }
     CsrfToken:
       type: object
       required: [token, headerName]
@@ -2211,6 +2249,34 @@ components:
         copyright: { type: string, maxLength: 200 }
         contactEmail: { type: string, format: email, maxLength: 254 }
         defaultLanguage: { type: string, enum: [zh-CN, en] }
+    AdvancedSettings:
+      type: object
+      required:
+        - virtualLibraryEnabled
+        - uploadMaxFileSizeBytes
+        - uploadMaxBatchFiles
+        - uploadRetentionHours
+        - uploadMaxCoverSizeBytes
+        - fontMaxFileSizeBytes
+        - recycleBinRetentionDays
+        - fileVersionsRetentionDays
+        - updatesManifestUrl
+      properties:
+        virtualLibraryEnabled: { type: boolean }
+        uploadMaxFileSizeBytes: { type: integer, format: int64, minimum: 1048576, maximum: 107374182400 }
+        uploadMaxBatchFiles: { type: integer, minimum: 1, maximum: 500 }
+        uploadRetentionHours: { type: integer, minimum: 1, maximum: 720 }
+        uploadMaxCoverSizeBytes: { type: integer, format: int64, minimum: 1048576, maximum: 104857600 }
+        fontMaxFileSizeBytes: { type: integer, format: int64, minimum: 1048576, maximum: 209715200 }
+        recycleBinRetentionDays: { type: integer, minimum: 1, maximum: 3650 }
+        fileVersionsRetentionDays: { type: integer, minimum: 1, maximum: 3650 }
+        updatesManifestUrl: { type: string, maxLength: 500 }
+    BookUploadLimits:
+      type: object
+      required: [maxFileSizeBytes, maxBatchFiles]
+      properties:
+        maxFileSizeBytes: { type: integer, format: int64, minimum: 1048576 }
+        maxBatchFiles: { type: integer, minimum: 1 }
     VaultConfig:
       type: object
       required: [envelope, revision]
@@ -2630,20 +2696,25 @@ components:
       type: object
       required: [items]
       properties: { items: { type: array, items: { $ref: '#/components/schemas/AiProvider' } } }
-    BookClassificationRequest:
+    BookSuggestionRequest:
       type: object
-      required: [source, id, consent]
+      required: [type, source, id, consent]
       properties:
+        type: { type: string, enum: [CLASSIFICATION, KNOWLEDGE, LANGUAGE, SERIES] }
         source: { type: string, enum: [BOOK, UPLOAD] }
         id: { type: string, format: uuid }
         consent: { type: boolean, enum: [true] }
-    BookKnowledgeRequest:
+    TermSuggestionItem:
       type: object
-      required: [source, id, consent]
+      required: [value, label]
       properties:
-        source: { type: string, enum: [BOOK, UPLOAD] }
-        id: { type: string, format: uuid }
-        consent: { type: boolean, enum: [true] }
+        value: { type: string }
+        label: { type: string }
+    TermSuggestionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TermSuggestionItem' } }
     KnowledgePoint:
       type: object
       required: [name, quote, locator]

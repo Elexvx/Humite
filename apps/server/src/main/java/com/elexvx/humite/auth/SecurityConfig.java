@@ -98,6 +98,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.HEAD, "/api/v1/display-books/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/categories/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/booklists", "/api/v1/booklists/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/discover/recommendations", "/api/v1/discover/recommendations/**").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/articles",
                                 "/api/v1/articles/{id:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}",

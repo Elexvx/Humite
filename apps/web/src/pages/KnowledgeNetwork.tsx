@@ -18,7 +18,6 @@ export const KnowledgeNetwork = memo(function KnowledgeNetwork({ options }: { op
     const frame = requestAnimationFrame(() => {
       if (disposed || !container.current) return;
       const { onInit, onReady, onDestroy: _onDestroy, ...graphOptions } = options;
-      void _onDestroy;
       try {
         graph = new G6.Graph({ ...graphOptions, container: container.current, autoResize: true } as ConstructorParameters<typeof G6.Graph>[0]);
         onInit?.(graph);

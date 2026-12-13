@@ -1,18 +1,15 @@
 package com.elexvx.humite.ai;
 
 import com.elexvx.humite.auth.RolePermissionService;
-import com.elexvx.humite.catalog.BookFile;
-import com.elexvx.humite.catalog.BookFileStatus;
 import com.elexvx.humite.catalog.BookRepository;
 import com.elexvx.humite.catalog.ThemaSubjects;
+import com.elexvx.humite.catalog.terms.MetadataTermKind;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.common.RequestLocaleResolver;
 import com.elexvx.humite.filemanagement.infrastructure.BookTextSampler;
 import com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway;
 import com.elexvx.humite.ingestion.upload.BookUploadService;
-import com.elexvx.humite.ingestion.upload.BookUploadModels.BookUpload;
-import com.elexvx.humite.ingestion.upload.BookUploadModels.BookUploadStatus;
 import com.elexvx.humite.users.HumiteUser;
 import java.security.Principal;
 import java.util.ArrayList;
@@ -23,10 +20,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
@@ -40,7 +35,6 @@ public class AiBookClassificationService {
     public record Result(List<SubjectSuggestion> subjects, List<String> tags, List<Evidence> evidence,
                          int included, int total, String coverage) {}
     private record SourceText(List<Passage> passages, int included, int total, String version) {}
-    private record Attempt(long started, boolean running) {}
 
     private static final int MAX_PASSAGES = 12;
     private static final int MAX_PASSAGE_CHARACTERS = 1800;
@@ -86,12 +80,8 @@ public class AiBookClassificationService {
             """;
 
     private final AiMetadataService ai;
-    private final RolePermissionService permissions;
-    private final BookRepository books;
-    private final KnowledgeTextGateway texts;
-    private final BookUploadService uploads;
+    private final AiBookSourceSupport sources;
     private final HumiteMessages messages;
-    private final ConcurrentHashMap<UUID, Attempt> attempts = new ConcurrentHashMap<>();
 
     public AiBookClassificationService(AiMetadataService ai, RolePermissionService permissions, BookRepository books,
                                        KnowledgeTextGateway texts, BookUploadService uploads) {
@@ -109,17 +99,14 @@ public class AiBookClassificationService {
     AiBookClassificationService(AiMetadataService ai, RolePermissionService permissions, BookRepository books,
                                 KnowledgeTextGateway texts, BookUploadService uploads, HumiteMessages messages) {
         this.ai = ai;
-        this.permissions = permissions;
-        this.books = books;
-        this.texts = texts;
-        this.uploads = uploads;
+        this.sources = new AiBookSourceSupport(permissions, books, texts, uploads);
         this.messages = messages != null ? messages : HumiteMessages.defaultInstance();
     }
 
-    public Result classify(AiBookClassificationController.Input input, Principal principal) throws Exception {
+    public Result classify(AiBookSourceSupport.SourceRequest input, Principal principal) throws Exception {
         if (!input.consent()) throw ApiException.localizedBadRequest("AI_CONSENT_REQUIRED", "error.ai.consent_required.body");
-        HumiteUser actor = authorize(input.source(), principal);
-        Attempt attempt = acquire(actor.id());
+        HumiteUser actor = sources.authorize(input.source(), principal);
+        AiBookSourceSupport.Attempt attempt = sources.acquire(actor.id());
         try {
             SourceText source = load(input.source(), input.id(), principal);
             if (source.passages().isEmpty()) throw ApiException.localizedBadRequest("AI_SOURCE_EMPTY", "error.ai.source_empty");
@@ -133,46 +120,44 @@ public class AiBookClassificationService {
                     : ai.generateStructured(classificationPrompt(locale), Map.of("passages", source.passages(), "subjects", directory.stream()
                             .map(subject -> Map.of("code", subject.code(), "label", subject.label())).toList()));
 
-            authorize(input.source(), principal);
+            sources.authorize(input.source(), principal);
             if (!sameSource(input.source(), input.id(), principal, source)) {
                 throw ApiException.localizedConflict("AI_SOURCE_CHANGED", "error.ai.source_changed.analysis");
             }
             return result(generated.value(), source, directory);
         } finally {
-            attempts.replace(actor.id(), attempt, new Attempt(attempt.started(), false));
+            sources.release(actor.id(), attempt);
         }
     }
 
     public record TermValue(String value, String label) {}
     public record TermSuggestions(List<TermValue> items) {}
 
-    public TermSuggestions suggestTerms(AiMetadataTermsController.Input input, Principal principal) throws Exception {
-        var kind = input.kind();
-        if (kind != com.elexvx.humite.catalog.terms.MetadataTermKind.LANGUAGE
-                && kind != com.elexvx.humite.catalog.terms.MetadataTermKind.SERIES)
+    public TermSuggestions suggestTerms(MetadataTermKind kind, AiBookSourceSupport.SourceRequest input, Principal principal) throws Exception {
+        if (kind != MetadataTermKind.LANGUAGE && kind != MetadataTermKind.SERIES)
             throw ApiException.localizedBadRequest("INVALID_METADATA_TERM_KIND", "error.ai.metadata_term_kind_invalid");
         if (!input.consent()) throw ApiException.localizedBadRequest("AI_CONSENT_REQUIRED", "error.ai.consent_required.analysis");
-        var actor = authorize(input.source(), principal);
-        Attempt attempt = acquire(actor.id());
+        var actor = sources.authorize(input.source(), principal);
+        AiBookSourceSupport.Attempt attempt = sources.acquire(actor.id());
         try {
             SourceText source = load(input.source(), input.id(), principal);
             if (source.passages().isEmpty()) throw ApiException.localizedBadRequest("AI_SOURCE_EMPTY", "error.ai.source_empty.manual");
             Locale locale = messages.currentLocale();
             var generated = ai.generateStructured(termSuggestionPrompt(kind, locale), Map.of("passages", source.passages()));
-            authorize(input.source(), principal);
+            sources.authorize(input.source(), principal);
             if (!sameSource(input.source(), input.id(), principal, source)) throw ApiException.localizedConflict("AI_SOURCE_CHANGED", "error.ai.source_changed.file");
             var items = new LinkedHashMap<String, TermValue>();
             for (JsonNode item : generated.value().path("items")) {
-                String value = item.path("value").asText("").strip();
-                String label = item.path("label").asText(value).strip();
+                String value = item.path("value").asString("").strip();
+                String label = item.path("label").asString(value).strip();
                 try {
-                    if (kind == com.elexvx.humite.catalog.terms.MetadataTermKind.LANGUAGE) {
+                    if (kind == MetadataTermKind.LANGUAGE) {
                         var language = com.elexvx.humite.catalog.terms.MetadataTermText.language(
                                 value, label, messages.currentLocale());
                         value = language.value(); label = language.label();
                     } else {
-                        String locator = item.path("locator").asText("");
-                        String quote = item.path("quote").asText("");
+                        String locator = item.path("locator").asString("");
+                        String quote = item.path("quote").asString("");
                         final String name = value;
                         if (quote.isBlank() || !quote.contains(name) || source.passages().stream().noneMatch(p -> p.locator().equals(locator) && p.text().contains(quote))) continue;
                         value = com.elexvx.humite.catalog.terms.MetadataTermText.clean(value, kind);
@@ -183,7 +168,7 @@ public class AiBookClassificationService {
                 if (items.size() == 5) break;
             }
             return new TermSuggestions(List.copyOf(items.values()));
-        } finally { attempts.replace(actor.id(), attempt, new Attempt(attempt.started(), false)); }
+        } finally { sources.release(actor.id(), attempt); }
     }
 
     private List<String> chooseRoots(SourceText source, Locale locale) throws Exception {
@@ -196,7 +181,7 @@ public class AiBookClassificationService {
         Set<String> allowed = ThemaSubjects.roots().stream().map(ThemaSubjects.Subject::code).collect(java.util.stream.Collectors.toSet());
         var selected = new LinkedHashSet<String>();
         for (JsonNode candidate : value) {
-            if (candidate.isTextual() && allowed.contains(candidate.asText())) selected.add(candidate.asText());
+            if (candidate.isString() && allowed.contains(candidate.asString())) selected.add(candidate.asString());
             if (selected.size() == 2) break;
         }
         return List.copyOf(selected);
@@ -233,52 +218,10 @@ public class AiBookClassificationService {
                 + task + "最多五项。只返回JSON：{\"items\":[{\"value\":\"值\",\"label\":\"名称\",\"locator\":\"原定位\",\"quote\":\"连续原文\"}]}。";
     }
 
-    private HumiteUser authorize(Source source, Principal principal) {
-        HumiteUser actor = permissions.actor(principal);
-        if (source == Source.BOOK) {
-            permissions.require(principal, "reader.read");
-            permissions.require(principal, "library.edit");
-        } else {
-            permissions.require(principal, "library.upload");
-        }
-        return actor;
-    }
-
-    private Attempt acquire(UUID actorId) {
-        long now = System.currentTimeMillis();
-        attempts.entrySet().removeIf(entry -> !entry.getValue().running() && now - entry.getValue().started() > 60_000);
-        Attempt attempt = new Attempt(now, true);
-        Attempt accepted = attempts.compute(actorId, (id, previous) -> previous != null
-                && (previous.running() || now - previous.started() < 3_000) ? previous : attempt);
-        if (accepted != attempt) throw ApiException.localized(HttpStatus.TOO_MANY_REQUESTS, "AI_BUSY", "error.ai.busy");
-        return attempt;
-    }
-
     private SourceText load(Source source, UUID id, Principal principal) throws Exception {
-        try {
-            BookTextSampler.Sample sample;
-            if (source == Source.BOOK) {
-                if (!books.exists(id)) throw ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found_short");
-                BookFile file = books.findPreferredFile(id)
-                        .filter(candidate -> candidate.bookId().equals(id) && candidate.status() == BookFileStatus.AVAILABLE)
-                        .orElseThrow(() -> ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.catalog.book_file_readable_not_found"));
-                sample = texts.sample(file);
-                return toSourceText(sample, "BOOK:" + file.id() + ":" + file.fingerprint() + ":" + file.status());
-            } else {
-                BookUpload before = readyUpload(id, principal);
-                sample = uploads.sampleText(id, principal);
-                BookUpload after = readyUpload(id, principal);
-                if (!sameUploadVersion(before, after)) throw ApiException.localizedConflict("AI_SOURCE_CHANGED", "error.ai.source_changed.upload");
-                return toSourceText(sample, uploadVersion(after));
-            }
-        } catch (ApiException exception) {
-            throw exception;
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw exception;
-        } catch (Exception exception) {
-            throw ApiException.localized(HttpStatus.UNPROCESSABLE_ENTITY, "AI_SOURCE_UNREADABLE", "error.ai.source_unreadable");
-        }
+        AiBookSourceSupport.LoadedSource loaded = sources.load(
+                source, id, principal, false, "error.ai.source_changed.upload", "error.ai.source_changed.analysis");
+        return toSourceText(loaded.sample(), loaded.version());
     }
 
     private SourceText toSourceText(BookTextSampler.Sample sample, String version) {
@@ -294,27 +237,7 @@ public class AiBookClassificationService {
 
     private boolean sameSource(Source source, UUID id, Principal principal, SourceText previous) throws Exception {
         if (source == Source.BOOK) return previous.equals(load(source, id, principal));
-        uploads.verifyTextSource(id, principal);
-        BookUpload current = readyUpload(id, principal);
-        return previous.version().equals(uploadVersion(current));
-    }
-
-    private BookUpload readyUpload(UUID id, Principal principal) {
-        BookUpload upload = uploads.get(id, principal);
-        if (upload.status() != BookUploadStatus.READY_FOR_REVIEW) {
-            throw ApiException.localizedConflict("UPLOAD_STATE", "error.ai.upload_state_invalid");
-        }
-        return upload;
-    }
-
-    private boolean sameUploadVersion(BookUpload left, BookUpload right) {
-        return left.status() == right.status() && left.status() == BookUploadStatus.READY_FOR_REVIEW
-                && java.util.Objects.equals(left.fingerprint(), right.fingerprint())
-                && java.util.Objects.equals(left.expiresAt(), right.expiresAt());
-    }
-
-    private String uploadVersion(BookUpload upload) {
-        return "UPLOAD:" + upload.fingerprint() + ":" + upload.status() + ":" + upload.expiresAt();
+        return sources.sameUploadAfterExternalCheck(id, principal, previous.version());
     }
 
     private Result result(JsonNode value, SourceText source, List<ThemaSubjects.Subject> directory) {
@@ -324,8 +247,8 @@ public class AiBookClassificationService {
         var allEvidence = new LinkedHashSet<Evidence>();
         JsonNode rawSubjects = value.path("subjects");
         if (rawSubjects.isArray()) for (JsonNode raw : rawSubjects) {
-            String code = raw.path("code").asText("").strip();
-            String reason = cleanPlainText(raw.path("reason").asText(""), 300);
+            String code = raw.path("code").asString("").strip();
+            String reason = cleanPlainText(raw.path("reason").asString(""), 300);
             if (!allowedCodes.contains(code) || code.length() <= 1 || reason == null || seenCodes.contains(code)) continue;
             try { ThemaSubjects.validate(List.of(code)); }
             catch (ApiException invalidCode) { continue; }
@@ -341,7 +264,7 @@ public class AiBookClassificationService {
         Set<String> seenTags = new LinkedHashSet<>();
         JsonNode rawTags = value.path("tags");
         if (rawTags.isArray()) for (JsonNode raw : rawTags) {
-            String tag = cleanPlainText(raw.path("tag").asText(""), 48);
+            String tag = cleanPlainText(raw.path("tag").asString(""), 48);
             if (tag == null || tag.length() < 2 || seenTags.contains(tag.toLowerCase(Locale.ROOT))) continue;
             List<Evidence> evidence = verifiedEvidence(raw.path("evidence"), source.passages());
             if (evidence.isEmpty()) continue;
@@ -358,8 +281,8 @@ public class AiBookClassificationService {
         if (!raw.isArray()) return List.of();
         var evidence = new LinkedHashSet<Evidence>();
         for (JsonNode item : raw) {
-            String locator = item.path("locator").asText("");
-            String quote = item.path("quote").asText("").strip();
+            String locator = item.path("locator").asString("");
+            String quote = item.path("quote").asString("").strip();
             if (locator.isBlank() || locator.length() > 500 || hasControl(locator)
                     || quote.length() < 8 || quote.length() > 300 || unsafeMarkup(quote) || hasControl(quote)) continue;
             if (passages.stream().anyMatch(passage -> passage.locator().equals(locator) && passage.text().contains(quote))) {

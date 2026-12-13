@@ -68,7 +68,7 @@ public class LibraryScanCoordinator {
         this.messages = messages != null ? messages : HumiteMessages.defaultInstance();
     }
 
-    public ScanSummary scanAll() {
+    public synchronized ScanSummary scanAll() {
         AtomicInteger seen = new AtomicInteger();
         AtomicInteger changed = new AtomicInteger();
         AtomicInteger failed = new AtomicInteger();
@@ -125,16 +125,55 @@ public class LibraryScanCoordinator {
                             }
                             return FileVisitResult.CONTINUE;
                         }
-                        BookFormat format = relative.toLowerCase(Locale.ROOT).endsWith(".epub") ? BookFormat.EPUB : BookFormat.PDF;
+                        var formatOpt = BookFormat.fromFilename(relative);
+                        if (formatOpt.isEmpty()) {
+                            return FileVisitResult.CONTINUE;
+                        }
+                        BookFormat format = formatOpt.get();
                         String fingerprint = fingerprints.sha256(path);
                         var inspection = inspector.inspect(path, format);
                         if (!inspection.parseable()) {
                             throw new IllegalArgumentException(messages.get("error.inspector.unparseable"));
                         }
                         var metadata = metadataExtractor.extract(path, format, rootPath, fingerprint);
-                        var result = catalog.upsert(root.id(), relative, normalized, format, attributes, quick, fingerprint, inspection, metadata, scanId);
+                        if (metadata.subjectCodes().isEmpty()) {
+                            String folderHint = relative.contains("/") ? relative.substring(0, relative.indexOf('/')) : null;
+                            var classified = com.elexvx.humite.filemanagement.BookPlacementPath.classifyFallback(
+                                    metadata.title(), metadata.tags(), metadata.description(), folderHint, format);
+                            if (!classified.isEmpty()) {
+                                metadata = new ExtractedBook(metadata.title(), metadata.subtitle(), metadata.authors(),
+                                        metadata.translators(), metadata.description(), metadata.language(),
+                                        metadata.publisher(), metadata.publishedDate(), metadata.isbn(),
+                                        metadata.identifiers(), metadata.rating(), metadata.series(),
+                                        metadata.seriesIndex(), metadata.tags(), metadata.coverCacheKey(),
+                                        metadata.pageCount(), metadata.wordCount(), classified,
+                                        metadata.authorBiography(), metadata.tableOfContents());
+                            }
+                        }
+                        Path activePath = path;
+                        String activeRelative = relative;
+                        String activeNormalized = normalized;
+                        BasicFileAttributes activeAttributes = attributes;
+                        String activeQuick = quick;
+                        if (root.canWrite() && !relative.contains("/")) {
+                            String desiredRelative = com.elexvx.humite.filemanagement.BookPlacementPath.relativePath(
+                                    metadata.title(), metadata.authors(), metadata.subjectCodes(), format, messages);
+                            Path desiredTarget = rootPath.resolve(desiredRelative).normalize();
+                            if (desiredTarget.startsWith(rootPath) && !Files.exists(desiredTarget)) {
+                                Files.createDirectories(desiredTarget.getParent());
+                                Files.move(path, desiredTarget);
+                                activePath = desiredTarget;
+                                activeRelative = Normalizer.normalize(rootPath.relativize(activePath).toString(), Normalizer.Form.NFC)
+                                        .replace('\\', '/');
+                                activeNormalized = activeRelative.toLowerCase(Locale.ROOT);
+                                activeAttributes = Files.readAttributes(activePath, BasicFileAttributes.class);
+                                activeQuick = activeAttributes.size() + ":" + activeAttributes.lastModifiedTime().toMillis();
+                            }
+                        }
+                        var result = catalog.upsert(root.id(), activeRelative, activeNormalized, format,
+                                activeAttributes, activeQuick, fingerprint, inspection, metadata, scanId);
                         if (!result.imported()) {
-                            log.info("Duplicate book content at {} matches catalog book {}", path, result.duplicateBookId());
+                            log.info("Duplicate book content at {} matches catalog book {}", activePath, result.duplicateBookId());
                             return FileVisitResult.CONTINUE;
                         }
                         changed.incrementAndGet();
@@ -166,8 +205,7 @@ public class LibraryScanCoordinator {
     }
 
     private boolean isBook(Path path) {
-        String value = path.getFileName().toString().toLowerCase(Locale.ROOT);
-        return value.endsWith(".epub") || value.endsWith(".pdf");
+        return BookFormat.fromFilename(path.getFileName().toString()).isPresent();
     }
 
     private boolean isInternal(Path relative) {

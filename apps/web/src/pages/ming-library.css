@@ -6,6 +6,7 @@
   background: var(--color-canvas);
   color: var(--color-text-primary);
 }
-.ming-library-frame { display: block; width: 100%; height: 100%; border: 0; }
+.ming-library-frame { display: block; width: 100%; height: 100%; border: 0; outline: none; }
+.ming-library-frame:focus, .ming-library-frame:focus-visible { outline: none; }
 .ming-library-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .ming-library-feedback { position: absolute; top: var(--spacing-4); left: var(--spacing-4); right: var(--spacing-4); }

@@ -35,7 +35,7 @@ class DeepSeekStructuredOutputTest {
                 "page:1", "温湿度监测是持续记录保存环境温度和相对湿度的方法。")));
         assertEquals(1, result.points().size());
         var body = requestBody(http);
-        assertEquals("disabled", body.at("/thinking/type").asText());
+        assertEquals("disabled", body.at("/thinking/type").asString());
         assertEquals(4096, body.path("max_tokens").asInt());
     }
 
@@ -57,8 +57,8 @@ class DeepSeekStructuredOutputTest {
         assertEquals("https://open.bigmodel.cn/api/paas/v4/chat/completions", request.uri().toString());
         assertEquals("Bearer fixture-key", request.headers().firstValue("Authorization").orElseThrow());
         var body = requestBody(http);
-        assertEquals(model, body.path("model").asText());
-        assertEquals("disabled", body.at("/thinking/type").asText());
+        assertEquals(model, body.path("model").asString());
+        assertEquals("disabled", body.at("/thinking/type").asString());
         assertEquals(4096, body.path("max_tokens").asInt());
     }
 

@@ -27,7 +27,7 @@ import { BooklistOrganizerDrawer } from "../components/BooklistOrganizerDrawer";
 import { BrowseBookCard, CoverMosaic, VisibilityChip } from "../components/CatalogDiscoveryCards";
 import { bookGridSx } from "../components/bookGrid";
 import { PageBackAction, PageContainer, PageTitle } from "../components/PageHeader";
-import type { BooklistDetail, BrowseBook } from "../domain/types";
+import type { BookFormat, BooklistDetail, BrowseBook } from "../domain/types";
 import { useInfiniteScrollTrigger } from "../hooks/useInfiniteScrollTrigger";
 import { useI18n } from "../i18n/I18nContext";
 import { tokens } from "../theme/tokens";
@@ -57,7 +57,7 @@ export function BooklistDetailPage() {
     queryFn: ({ pageParam, signal }) => api.listBooklistBooks({
       id: booklistId,
       q: deferredQuery.trim() || undefined,
-      format: format === "ALL" ? undefined : format as "EPUB" | "PDF",
+      format: format === "ALL" ? undefined : format as BookFormat,
       cursor: pageParam,
       limit: 36,
       signal,
@@ -129,7 +129,17 @@ export function BooklistDetailPage() {
         <Stack direction={{ xs: "column", sm: "row" }} sx={{ gap: `${tokens.spacing[3]}px` }}>
           <FormControl sx={{ minWidth: tokens.spacing[24] + tokens.spacing[8] }}>
             <Select label={t("catalog.filters.formatLabel")} value={format} onChange={(event: { target: { value: string } }) => updateParam("format", event.target.value, "ALL")}>
-              <MenuItem value="ALL">{t("catalog.filters.formatAll")}</MenuItem><MenuItem value="EPUB">EPUB</MenuItem><MenuItem value="PDF">PDF</MenuItem>
+              <MenuItem value="ALL">{t("catalog.filters.formatAll")}</MenuItem>
+              <MenuItem value="EPUB">EPUB</MenuItem>
+              <MenuItem value="PDF">PDF</MenuItem>
+              <MenuItem value="MOBI">MOBI</MenuItem>
+              <MenuItem value="AZW3">AZW3</MenuItem>
+              <MenuItem value="AZW">AZW</MenuItem>
+              <MenuItem value="KFX">KFX</MenuItem>
+              <MenuItem value="FB2">FB2</MenuItem>
+              <MenuItem value="TXT">TXT</MenuItem>
+              <MenuItem value="CBZ">CBZ</MenuItem>
+              <MenuItem value="DJVU">DJVU</MenuItem>
             </Select>
           </FormControl>
         </Stack>

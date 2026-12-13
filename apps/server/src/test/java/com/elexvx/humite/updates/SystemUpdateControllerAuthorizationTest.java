@@ -237,22 +237,25 @@ class SystemUpdateControllerAuthorizationTest {
                 """);
 
         mvc.perform(get("/api/v1/system-updates/status").with(user("member").roles("MEMBER")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.updateAvailable").value(true));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
         mvc.perform(get("/api/v1/system-updates/upgrade/current").with(user("member").roles("MEMBER")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.job.targetTag").value("v1.2.0"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
         mvc.perform(put("/api/v1/system-updates/settings").with(user("member").roles("MEMBER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"channel\":\"STABLE\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
         mvc.perform(post("/api/v1/system-updates/check").with(user("member").roles("MEMBER")).with(csrf()))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
         mvc.perform(post("/api/v1/system-updates/dismiss").with(user("member").roles("MEMBER")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"tagName\":\"v1.2.0\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
         mvc.perform(post("/api/v1/system-updates/upgrade").with(user("member").roles("MEMBER")).with(csrf()))
-                .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.targetTag").value("v1.2.0"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
     }
 
     @Test
@@ -274,22 +277,9 @@ class SystemUpdateControllerAuthorizationTest {
     }
 
     @Test
-    void adminWithRevokedOrViewOnlyPermissionsIsEnforcedAtV5() throws Exception {
+    void adminAlwaysRetainsFullPermissionsEvenWhenStoredPolicyOmitsUpdates() throws Exception {
         storedGrants.set("""
                 {"_permissionModelVersion":5,"grants":{"ADMIN":["library.view"]}}
-                """);
-        mvc.perform(get("/api/v1/system-updates/status").with(user("admin").roles("ADMIN")))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
-        mvc.perform(get("/api/v1/system-updates/upgrade/current").with(user("admin").roles("ADMIN")))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
-        mvc.perform(post("/api/v1/system-updates/check").with(user("admin").roles("ADMIN")).with(csrf()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
-
-        storedGrants.set("""
-                {"_permissionModelVersion":5,"grants":{"ADMIN":["library.view","settings.updates.view"]}}
                 """);
         mvc.perform(get("/api/v1/system-updates/status").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
@@ -299,20 +289,16 @@ class SystemUpdateControllerAuthorizationTest {
                 .andExpect(jsonPath("$.job.targetTag").value("v1.2.0"));
         mvc.perform(put("/api/v1/system-updates/settings").with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"channel\":\"STABLE\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
+                .andExpect(status().isOk());
         mvc.perform(post("/api/v1/system-updates/check").with(user("admin").roles("ADMIN")).with(csrf()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
+                .andExpect(status().isOk());
         mvc.perform(post("/api/v1/system-updates/dismiss").with(user("admin").roles("ADMIN")).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"tagName\":\"v1.2.0\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
+                .andExpect(status().isOk());
         mvc.perform(post("/api/v1/system-updates/upgrade").with(user("admin").roles("ADMIN")).with(csrf()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.targetTag").value("v1.2.0"));
 
-        // OWNER always retains access even when ADMIN is restricted.
         mvc.perform(get("/api/v1/system-updates/status").with(user("owner").roles("OWNER")))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/v1/system-updates/upgrade").with(user("owner").roles("OWNER")).with(csrf()))
@@ -399,7 +385,14 @@ class SystemUpdateControllerAuthorizationTest {
                         .with(user("owner").roles("OWNER"))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"revision\":1,\"grants\":{\"ADMIN\":[\"settings.updates.manage\"],\"MEMBER\":[],\"GUEST\":[]}}"))
+                        .content("{\"revision\":1,\"grants\":{\"MEMBER\":[\"settings.updates.manage\"],\"GUEST\":[]}}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ROLE_POLICY"));
+        mvc.perform(put("/api/v1/role-permissions")
+                        .with(user("owner").roles("OWNER"))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"revision\":1,\"grants\":{\"MEMBER\":[\"library.edit\"],\"GUEST\":[]}}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("PERMISSION_DEPENDENCY"));
     }

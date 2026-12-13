@@ -1,4 +1,4 @@
-import { usePermissions, settingsPermissions } from "../auth/permissions";
+import { usePermissions, isSettingsHashAllowed } from "../auth/permissions";
 import { AccessDeniedPage } from "./AccessDeniedPage";
 import { lazy, Suspense, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -15,6 +15,7 @@ import {
   PeopleAltOutlined,
   PublicOutlined,
   SyncRounded,
+  TuneRounded,
 } from "../ui/icons";
 import { Box, Stack } from "../ui/primitives";
 import { EmbeddedSettingsContext, PageContainer, PageHeader } from "../components/PageHeader";
@@ -22,6 +23,7 @@ import { getSettingsGroups, normalizeSettingsHash, type SettingsGroupKey } from 
 import "./settings-page.css";
 
 const LibraryRoots = lazy(() => import("./LibraryRootsPage").then(m => ({ default: m.LibraryRootsPage })));
+const Transfer = lazy(() => import("./LibraryTransferPage").then(m => ({ default: m.LibraryTransferPage })));
 const Operations = lazy(() => import("./FileOperationsPage").then(m => ({ default: m.FileOperationsPage })));
 const RecycleBin = lazy(() => import("./RecycleBinPage").then(m => ({ default: m.RecycleBinPage })));
 const Users = lazy(() => import("./UsersPage").then(m => ({ default: m.UsersPage })));
@@ -36,9 +38,11 @@ const Personalization = lazy(() => import("./SiteSettingsPage").then(m => ({ def
 const Roles = lazy(() => import("./RolePermissionsPage").then(m => ({ default: m.RolePermissionsPage })));
 const SystemUpdates = lazy(() => import("./SystemUpdatesPage").then(m => ({ default: m.SystemUpdatesPage })));
 const SystemAbout = lazy(() => import("./SystemAboutPage").then(m => ({ default: m.SystemAboutPage })));
+const AdvancedSettings = lazy(() => import("./AdvancedSettingsPage").then(m => ({ default: m.AdvancedSettingsPage })));
 
 const panels = {
   roots: LibraryRoots,
+  transfer: Transfer,
   operations: Operations,
   recycle: RecycleBin,
   users: Users,
@@ -53,6 +57,7 @@ const panels = {
   mail: MailSettings,
   updates: SystemUpdates,
   about: SystemAbout,
+  advanced: AdvancedSettings,
 };
 
 const groupIcons: Record<SettingsGroupKey, ReactNode> = {
@@ -62,6 +67,7 @@ const groupIcons: Record<SettingsGroupKey, ReactNode> = {
   website: <PaletteOutlined />,
   services: <PublicOutlined />,
   system: <SyncRounded />,
+  advanced: <TuneRounded />,
 };
 
 function nextWrappedIndex(current: number, delta: number, length: number) {
@@ -83,9 +89,7 @@ export function SettingsPage() {
       })),
     [locale],
   );
-  const canAccessSettings = Object.values(settingsPermissions).some(can);
-  const isSectionAllowed = (hash: string) =>
-    settingsPermissions[hash] ? can(settingsPermissions[hash]) : canAccessSettings;
+  const isSectionAllowed = (hash: string) => isSettingsHashAllowed(hash, can);
   const available = groups
     .map(group => ({ ...group, sections: group.sections.filter(section => isSectionAllowed(section.hash)) }))
     .filter(group => group.sections.length > 0);

@@ -11,7 +11,9 @@ import com.elexvx.humite.catalog.DisplayCatalogService;
 import com.elexvx.humite.catalog.knowledge.KnowledgeDraft;
 import com.elexvx.humite.catalog.knowledge.KnowledgeDraftService;
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteMessages;
+import com.elexvx.humite.common.PathCleanup;
 import com.elexvx.humite.config.HumiteProperties;
 import com.elexvx.humite.filemanagement.FileFingerprints;
 import com.elexvx.humite.filemanagement.FileInspector;
@@ -47,7 +49,6 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -95,6 +96,7 @@ public class BookUploadService {
     private final UploadedBookIngestionService uploadedBooks;
     private final HumiteMessages messages;
     private PlatformTransactionManager transactionManager;
+    private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
 
     public BookUploadService(BookUploadRepository uploads, BookUploadProcessor processor,
                              MetadataEnrichmentService enrichment, AiMetadataService ai, AiSettingsService aiSettings, LibraryRootRepository roots,
@@ -172,17 +174,34 @@ public class BookUploadService {
         this.transactionManager = transactionManager;
     }
 
+    @Autowired(required = false)
+    void setAdvancedSettings(com.elexvx.humite.users.AdvancedSettingsService advancedSettings) {
+        this.advancedSettings = advancedSettings;
+    }
+
+    private long maxUploadFileSizeBytes() {
+        return advancedSettings != null ? advancedSettings.uploadMaxFileSizeBytes() : properties.upload().maxFileSize();
+    }
+
+    private java.time.Duration uploadRetention() {
+        return advancedSettings != null ? advancedSettings.uploadRetention() : properties.upload().retention();
+    }
+
+    private long maxCoverSizeBytes() {
+        return advancedSettings != null ? advancedSettings.uploadMaxCoverSizeBytes() : properties.upload().maxCoverSize();
+    }
+
     public BookUpload create(UUID rootId, String filename, long size, Principal principal) {
         UUID actor = actor(principal);
         LibraryRoot root = writableRoot(rootId, size);
         BookFormat format = format(filename);
-        if (size <= 0 || size > properties.upload().maxFileSize()) {
-            throw ApiException.localized(HttpStatus.PAYLOAD_TOO_LARGE, "UPLOAD_SIZE_LIMIT", "error.upload.size_limit");
+        if (size <= 0 || size > maxUploadFileSizeBytes()) {
+            throw ApiException.localized(HttpStatus.CONTENT_TOO_LARGE, "UPLOAD_SIZE_LIMIT", "error.upload.size_limit");
         }
         UUID id = UUID.randomUUID();
         String staging = ".humite-staging/uploads/" + id + "/book.part";
         return uploads.create(id, actor, root.id(), basename(filename), staging, format, size,
-                OffsetDateTime.now().plus(properties.upload().retention())).view();
+                OffsetDateTime.now().plus(uploadRetention())).view();
     }
 
     // 逐块写入并计算哈希，完成长度校验后交给异步解析；此时尚未正式入库。
@@ -208,7 +227,8 @@ public class BookUploadService {
             }
             claimed = true;
             ensureInternalDirectory(rootPath, target.getParent());
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = Digests.newSha256();
+            long maxFileSize = maxUploadFileSizeBytes();
             long written = 0;
             long nextLeaseRefreshAt = 16L * 1024 * 1024;
             byte[] buffer = new byte[1024 * 1024];
@@ -218,7 +238,7 @@ public class BookUploadService {
                 while ((read = input.read(buffer)) >= 0) {
                     if (read == 0) continue;
                     written += read;
-                    if (written > upload.declaredSizeBytes() || written > properties.upload().maxFileSize()) {
+                    if (written > upload.declaredSizeBytes() || written > maxFileSize) {
                         throw new IllegalArgumentException(messages.get("error.upload.exceeds_declared_size"));
                     }
                     digest.update(buffer, 0, read);
@@ -236,7 +256,7 @@ public class BookUploadService {
             if (written != upload.declaredSizeBytes()) {
                 throw new IllegalArgumentException(messages.get("error.upload.incomplete"));
             }
-            String fingerprint = "sha256:" + HexFormat.of().formatHex(digest.digest());
+            String fingerprint = "sha256:" + Digests.sha256Hex(digest);
             if (!uploads.receivedClaimed(id, written, fingerprint)) {
                 throw ApiException.localizedConflict("UPLOAD_STATE", "error.upload.state_changed_list");
             }
@@ -284,7 +304,13 @@ public class BookUploadService {
         String target = paths.normalizeRelative(requested.targetPath());
         validateExtension(target, upload.format());
         if (requested.title() != null && !requested.title().isBlank()) {
-            target = com.elexvx.humite.filemanagement.BookTitleFilename.inDirectory(target, requested.title(), upload.format(), paths);
+            boolean manualTarget = requested.sources() != null && requested.sources().get("targetPath") == MetadataSource.MANUAL;
+            if (!manualTarget && com.elexvx.humite.filemanagement.BookPlacementPath.isCategorizedLayout(target, upload.format())) {
+                target = com.elexvx.humite.filemanagement.BookPlacementPath.relativePath(
+                        requested.title(), clean(requested.authors()), requested.subjectCodes(), upload.format(), messages);
+            } else {
+                target = com.elexvx.humite.filemanagement.BookTitleFilename.inDirectory(target, requested.title(), upload.format(), paths);
+            }
         }
         List<BookIdentifier> normalizedIdentifiers = requested.identifiers() != null
                 ? BookIdentifier.normalize(requested.identifiers())
@@ -335,9 +361,7 @@ public class BookUploadService {
         }
         try {
             var result = enrichment.enrich(upload.draftMetadata(), aiSettings.effective().enabled(), null, false);
-            uploads.ready(id, upload.encrypted(), upload.drmProtected(), upload.digitallySigned(), upload.detectedMetadata(),
-                    namedDraft(result.draft(), upload.format()).withPubliclyVisible(upload.draftMetadata().publiclyVisible()), result.candidates(), upload.coverCacheKey(), upload.selectedCoverSource(),
-                    upload.similarBookIds().toArray(UUID[]::new));
+            applyEnrichmentDraft(id, upload, result);
         } catch (Exception exception) {
             uploads.resetReady(id, "ENRICHMENT_FAILED", messages.get("error.upload.enrichment_failed"));
         }
@@ -355,15 +379,20 @@ public class BookUploadService {
         }
         try {
             var result = enrichment.enrich(upload.draftMetadata(), true, providerId, true);
-            uploads.ready(id, upload.encrypted(), upload.drmProtected(), upload.digitallySigned(), upload.detectedMetadata(),
-                    namedDraft(result.draft(), upload.format()).withPubliclyVisible(upload.draftMetadata().publiclyVisible()), result.candidates(), upload.coverCacheKey(), upload.selectedCoverSource(),
-                    upload.similarBookIds().toArray(UUID[]::new));
+            applyEnrichmentDraft(id, upload, result);
             audit.record(actor, "BOOK_UPLOAD_AI_MATCHED", "BOOK_UPLOAD", id.toString(), upload.originalFilename(), null,
                     upload.fingerprint(), upload.fingerprint(), "SUCCEEDED", "{\"providerId\":\"" + safeAudit(providerId) + "\"}");
         } catch (Exception exception) {
             uploads.resetReady(id, "AI_MATCH_FAILED", messages.get("error.upload.ai_match_failed"));
         }
         return owned(id, actor).view();
+    }
+
+    private void applyEnrichmentDraft(UUID id, UploadEntity upload, MetadataEnrichmentService.EnrichmentResult result) {
+        uploads.ready(id, upload.encrypted(), upload.drmProtected(), upload.digitallySigned(), upload.detectedMetadata(),
+                namedDraft(result.draft(), upload.format()).withPubliclyVisible(upload.draftMetadata().publiclyVisible()),
+                result.candidates(), upload.coverCacheKey(), upload.selectedCoverSource(),
+                upload.similarBookIds().toArray(UUID[]::new));
     }
 
     /** Searches for book editions and persists review candidates without changing the draft. */
@@ -492,7 +521,7 @@ public class BookUploadService {
             throw ApiException.localizedConflict("COVER_SOURCE_UNSUPPORTED", "error.upload.cover_source_unsupported");
         }
         try {
-            byte[] bytes = enrichment.downloadCover(candidate, properties.upload().maxCoverSize());
+            byte[] bytes = enrichment.downloadCover(candidate, maxCoverSizeBytes());
             return saveCover(upload, normalizeCover(bytes), CoverSource.OPEN_LIBRARY, actor);
         } catch (ApiException exception) {
             throw exception;
@@ -529,8 +558,14 @@ public class BookUploadService {
         LibraryRoot root = writableRoot(upload.libraryRootId(), upload.declaredSizeBytes());
         Path rootPath = rootPath(root);
         Path staged = internalTarget(rootPath, upload.stagingPath());
-        String normalizedTarget = com.elexvx.humite.filemanagement.BookTitleFilename.inDirectory(
-                upload.draftMetadata().targetPath(), upload.draftMetadata().title(), upload.format(), paths);
+        String rawTarget = upload.draftMetadata().targetPath();
+        boolean categorizedDraft = com.elexvx.humite.filemanagement.BookPlacementPath.isCategorizedLayout(rawTarget, upload.format());
+        String normalizedTarget = categorizedDraft
+                ? com.elexvx.humite.filemanagement.BookPlacementPath.relativePath(
+                        upload.draftMetadata().title(), upload.draftMetadata().authors(),
+                        upload.draftMetadata().subjectCodes(), upload.format(), messages)
+                : com.elexvx.humite.filemanagement.BookTitleFilename.inDirectory(
+                        rawTarget, upload.draftMetadata().title(), upload.format(), paths);
         validateExtension(normalizedTarget, upload.format());
         Path target;
         Path selectedCover = null;
@@ -561,7 +596,11 @@ public class BookUploadService {
             }
             target = paths.resolveTarget(rootPath, normalizedTarget);
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) || paths.hasCaseInsensitiveConflict(target)) {
-                throw new IllegalArgumentException(messages.get("error.upload.target_exists"));
+                if (!categorizedDraft) {
+                    throw new IllegalArgumentException(messages.get("error.upload.target_exists"));
+                }
+                normalizedTarget = com.elexvx.humite.filemanagement.BookPlacementPath.resolveUniqueRelativePath(rootPath, normalizedTarget, paths);
+                target = paths.resolveTarget(rootPath, normalizedTarget);
             }
             ensureInternalDirectory(rootPath, target.getParent());
             Files.move(staged, target);
@@ -595,19 +634,20 @@ public class BookUploadService {
             String[] overrides = draft.sources().entrySet().stream().filter(entry -> entry.getValue() == MetadataSource.MANUAL)
                     .map(Map.Entry::getKey).toArray(String[]::new);
             CatalogIngestionRepository.CoverAssetInput finalAsset = asset;
+            String committedTarget = normalizedTarget;
             persistCommit(() -> {
                 if (uploadedBooks == null) {
-                    catalog.createUploaded(bookId, actor, root.id(), normalizedTarget, normalizedTarget.toLowerCase(Locale.ROOT), upload.format(),
+                    catalog.createUploaded(bookId, actor, root.id(), committedTarget, committedTarget.toLowerCase(Locale.ROOT), upload.format(),
                             attributes, upload.fingerprint(), inspection, metadata, sourcesJson, overrides, finalAsset);
                 } else {
-                    uploadedBooks.createUploaded(bookId, actor, root.id(), normalizedTarget, normalizedTarget.toLowerCase(Locale.ROOT),
+                    uploadedBooks.createUploaded(bookId, actor, root.id(), committedTarget, committedTarget.toLowerCase(Locale.ROOT),
                             upload.format(), attributes, upload.fingerprint(), inspection, metadata, sourcesJson, overrides, finalAsset,
                             draft.knowledgeDraft(), draft.knowledgeTerms());
                 }
                 if (publishToDisplay) displayCatalog.publish(bookId, actor);
                 uploads.succeeded(id, bookId);
                 if (audit != null) {
-                    audit.record(actor, "BOOK_UPLOAD_COMMITTED", "BOOK", bookId.toString(), upload.stagingPath(), normalizedTarget,
+                    audit.record(actor, "BOOK_UPLOAD_COMMITTED", "BOOK", bookId.toString(), upload.stagingPath(), committedTarget,
                             null, upload.fingerprint(), "SUCCEEDED", "{\"uploadId\":\"" + id + "\"}");
                 }
             });
@@ -696,8 +736,8 @@ public class BookUploadService {
     }
 
     private byte[] normalizeCover(byte[] bytes) {
-        if (bytes == null || bytes.length == 0 || bytes.length > properties.upload().maxCoverSize()) {
-            throw ApiException.localized(HttpStatus.PAYLOAD_TOO_LARGE, "COVER_SIZE_LIMIT", "error.cover.size_limit");
+        if (bytes == null || bytes.length == 0 || bytes.length > maxCoverSizeBytes()) {
+            throw ApiException.localized(HttpStatus.CONTENT_TOO_LARGE, "COVER_SIZE_LIMIT", "error.cover.size_limit");
         }
         try (ImageInputStream stream = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             BufferedImage source = readBoundedCoverImage(stream);
@@ -1094,10 +1134,9 @@ public class BookUploadService {
 
     private UUID actor(Principal principal) { return actorUser(principal).id(); }
     private BookFormat format(String filename) {
-        String lower = basename(filename).toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".epub")) return BookFormat.EPUB;
-        if (lower.endsWith(".pdf")) return BookFormat.PDF;
-        throw ApiException.localized(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_BOOK_FORMAT", "error.upload.unsupported_format");
+        return BookFormat.fromFilename(basename(filename))
+                .orElseThrow(() -> ApiException.localized(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "UNSUPPORTED_BOOK_FORMAT", "error.upload.unsupported_format"));
     }
     private String basename(String value) {
         if (value == null || value.isBlank() || value.indexOf('\0') >= 0) {
@@ -1154,13 +1193,12 @@ public class BookUploadService {
         return clean.substring(0, Math.min(80, clean.length()));
     }
     private void deleteQuietly(Path path) {
-        try {
-            Files.deleteIfExists(path);
-        } catch (Exception exception) {
-            log.warn("Failed to delete file path={}: {}", path, exception.getMessage());
-        }
+        PathCleanup.deleteQuietly(path, log);
     }
-    private void cleanupEmpty(Path directory) { try { Files.deleteIfExists(directory); } catch (Exception ignored) {} }
+
+    private void cleanupEmpty(Path directory) {
+        PathCleanup.deleteQuietly(directory, log);
+    }
 
     public record CoverLocation(Path path, String mimeType) {}
 }

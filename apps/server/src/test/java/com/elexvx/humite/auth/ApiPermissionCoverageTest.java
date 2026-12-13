@@ -18,6 +18,8 @@ class ApiPermissionCoverageTest {
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/books/example/bibliography-source")).isEqualTo(Set.of("library.details.view"));
         assertThat(ApiPermissionPolicy.required("PATCH", "/api/v1/books/example/status")).isEqualTo(Set.of("library.view"));
         assertThat(ApiPermissionPolicy.required("PUT", "/api/v1/books/example/metadata")).isEqualTo(Set.of("library.edit"));
+        assertThat(ApiPermissionPolicy.required("GET", "/api/v1/book-uploads")).isEqualTo(Set.of("library.upload"));
+        assertThat(ApiPermissionPolicy.required("GET", "/api/v1/book-uploads/example")).isEqualTo(Set.of("library.upload"));
         assertThat(ApiPermissionPolicy.required("POST", "/api/v1/book-uploads/example/match")).contains("library.upload");
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/ai/providers")).isEqualTo(Set.of("settings.ai.view"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/ai/settings")).isEqualTo(Set.of("settings.ai.view"));
@@ -25,10 +27,8 @@ class ApiPermissionCoverageTest {
         assertThat(ApiPermissionPolicy.required("POST", "/api/v1/ai/test")).isEqualTo(Set.of("settings.ai.edit"));
         assertThat(ApiPermissionPolicy.required("POST", "/api/v1/ai/models")).isEqualTo(Set.of("settings.ai.edit"));
     }
-    @Test void bookClassificationDefersExactSourceGrantToItsService() {
-        assertThat(ApiPermissionPolicy.required("POST", "/api/v1/ai/book-classification"))
-                .isEqualTo(Set.of("reader.read", "library.edit", "library.upload"));
-        assertThat(ApiPermissionPolicy.required("POST", "/api/v1/ai/book-knowledge"))
+    @Test void bookSuggestionsDeferExactSourceGrantToTheirService() {
+        assertThat(ApiPermissionPolicy.required("POST", "/api/v1/ai/book-suggestions"))
                 .isEqualTo(Set.of("reader.read", "library.edit", "library.upload"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/knowledge/books/example"))
                 .isEqualTo(Set.of("knowledge.view", "reader.read"));
@@ -44,6 +44,12 @@ class ApiPermissionCoverageTest {
     @Test void notesAndBooklistPagesHaveIndependentApiScopesAndReaderKeepsBookBoundAnnotations() {
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/booklists")).isEqualTo(Set.of("booklists.view"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/booklists/example")).isEqualTo(Set.of("booklists.details.view"));
+        assertThat(ApiPermissionPolicy.required("GET", "/api/v1/discover/recommendations"))
+                .isEqualTo(Set.of("booklists.view", "articles.collections.view"));
+        assertThat(ApiPermissionPolicy.required("GET", "/api/v1/discover/recommendations/subject-F"))
+                .isEqualTo(Set.of("booklists.view", "articles.collections.view"));
+        assertThat(ApiPermissionPolicy.required("POST", "/api/v1/discover/recommendations/ai"))
+                .isEqualTo(Set.of("booklists.view", "articles.collections.view"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/annotations/books")).isEqualTo(Set.of("notes.books.view"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/articles/notes")).isEqualTo(Set.of("notes.articles.view"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/reading-posts")).isEqualTo(Set.of("notes.posts.view"));
@@ -53,7 +59,8 @@ class ApiPermissionCoverageTest {
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/reading-overview")).isEqualTo(Set.of("library.overview"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/reading-stats/weekly")).isEqualTo(Set.of("roles.manage"));
         assertThat(ApiPermissionPolicy.required("PUT", "/api/v1/book-reviews/example")).isEqualTo(Set.of("roles.manage"));
-        assertThat(ApiPermissionPolicy.required("GET", "/api/v1/annotations", "bookId=00000000-0000-0000-0000-000000000001")).isEqualTo(Set.of("reader.read"));
+        assertThat(ApiPermissionPolicy.required("GET", "/api/v1/annotations", "bookId=00000000-0000-0000-0000-000000000001"))
+                .isEqualTo(Set.of("reader.read", "notes.books.view"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/annotations", "bookId=")).isEqualTo(Set.of("notes.view"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/annotations", "bookId=invalid")).isEqualTo(Set.of("notes.view"));
         assertThat(ApiPermissionPolicy.required("GET", "/api/v1/annotations", "q=needle")).isEqualTo(Set.of("notes.view"));
@@ -122,6 +129,11 @@ class ApiPermissionCoverageTest {
         assertThat(ApiPermissionPolicy.required("POST", "/api/v1/system-updates/check")).isEqualTo(Set.of("settings.updates.manage"));
         assertThat(ApiPermissionPolicy.required("POST", "/api/v1/system-updates/dismiss")).isEqualTo(Set.of("settings.updates.manage"));
         assertThat(ApiPermissionPolicy.required("POST", "/api/v1/system-updates/upgrade")).isEqualTo(Set.of("settings.updates.manage"));
+    }
+    @Test void advancedSettingsAndUploadLimitsRequireDedicatedPermissions() {
+        assertThat(ApiPermissionPolicy.required("GET", "/api/v1/advanced-settings")).isEqualTo(Set.of("settings.advanced.view"));
+        assertThat(ApiPermissionPolicy.required("PUT", "/api/v1/advanced-settings")).isEqualTo(Set.of("settings.advanced.edit"));
+        assertThat(ApiPermissionPolicy.required("GET", "/api/v1/book-uploads/limits")).isEqualTo(Set.of("library.upload"));
     }
     @Test void everyActualApiEndpointHasAnExplicitPermissionClassification() throws Exception {
         var catalog = new RolePermissionService(mock(org.jooq.DSLContext.class),mock(UserRepository.class),mock(AuditService.class));

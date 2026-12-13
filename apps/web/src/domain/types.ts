@@ -1,6 +1,49 @@
 export type UserRole = "OWNER" | "ADMIN" | "MEMBER" | "GUEST";
 export type UserStatus = "ACTIVE" | "DISABLED";
-export type BookFormat = "EPUB" | "PDF";
+export type BookFormat = "EPUB" | "PDF" | "MOBI" | "AZW" | "AZW3" | "KFX" | "FB2" | "TXT" | "CBZ" | "DJVU";
+export const ALL_BOOK_FORMATS: readonly BookFormat[] = ["EPUB", "PDF", "MOBI", "AZW", "AZW3", "KFX", "FB2", "TXT", "CBZ", "DJVU"];
+
+export interface LibraryTransferSummary {
+  totalBooks: number;
+  byFormat: Record<string, number>;
+  byCategory: Record<string, number>;
+}
+
+export interface LibraryTransferItemResult {
+  entryName: string;
+  status: "IMPORTED" | "DUPLICATE" | "FAILED" | "EXPORTED";
+  title?: string;
+  author?: string;
+  format?: string;
+  targetPath?: string;
+  bookId?: string;
+  detail?: string;
+}
+
+export interface LibraryTransferJob {
+  id: string;
+  kind: "EXPORT" | "IMPORT";
+  status: "RUNNING" | "SUCCEEDED" | "PARTIAL" | "FAILED";
+  sourceName: string;
+  layout?: string;
+  totalItems: number;
+  importedCount: number;
+  duplicateCount: number;
+  failedCount: number;
+  errorMessage?: string;
+  items: LibraryTransferItemResult[];
+  createdAt: string;
+  completedAt?: string;
+}
+
+export interface ReadableBookContent {
+  title: string;
+  format: BookFormat;
+  readable: boolean;
+  drmProtected: boolean;
+  pageCount: number;
+  chapters: Array<{ title: string; text: string }>;
+}
 export type BookFileStatus = "AVAILABLE" | "OPERATING" | "TRASHED" | "MISSING" | "DELETED";
 export type FileOperationType = "RENAME" | "MOVE" | "TRASH" | "RESTORE" | "WRITE_METADATA" | "PURGE";
 export type FileOperationStatus = "PLANNED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "ROLLED_BACK";
@@ -31,6 +74,23 @@ export interface SiteSettings {
   copyright: string;
   contactEmail: string;
   defaultLanguage: AppLocale;
+}
+
+export interface AdvancedSettings {
+  virtualLibraryEnabled: boolean;
+  uploadMaxFileSizeBytes: number;
+  uploadMaxBatchFiles: number;
+  uploadRetentionHours: number;
+  uploadMaxCoverSizeBytes: number;
+  fontMaxFileSizeBytes: number;
+  recycleBinRetentionDays: number;
+  fileVersionsRetentionDays: number;
+  updatesManifestUrl: string;
+}
+
+export interface BookUploadLimits {
+  maxFileSizeBytes: number;
+  maxBatchFiles: number;
 }
 
 export interface ReaderFont {
@@ -705,4 +765,55 @@ export interface LoginTwoFactorConfirmResponse {
 
 export function isTwoFactorLoginChallenge(value: LoginResult): value is TwoFactorLoginChallenge {
   return "requiresTwoFactor" in value && value.requiresTwoFactor === true;
+}
+
+export type RecommendationShelfCategory =
+  | "PERSONAL"
+  | "SUBJECT"
+  | "TAG"
+  | "SERIES"
+  | "FRESH"
+  | "ARTICLE"
+  | "AI";
+
+export type RecommendationItemKind = "BOOK" | "ARTICLE";
+
+export interface RecommendationItem {
+  id: string;
+  kind: RecommendationItemKind;
+  title: string;
+  author: string;
+  description: string;
+  coverUrl?: string | null;
+  format?: BookFormat | null;
+  available: boolean;
+  reason: string;
+  tags: string[];
+  subjectCodes: string[];
+  progress?: number | null;
+  rating?: number | null;
+  addedAt: string;
+}
+
+export interface RecommendationShelf {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: RecommendationShelfCategory;
+  badgeLabel: string;
+  subjectCode?: string | null;
+  sourceMode: "RULE" | "AI";
+  bookCount: number;
+  articleCount: number;
+  items: RecommendationItem[];
+}
+
+export interface RecommendationFeed {
+  mode: "RULE" | "AI";
+  generatedAt: string;
+  aiAvailable: boolean;
+  totalShelves: number;
+  totalBooks: number;
+  totalArticles: number;
+  shelves: RecommendationShelf[];
 }

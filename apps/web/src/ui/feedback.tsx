@@ -21,10 +21,11 @@ export function Alert({
   onClose,
   role,
   ...props
-}: BoxProps & {
+}: Omit<BoxProps, "action"> & {
   severity?: "error" | "info" | "success" | "warning";
   action?: ReactNode;
   icon?: ReactNode;
+  onClose?: () => void;
 }) {
   const theme = useTheme();
   const semanticRole = role ?? (severity === "error" || severity === "warning" ? "alert" : "status");
@@ -53,19 +54,19 @@ export function LinearProgress({ value = 0, variant = "determinate", sx, ...prop
   return <AntProgress percent={variant === "indeterminate" ? undefined : value} showInfo={false} size="small" className={sxClassName(sx, useTheme())} {...props} />;
 }
 
-export function Divider({ sx, className, children, flexItem: _flexItem, ...props }: BoxProps & { flexItem?: boolean }) {
-  return <AntDivider {...props} className={mergeClassNames("bk-divider", sxClassName(sx, useTheme()), className)}>{children}</AntDivider>;
+export function Divider({ sx, className, children, flexItem: _flexItem, ...props }: Omit<BoxProps, "type"> & { flexItem?: boolean; type?: ComponentProps<typeof AntDivider>["type"]; orientation?: ComponentProps<typeof AntDivider>["orientation"] }) {
+  return <AntDivider {...(props as ComponentProps<typeof AntDivider>)} className={mergeClassNames("bk-divider", sxClassName(sx, useTheme()), className)}>{children}</AntDivider>;
 }
 
-export function Avatar({ sx, className, children, ...props }: BoxProps & { sx?: SxProps }) {
-  return <AntAvatar {...props} className={mergeClassNames("bk-avatar", sxClassName(sx, useTheme()), className)}>{children}</AntAvatar>;
+export function Avatar({ sx, className, children, ...props }: BoxProps & { sx?: SxProps; shape?: "circle" | "square"; size?: ComponentProps<typeof AntAvatar>["size"] }) {
+  return <AntAvatar {...(props as ComponentProps<typeof AntAvatar>)} className={mergeClassNames("bk-avatar", sxClassName(sx, useTheme()), className)}>{children}</AntAvatar>;
 }
 
-export function Tooltip({ title, children, ...props }: { title?: ReactNode; children: ReactElement } & Record<string, unknown>) {
+export function Tooltip({ title, children, ...props }: { title?: ReactNode; children: ReactElement } & Omit<ComponentProps<typeof AntTooltip>, "title" | "children">) {
   return <AntTooltip title={title} {...props}>{children}</AntTooltip>;
 }
 
-export function Chip({ label, icon, color, variant = "filled", sx, className, children, clickable, onClick, ...props }: { label?: ReactNode; icon?: ReactNode; color?: string; variant?: "filled" | "outlined"; sx?: SxProps; className?: string; children?: ReactNode; clickable?: boolean; onClick?: (event: any) => void } & Record<string, unknown>) {
+export function Chip({ label, icon, color, variant = "filled", sx, className, children, clickable, onClick, ...props }: { label?: ReactNode; icon?: ReactNode; color?: string; variant?: "filled" | "outlined"; sx?: SxProps; className?: string; children?: ReactNode; clickable?: boolean; onClick?: import("react").MouseEventHandler<HTMLElement> } & Record<string, unknown>) {
   const chipColorClass = color && color !== "default" ? `bk-chip-color-${color.replace(".", "-")}` : undefined;
   const content = <>{icon}{label ?? children}</>;
   if (clickable) return <button type="button" {...props} onClick={onClick} className={mergeClassNames("bk-chip", "bk-chip-clickable", chipColorClass, sxClassName(sx, useTheme()), className)}>{content}</button>;

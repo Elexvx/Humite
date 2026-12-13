@@ -1,11 +1,16 @@
 package com.elexvx.humite.vault;
 
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.Digests;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.util.*;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.UUID;
 import javax.crypto.Cipher;
-import javax.crypto.spec.*;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -13,22 +18,27 @@ import org.springframework.stereotype.Component;
 @Component
 public class VaultKeyCipher {
     private static final String DOMAIN = "humite:vault:content-key:v1";
-
     private static final String LEGACY_DOMAIN = "silvae:vault:content-key:v1";
+    private static final String KEY_ALGORITHM = "AES";
+    private static final String CIPHER_TRANSFORMATION = "AES/GCM/NoPadding";
+    private static final int GCM_IV_BYTES = 12;
+    private static final int GCM_TAG_BITS = 128;
+    private static final int MASTER_KEY_BYTES = 32;
 
     private final SecretKeySpec key;
     private final SecretKeySpec legacyKey;
+    private final SecureRandom random = new SecureRandom();
 
     public VaultKeyCipher(@Value("${humite.two-factor-encryption-key:}") String configured) {
-        try {
-            key = derive(configured, DOMAIN);
-            legacyKey = derive(configured, LEGACY_DOMAIN);
-        } catch (GeneralSecurityException e) { throw new IllegalStateException(e); }
+        key = derive(configured, DOMAIN);
+        legacyKey = derive(configured, LEGACY_DOMAIN);
     }
 
-    private static SecretKeySpec derive(String configured, String domain) throws GeneralSecurityException {
-        return configured == null || configured.isBlank() ? null : new SecretKeySpec(
-                MessageDigest.getInstance("SHA-256").digest((domain + "\0" + configured).getBytes(StandardCharsets.UTF_8)), "AES");
+    private static SecretKeySpec derive(String configured, String domain) {
+        if (configured == null || configured.isBlank()) {
+            return null;
+        }
+        return new SecretKeySpec(Digests.sha256Bytes(domain + "\0" + configured), KEY_ALGORITHM);
     }
 
     private byte[] aad(String domain, UUID user, String envelope) {
@@ -36,18 +46,25 @@ public class VaultKeyCipher {
     }
 
     private void requireKey() {
-        if (key == null) throw ApiException.localizedConflict("VAULT_KEY_UNAVAILABLE", "error.vault.key_unavailable");
+        if (key == null) {
+            throw ApiException.localizedConflict("VAULT_KEY_UNAVAILABLE", "error.vault.key_unavailable");
+        }
     }
 
     public String encrypt(UUID user, String envelope, byte[] master) {
         requireKey();
         try {
-            byte[] iv = new byte[12]; new SecureRandom().nextBytes(iv);
-            var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));
+            byte[] iv = new byte[GCM_IV_BYTES];
+            random.nextBytes(iv);
+            Cipher cipher = Cipher.getInstance(CIPHER_TRANSFORMATION);
+            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
             cipher.updateAAD(aad(DOMAIN, user, envelope));
-            return Base64.getEncoder().encodeToString(iv) + "." + Base64.getEncoder().encodeToString(cipher.doFinal(master));
-        } catch (GeneralSecurityException e) { throw new IllegalStateException(e); }
+            return Base64.getEncoder().encodeToString(iv)
+                    + "."
+                    + Base64.getEncoder().encodeToString(cipher.doFinal(master));
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     public byte[] decrypt(UUID user, String envelope, String encrypted) {
@@ -58,7 +75,7 @@ public class VaultKeyCipher {
             try {
                 // Existing unversioned records derive their key and AAD from the released domain.
                 return decryptWith(legacyKey, LEGACY_DOMAIN, user, envelope, encrypted);
-            } catch (GeneralSecurityException | IllegalArgumentException | IndexOutOfBoundsException e) {
+            } catch (GeneralSecurityException | IllegalArgumentException | IndexOutOfBoundsException exception) {
                 throw ApiException.localizedConflict("VAULT_KEY_UNAVAILABLE", "error.vault.key_decrypt_failed");
             }
         }
@@ -66,13 +83,15 @@ public class VaultKeyCipher {
 
     private byte[] decryptWith(SecretKeySpec selectedKey, String domain, UUID user, String envelope, String encrypted)
             throws GeneralSecurityException {
-        if (encrypted == null) throw new IllegalArgumentException("Missing ciphertext");
-        var parts = encrypted.split("\\.", 2);
-        var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, selectedKey, new GCMParameterSpec(128, Base64.getDecoder().decode(parts[0])));
+        if (encrypted == null) {
+            throw new IllegalArgumentException("Missing ciphertext");
+        }
+        String[] parts = encrypted.split("\\.", 2);
+        Cipher cipher = Cipher.getInstance(CIPHER_TRANSFORMATION);
+        cipher.init(Cipher.DECRYPT_MODE, selectedKey, new GCMParameterSpec(GCM_TAG_BITS, Base64.getDecoder().decode(parts[0])));
         cipher.updateAAD(aad(domain, user, envelope));
         byte[] master = cipher.doFinal(Base64.getDecoder().decode(parts[1]));
-        if (master.length != 32) {
+        if (master.length != MASTER_KEY_BYTES) {
             Arrays.fill(master, (byte) 0);
             throw new GeneralSecurityException();
         }

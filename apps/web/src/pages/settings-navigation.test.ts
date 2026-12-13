@@ -10,6 +10,7 @@ describe("settings-navigation", () => {
       "网站阅读",
       "外部服务",
       "系统更新",
+      "高级设置",
     ]);
     expect(normalizeSettingsHash("#mail")).toBe("#services/mail");
     expect(normalizeSettingsHash("#updates")).toBe("#system/updates");
@@ -29,10 +30,12 @@ describe("settings-navigation", () => {
       "Website & Reading",
       "External Services",
       "System & Updates",
+      "Advanced Settings",
     ]);
 
     expect(en.flatMap((group) => group.sections.map((section) => section.label))).toEqual([
       "Library Roots",
+      "Batch Import & Export",
       "File Operations",
       "Recycle Bin",
       "Users",
@@ -47,6 +50,7 @@ describe("settings-navigation", () => {
       "Mail Service",
       "System Updates",
       "About & Copyright",
+      "Advanced Settings",
     ]);
 
     expect(en.flatMap((group) => group.sections.map((section) => section.permissionGroup))).toEqual(

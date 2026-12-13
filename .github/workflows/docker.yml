@@ -69,6 +69,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up QEMU
@@ -82,10 +83,16 @@ jobs:
         shell: bash
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            VERSION="${GITHUB_REF_NAME#v}"
           else
-            echo "version=" >> "$GITHUB_OUTPUT"
+            LATEST_TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
+            VERSION="${LATEST_TAG#v}"
+            VERSION="${VERSION#V}"
+            if [[ -z "${VERSION}" ]]; then
+              VERSION="$(awk -F'"' '/"version"[[:space:]]*:/ { print $4; exit }' package.json 2>/dev/null || true)"
+            fi
           fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Lowercase repository owner
         id: repo
@@ -138,8 +145,58 @@ jobs:
             docker buildx imagetools inspect "${IMAGE}:latest" >/dev/null
           fi
 
+  package-fpk:
+    needs: [verify-web, verify-server]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify release version and changelog on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          WEB_ROOT_VER="$(node -p 'require("./package.json").version')"
+          WEB_APP_VER="$(node -p 'require("./apps/web/package.json").version')"
+          POM_VER="$(node -e 'const fs=require("fs"); const m=fs.readFileSync("apps/server/pom.xml","utf8").match(/<artifactId>humite<\/artifactId>\s*<version>([^<]+)<\/version>/); console.log(m?m[1].trim():"");')"
+          FNOS_VER="$(awk -F'=' '/^version=/ { gsub(/\r/, "", $2); print $2; exit }' fnos/manifest)"
+          for pair in "package.json:${WEB_ROOT_VER}" "apps/web/package.json:${WEB_APP_VER}" "apps/server/pom.xml:${POM_VER}" "fnos/manifest:${FNOS_VER}"; do
+            name="${pair%%:*}"; val="${pair#*:}"
+            if [[ "${val}" != "${TAG_VER}" ]]; then
+              echo "Version mismatch in ${name}: expected ${TAG_VER}, got ${val}" >&2
+              exit 1
+            fi
+          done
+          node .github/scripts/extract-release-notes.mjs "${GITHUB_REF_NAME}" CHANGELOG.md /tmp/changelog-notes.md
+
+      - name: Build fnOS .fpk package
+        env:
+          FNOS_KEY_CONTENT: ${{ secrets.FNOS_KEY }}
+          FNOS_CERT_CONTENT: ${{ secrets.FNOS_CERT }}
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            bash scripts/build-fpk.sh "${GITHUB_REF_NAME#v}"
+          else
+            bash scripts/build-fpk.sh
+          fi
+
+      - name: Upload .fpk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fnos-fpk
+          path: dist-fpk/*.fpk
+          if-no-files-found: error
+
   publish-release:
-    needs: [image]
+    needs: [image, package-fpk]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -154,7 +211,13 @@ jobs:
         with:
           node-version: 22
 
-      - name: Ensure GitHub Release is published after image availability
+      - name: Download fnOS .fpk artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: fnos-fpk
+          path: dist-fpk
+
+      - name: Ensure GitHub Release is published with changelog notes and assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -164,13 +227,37 @@ jobs:
           if [[ "${TAG}" == *-* ]]; then
             PRERELEASE_FLAG="--prerelease"
           fi
-          if gh release view "${TAG}" --json isDraft -q '.isDraft' >/tmp/is_draft.txt 2>/dev/null; then
-            if [[ "$(cat /tmp/is_draft.txt)" == "true" ]]; then
+
+          PREV_TAG="$(git describe --tags --abbrev=0 --match 'v*' "${TAG}^" 2>/dev/null || true)"
+          NOTES_FILE="/tmp/release-notes.md"
+          if node .github/scripts/extract-release-notes.mjs "${TAG}" CHANGELOG.md /tmp/changelog-notes.md; then
+            cp /tmp/changelog-notes.md "${NOTES_FILE}"
+            if [[ -n "${PREV_TAG}" ]]; then
+              printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "${GITHUB_REPOSITORY}" "${PREV_TAG}" "${TAG}" >> "${NOTES_FILE}"
+            fi
+          else
+            if [[ -n "${PREV_TAG}" ]]; then
+              git log --no-merges --pretty=format:'- %s (%h)' "${PREV_TAG}..${TAG}" > "${NOTES_FILE}" || true
+            else
+              git log --no-merges -n 20 --pretty=format:'- %s (%h)' "${TAG}" > "${NOTES_FILE}" || true
+            fi
+          fi
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            if [[ -s "${NOTES_FILE}" ]]; then
+              gh release edit "${TAG}" --draft=false --notes-file "${NOTES_FILE}" ${PRERELEASE_FLAG}
+            else
               gh release edit "${TAG}" --draft=false ${PRERELEASE_FLAG}
             fi
           else
-            gh release create "${TAG}" --title "Humite ${TAG}" --generate-notes ${PRERELEASE_FLAG}
+            if [[ -s "${NOTES_FILE}" ]]; then
+              gh release create "${TAG}" --title "Humite ${TAG}" --notes-file "${NOTES_FILE}" ${PRERELEASE_FLAG}
+            else
+              gh release create "${TAG}" --title "Humite ${TAG}" --generate-notes ${PRERELEASE_FLAG}
+            fi
           fi
+
+          gh release upload "${TAG}" dist-fpk/*.fpk --clobber
 
       - name: Build and publish static updates.json manifest
         env:

@@ -208,6 +208,7 @@ function actionsByGroupKey(t: TranslateFn): Partial<Record<PermissionGroupKey, P
     settingsSite: [{ label: t("permissions.actions.settingsSiteEdit"), codes: ["settings.site.edit"] }],
     settingsMail: [{ label: t("permissions.actions.settingsMailEdit"), codes: ["settings.mail.edit"] }],
     settingsUpdates: [{ label: t("permissions.actions.settingsUpdatesManage"), codes: ["settings.updates.manage"] }],
+    settingsAdvanced: [{ label: t("permissions.actions.settingsAdvancedEdit"), codes: ["settings.advanced.edit"] }],
   };
 }
 
@@ -247,7 +248,7 @@ function libraryOperationsForRoute(route: string, t: TranslateFn): PermissionPag
       { label: t("permissions.actions.readerRead"), codes: ["reader.read"] },
       { label: t("permissions.actions.booklistsAdd"), codes: ["booklists.edit"] },
       { label: t("permissions.actions.knowledgeView"), codes: ["knowledge.view"] },
-      { label: t("permissions.actions.notesView"), codes: ["notes.view"] },
+      { label: t("permissions.actions.notesView"), codes: ["notes.posts.view"] },
       { label: t("permissions.actions.postsWriteEdit"), codes: ["notes.edit"] },
     ];
   }

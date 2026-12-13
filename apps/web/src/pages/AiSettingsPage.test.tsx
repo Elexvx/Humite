@@ -368,3 +368,40 @@ it("does not poison en cache or form when an in-flight zh-CN save resolves after
   });
   expect(screen.queryByDisplayValue("智谱")).not.toBeInTheDocument();
 });
+
+it("indicates when a remote provider still needs an API key or when endpoint origin changed", async () => {
+  vi.mocked(api.getAiSettings).mockResolvedValue({
+    ...settings,
+    enabled: true,
+    providers: settings.providers.map((provider) => (
+      provider.id === "openai"
+        ? { ...provider, enabled: true, apiKeyConfigured: true, baseUrl: "https://api.openai.com/v1" }
+        : provider
+    )),
+  });
+
+  render(<TestProviders><AiSettingsPage /></TestProviders>);
+  expect(await screen.findByText("密钥已保存，留空保持不变。")).toBeInTheDocument();
+
+  // Changing endpoint origin invalidates reuse of the saved OpenAI key and warns immediately
+  fireEvent.change(screen.getByRole("textbox", { name: "接口地址" }), { target: { value: "https://api.xingchiapi.com" } });
+  expect(await screen.findByText("接口地址已变更，请重新填写此地址对应的 API 密钥。")).toBeInTheDocument();
+  expect(screen.getByLabelText("API 密钥")).toHaveAttribute("placeholder", "请输入 API 密钥");
+
+  // Switching to local Ollama clears the API key requirement helper
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择厂商" }));
+  fireEvent.click(await screen.findByText("Ollama（本地）"));
+  expect(screen.queryByText("当前为远程接口，需填写 API 密钥。")).not.toBeInTheDocument();
+
+  // Switching to remote DeepSeek without a saved key prompts clearly for API key
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择厂商" }));
+  fireEvent.click(await screen.findByText("DeepSeek"));
+  expect(await screen.findByText("当前为远程接口，需填写 API 密钥。")).toBeInTheDocument();
+
+  vi.mocked(api.listAiProviderModels).mockClear();
+
+  // Rejects non-ASCII / invalid placeholder symbols in API key without triggering /ai/models
+  fireEvent.change(screen.getByLabelText("API 密钥"), { target: { value: "◊" } });
+  expect(await screen.findByText("API 密钥包含不支持的字符，请检查是否误输入了空格、中文或占位符。")).toBeInTheDocument();
+  expect(api.listAiProviderModels).not.toHaveBeenCalled();
+});

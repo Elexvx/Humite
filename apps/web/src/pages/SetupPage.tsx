@@ -1,13 +1,13 @@
 // 仅在服务端明确未初始化后显示创建表单；状态未知或失败时不尝试创建站点所有者。
 // Shows owner creation only after explicit uninitialized status; unknown or failed checks do not trigger setup.
-import { usePasswordPolicy, passwordRequirements } from "../auth/password-policy";
+import { PasswordCreationFields, usePasswordPolicy, useRevalidateErroredFields } from "../auth/password-policy";
 import { Alert } from "@/ui/feedback";
 import { Button } from "@/ui/buttons";
 import { CircularProgress } from "@/ui/feedback";
-import { Stack, Typography } from "@/ui/primitives";
+import { Stack } from "@/ui/primitives";
 import { Form, Input } from "@/ui/antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { setupStatusQueryKey, setupStatusQueryOptions } from "../auth/setup-status";
@@ -31,15 +31,7 @@ function SetupForm() {
   const [error, setError] = useState<SetupError>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    const errored = formInstance
-      .getFieldsError()
-      .filter((field) => field.errors.length > 0)
-      .map((field) => field.name);
-    if (errored.length > 0) {
-      void formInstance.validateFields(errored).catch(() => undefined);
-    }
-  }, [locale, formInstance]);
+  useRevalidateErroredFields(formInstance, locale);
 
   const submit = async (form: { username: string; displayName: string; password: string; confirmPassword: string }) => {
     setLoading(true);
@@ -65,30 +57,15 @@ function SetupForm() {
       <Form.Item label={t("auth.setup.username")} name="username" rules={[{ required: true, whitespace: true, message: t("auth.setup.usernameRequired") }]}>
         <Input autoComplete="off" />
       </Form.Item>
-      {passwordPolicy.isPending ? (
-        <Typography variant="body2" color="text.secondary">{t("auth.passwordPolicy.loading")}</Typography>
-      ) : passwordPolicy.isError || !passwordPolicy.data ? (
-        <Stack spacing={1}>
-          <Typography variant="body2" color="error.main">{t("auth.passwordPolicy.loadError")}</Typography>
-          <Button onClick={() => void passwordPolicy.refetch()}>{t("common.retry")}</Button>
-        </Stack>
-      ) : null}
-      <Form.Item label={t("auth.setup.password")} name="password" required rules={[{
-        validator: (_, value) => {
-          if (!value) return Promise.reject(new Error(t("auth.setup.passwordRequiredAndPolicy")));
-          if (passwordPolicy.isPending || passwordPolicy.isError || !passwordPolicy.data) {
-            return Promise.reject(new Error(t("auth.setup.passwordRequirementsNotMet")));
-          }
-          return passwordRequirements(passwordPolicy.data, value, locale).every((rule) => rule.met)
-            ? Promise.resolve()
-            : Promise.reject(new Error(t("auth.setup.passwordRequirementsNotMet")));
-        },
-      }]}>
-        <Input.Password autoComplete="new-password" />
-      </Form.Item>
-      <Form.Item label={t("auth.setup.confirmPassword")} name="confirmPassword" dependencies={["password"]} rules={[{ required: true, message: t("auth.setup.confirmPasswordRequired") }, ({ getFieldValue }) => ({ validator(_, value) { return !value || getFieldValue("password") === value ? Promise.resolve() : Promise.reject(new Error(t("auth.setup.passwordMismatch"))); } })]}>
-        <Input.Password autoComplete="new-password" />
-      </Form.Item>
+      <PasswordCreationFields
+        policy={passwordPolicy}
+        passwordLabel={t("auth.setup.password")}
+        confirmLabel={t("auth.setup.confirmPassword")}
+        emptyPasswordMessage={t("auth.setup.passwordRequiredAndPolicy")}
+        unmetPasswordMessage={t("auth.setup.passwordRequirementsNotMet")}
+        confirmRequiredMessage={t("auth.setup.confirmPasswordRequired")}
+        mismatchMessage={t("auth.setup.passwordMismatch")}
+      />
       <Stack spacing={2}>
         {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
         <Button type="submit" variant="contained" size="large" disabled={loading} sx={{ width: { xs: "100%", sm: "auto" } }}>{loading ? t("auth.setup.submitting") : t("auth.setup.submit")}</Button>

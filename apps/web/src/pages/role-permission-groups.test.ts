@@ -92,6 +92,9 @@ describe("role permission page aggregation", () => {
     expect(modelAt("/library/books/:bookId").operations.map(operation => operation.label)).toEqual([
       "下载", "更新", "删除", "开始阅读", "加入书单", "查看知识点", "查看书评与随笔", "撰写与编辑随笔",
     ]);
+    expect(modelAt("/library/books/:bookId").operations.find(operation => operation.label === "查看书评与随笔")?.codes).toEqual([
+      "notes.posts.view",
+    ]);
     expect(modelAt("/reader/:bookId").operations.map(operation => operation.label)).toEqual(["批注与书签", "整理笔记"]);
     expect(modelAt("/articles").operations.map(operation => operation.label)).toEqual(["管理文章", "加入合集"]);
     expect(modelAt("/articles/:articleId").operations).toEqual(permissionCatalog.some(permission => permission.code === "articles.annotate")

@@ -49,7 +49,7 @@ function MemberLibraryPage() {
   const [operation, setOperation] = useState<{ book: Book; type: FileOperationType } | null>(null);
   const editMetadata = (book: Book) => navigate(`/library/books/${book.id}/edit`, { state: { bookReturnTo: `${location.pathname}${location.search}` } });
   const [booklistBook, setBooklistBook] = useState<Book | null>(null);
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(() => Boolean((location.state as { openUpload?: boolean } | null)?.openUpload));
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [notice, setNotice] = useState("");
   const confirmation = useConfirmation();
@@ -105,7 +105,7 @@ function MemberLibraryPage() {
       q: deferredQuery || undefined,
       categoryId: categoryId || undefined,
       subjectCode: subjectCode || undefined,
-      format: format === "ALL" ? undefined : format as "EPUB" | "PDF",
+      format: format === "ALL" ? undefined : format as Book["format"],
       sort,
       cursor: pageParam,
       limit: 36,
@@ -253,7 +253,7 @@ function MemberLibraryPage() {
             }}
           />
           <BookUploadDialog
-            open={uploadOpen}
+            open={uploadOpen && canUpload}
             onClose={() => setUploadOpen(false)}
             onCompleted={(message) => { setNotice(message); void queryClient.invalidateQueries({ queryKey: ["books"] }); }}
           />

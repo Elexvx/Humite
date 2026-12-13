@@ -3,7 +3,7 @@ import { BookCover } from "./BookCover";
 import { Link } from "react-router-dom";
 import { MenuBookRounded } from "@/ui/icons";
 import { Box, Stack, Typography } from "@/ui/primitives";
-import type { ReadingOverview } from "../domain/types";
+import type { BookFormat, ReadingOverview } from "../domain/types";
 import { useI18n } from "../i18n/I18nContext";
 import { getActiveLocale } from "../i18n/active-locale";
 import { translate } from "../i18n/messages";
@@ -13,7 +13,7 @@ import { OverviewCardHeader } from "./OverviewCardHeader";
 import { OverviewEmptyState } from "./OverviewEmptyState";
 
 // EPUB CFI stores an exact position, not a trustworthy chapter number.
-export function readingPositionLabel(locator: string, format: "EPUB" | "PDF", locale: AppLocale = getActiveLocale()): string {
+export function readingPositionLabel(locator: string, format: BookFormat, locale: AppLocale = getActiveLocale()): string {
   const page = format === "PDF" ? locator.match(/^pdf:page=([1-9]\d*)(?:&|$)/u)?.[1] : undefined;
   return page ? translate(locale, "catalog.recentReading.pdfPage", { page }) : translate(locale, "catalog.recentReading.savedPosition");
 }

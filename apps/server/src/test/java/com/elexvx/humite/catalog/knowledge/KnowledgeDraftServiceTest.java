@@ -127,4 +127,14 @@ class KnowledgeDraftServiceTest {
         verify(knowledge).saveSelected(file, List.of(), 0, 0);
         verifyNoInteractions(text);
     }
+
+    @Test
+    void completeGeneratedDeclaresCheckedExceptionRollbackRule() throws Exception {
+        var method = KnowledgeDraftService.class.getMethod(
+                "completeGenerated", UUID.class, UUID.class, String.class, int.class, int.class, List.class);
+        var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+
+        assertThat(tx).isNotNull();
+        assertThat(tx.rollbackFor()).containsExactly(Exception.class);
+    }
 }

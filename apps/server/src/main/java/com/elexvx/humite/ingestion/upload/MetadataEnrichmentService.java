@@ -4,6 +4,7 @@ import static com.elexvx.humite.ingestion.upload.BookUploadModels.*;
 
 import com.elexvx.humite.ai.AiMetadataService;
 import com.elexvx.humite.catalog.BookIdentifier;
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.common.LocalizedIllegalArgumentException;
 import com.elexvx.humite.common.LocalizedIllegalStateException;
@@ -22,13 +23,11 @@ import java.net.http.HttpResponse;
 import java.io.InputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -201,16 +200,27 @@ public class MetadataEnrichmentService {
         } catch (IllegalArgumentException invalidRequest) {
             throw new LocalizedIllegalArgumentException(messages, "error.enrichment.cover_invalid_url", invalidRequest);
         }
-        var response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
-        assertCoverHost(response.uri());
-        if (response.statusCode() != 200 || response.body().length == 0 || response.body().length > maxBytes) {
+        if (maxBytes <= 0) {
             throw new LocalizedIllegalArgumentException(messages, "error.enrichment.cover_unavailable_or_too_large");
         }
-        String contentType = response.headers().firstValue("content-type").orElse("").toLowerCase(Locale.ROOT);
-        if (!contentType.startsWith("image/") || contentType.contains("svg")) {
-            throw new LocalizedIllegalArgumentException(messages, "error.enrichment.cover_unsafe_format");
+        int boundedLimit = (int) Math.min(maxBytes, 32L * 1024 * 1024);
+        var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        try (InputStream bodyStream = response.body()) {
+            assertCoverHost(response.uri());
+            long declaredLength = response.headers().firstValueAsLong("content-length").orElse(-1L);
+            if (response.statusCode() != 200 || declaredLength == 0 || declaredLength > boundedLimit) {
+                throw new LocalizedIllegalArgumentException(messages, "error.enrichment.cover_unavailable_or_too_large");
+            }
+            String contentType = response.headers().firstValue("content-type").orElse("").toLowerCase(Locale.ROOT);
+            if (!contentType.startsWith("image/") || contentType.contains("svg")) {
+                throw new LocalizedIllegalArgumentException(messages, "error.enrichment.cover_unsafe_format");
+            }
+            byte[] bytes = bodyStream.readNBytes(boundedLimit + 1);
+            if (bytes.length == 0 || bytes.length > boundedLimit) {
+                throw new LocalizedIllegalArgumentException(messages, "error.enrichment.cover_unavailable_or_too_large");
+            }
+            return bytes;
         }
-        return response.body();
     }
 
     private List<MetadataCandidate> openLibrary(MetadataDraft draft, boolean refresh) throws Exception {
@@ -298,7 +308,7 @@ public class MetadataEnrichmentService {
     }
 
     private List<MetadataCandidate> cached(String provider, String cacheInput, boolean refresh, CandidateSupplier supplier) throws Exception {
-        String hash = "sha256:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(cacheInput.getBytes(StandardCharsets.UTF_8)));
+        String hash = Digests.sha256Prefixed(cacheInput);
         String cached = refresh || uploads == null ? null : uploads.cached(provider, hash);
         if (cached != null) return json.readValue(cached, new TypeReference<>() {});
         List<MetadataCandidate> value = supplier.get();
@@ -307,7 +317,7 @@ public class MetadataEnrichmentService {
     }
 
     private JsonNode getJsonCached(String provider, String url, boolean refresh) throws Exception {
-        String hash = "sha256:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(url.getBytes(StandardCharsets.UTF_8)));
+        String hash = Digests.sha256Prefixed(url);
         String cached = refresh || uploads == null ? null : uploads.cached(provider, hash);
         if (cached != null) return json.readTree(cached);
         JsonNode value = getJson(url);
@@ -442,13 +452,13 @@ public class MetadataEnrichmentService {
         JsonNode coverId = editionCovers != null && editionCovers.isArray() && editionCovers.size() > 0
                 ? editionCovers.get(0) : workCoverId;
         if (coverId == null || coverId.isNull() || !coverId.isNumber()) return null;
-        return "https://covers.openlibrary.org/b/id/" + coverId.asText() + "-L.jpg";
+        return "https://covers.openlibrary.org/b/id/" + coverId.asString() + "-L.jpg";
     }
 
     private String language(JsonNode languages) {
         if (languages == null || !languages.isArray() || languages.size() == 0) return null;
         JsonNode value = languages.get(0);
-        String key = value.isTextual() ? value.asText() : text(value, "key");
+        String key = value.isString() ? value.asString() : text(value, "key");
         if (key == null || key.isBlank()) return null;
         int slash = key.lastIndexOf('/');
         return slash >= 0 ? key.substring(slash + 1) : key;
@@ -542,12 +552,12 @@ public class MetadataEnrichmentService {
         return clean.substring(0, Math.min(200, clean.length()));
     }
 
-    private String text(JsonNode node, String field) { return node.hasNonNull(field) && !node.get(field).asText().isBlank() ? node.get(field).asText() : null; }
+    private String text(JsonNode node, String field) { return node.hasNonNull(field) && !node.get(field).asString().isBlank() ? node.get(field).asString() : null; }
     private List<String> strings(JsonNode node) {
         if (node == null || !node.isArray()) return List.of();
         List<String> values = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (JsonNode item : node) if (item.isTextual() && seen.add(item.asText())) values.add(item.asText());
+        for (JsonNode item : node) if (item.isString() && seen.add(item.asString())) values.add(item.asString());
         return values;
     }
     private String first(List<String> values) { return values == null || values.isEmpty() ? null : values.getFirst(); }

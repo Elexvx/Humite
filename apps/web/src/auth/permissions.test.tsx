@@ -9,15 +9,16 @@ import { getRolePermissionGroups, getRolePermissionPages, permissionPageModel, r
 
 const login = (role: "OWNER" | "ADMIN" | "MEMBER") => sessionStorage.setItem("humite-demo-session", JSON.stringify({ id: role, username: role.toLowerCase(), displayName: role, role, mustChangePassword: false }));
 beforeEach(() => sessionStorage.clear());
-it("keeps owner authority fixed and member NAS/administration ceilings explicit", () => {
+it("keeps owner and admin authority fixed full and member/guest defaults explicit", () => {
   expect(defaultGrants("OWNER")).toHaveLength(permissionCatalog.length);
+  expect(defaultGrants("ADMIN")).toHaveLength(permissionCatalog.length);
+  expect(defaultGrants("ADMIN")).toContain("roles.manage");
+  expect(defaultGrants("ADMIN")).toContain("settings.recycle.purge");
+  expect(defaultGrants("ADMIN")).toContain("settings.site.view");
+  expect(defaultGrants("ADMIN")).toContain("settings.mail.view");
   expect(defaultGrants("MEMBER")).toContain("reader.annotate");
   expect(defaultGrants("MEMBER")).toContain("library.upload");
   expect(defaultGrants("MEMBER")).not.toContain("library.files");
-  expect(defaultGrants("ADMIN")).not.toContain("roles.manage");
-  expect(defaultGrants("ADMIN")).not.toContain("settings.recycle.purge");
-  expect(defaultGrants("ADMIN")).toContain("settings.updates.view");
-  expect(defaultGrants("ADMIN")).toContain("settings.updates.manage");
   expect(defaultGrants("GUEST")).toEqual([
     "library.view",
     "library.query",
@@ -31,7 +32,9 @@ it("keeps owner authority fixed and member NAS/administration ceilings explicit"
   expect(defaultGrants("MEMBER")).not.toContain("settings.updates.view");
   expect(defaultGrants("MEMBER")).not.toContain("settings.updates.manage");
   expect(routePermission("/library/books/book-1/edit")).toBe("library.edit");
-  expect(routePermission("/library/uploads/upload-1")).toBe("library.view");
+  expect(routePermission("/library/uploads/upload-1")).toBe("library.upload");
+  expect(routePermission("/display-books")).toBe("library.view");
+  expect(routePermission("/settings/display-books")).toBe("library.view");
   expect(routePermission("/settings", "#users/roles")).toBe("roles.manage");
   expect(routePermission("/settings", "#system/updates")).toBe("settings.updates.view");
   expect(routePermission("/settings", "#updates")).toBe("settings.updates.view");
@@ -50,57 +53,65 @@ it("does not mount private queries through a denied direct page route", () => {
   expect(screen.getByRole("heading", {level: 1, name: "403"})).toBeInTheDocument(); expect(mounted).not.toHaveBeenCalled();
 });
 
-it("blocks MEMBER and view-revoked ADMIN on legacy settings update hashes without mounting child pages", () => {
+it("keeps ADMIN always full and blocks all settings hashes for MEMBER even if persisted in legacy policy", () => {
   const mounted = vi.fn();
-  function UpdateProbe() { mounted(); return <p>更新控制台</p>; }
-
-  login("MEMBER");
-  const memberView = render(<TestProviders initialPath="/settings#updates"><PermissionBoundary><UpdateProbe /></PermissionBoundary></TestProviders>);
-  expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
-  expect(mounted).not.toHaveBeenCalled();
-  memberView.unmount();
+  function SettingsProbe() { mounted(); return <p>设置面板</p>; }
 
   login("ADMIN");
+  const adminMail = render(<TestProviders initialPath="/settings#services/mail"><PermissionBoundary><SettingsProbe /></PermissionBoundary></TestProviders>);
+  expect(screen.getByText("设置面板")).toBeInTheDocument();
+  expect(mounted).toHaveBeenCalledTimes(1);
+  adminMail.unmount();
+
+  login("MEMBER");
+  const memberDenied = render(<TestProviders initialPath="/settings#updates"><PermissionBoundary><SettingsProbe /></PermissionBoundary></TestProviders>);
+  expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
+  expect(mounted).toHaveBeenCalledTimes(1);
+  memberDenied.unmount();
+
   sessionStorage.setItem("humite-demo-role-permissions", JSON.stringify({
     revision: 1,
     grants: {
       OWNER: defaultGrants("OWNER"),
-      ADMIN: defaultGrants("ADMIN").filter((code) => code !== "settings.updates.view"),
-      MEMBER: defaultGrants("MEMBER"),
+      ADMIN: defaultGrants("ADMIN"),
+      MEMBER: [...defaultGrants("MEMBER"), "settings.ai.view", "settings.site.view", "roles.manage"],
+      GUEST: defaultGrants("GUEST"),
     },
   }));
-  render(<TestProviders initialPath="/settings#system"><PermissionBoundary><UpdateProbe /></PermissionBoundary></TestProviders>);
+  const deniedCatalog = render(<TestProviders initialPath="/settings#catalog"><PermissionBoundary><SettingsProbe /></PermissionBoundary></TestProviders>);
   expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
-  expect(mounted).not.toHaveBeenCalled();
+  deniedCatalog.unmount();
+
+  const deniedUnknown = render(<TestProviders initialPath="/settings#unknown"><PermissionBoundary><SettingsProbe /></PermissionBoundary></TestProviders>);
+  expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
+  deniedUnknown.unmount();
+
+  const deniedAbout = render(<TestProviders initialPath="/settings#system/about"><PermissionBoundary><SettingsProbe /></PermissionBoundary></TestProviders>);
+  expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
+  expect(mounted).toHaveBeenCalledTimes(1);
+  deniedAbout.unmount();
+
+  const deniedSiteGroup = render(<TestProviders initialPath="/settings#website"><PermissionBoundary><SettingsProbe /></PermissionBoundary></TestProviders>);
+  expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
+  deniedSiteGroup.unmount();
 });
 
-it("allows settings-capable admins on #system/about even if updates view is revoked, while blocking members", () => {
-  const mounted = vi.fn();
-  function AboutProbe() { mounted(); return <p>关于面板</p>; }
-
+it("blocks upload review routes when library.upload is revoked", () => {
   login("MEMBER");
-  const memberAbout = render(<TestProviders initialPath="/settings#system/about"><PermissionBoundary><AboutProbe /></PermissionBoundary></TestProviders>);
-  expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
-  expect(mounted).not.toHaveBeenCalled();
-  memberAbout.unmount();
-
-  const memberAlias = render(<TestProviders initialPath="/settings#about"><PermissionBoundary><AboutProbe /></PermissionBoundary></TestProviders>);
-  expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
-  expect(mounted).not.toHaveBeenCalled();
-  memberAlias.unmount();
-
-  login("ADMIN");
   sessionStorage.setItem("humite-demo-role-permissions", JSON.stringify({
     revision: 1,
     grants: {
       OWNER: defaultGrants("OWNER"),
-      ADMIN: defaultGrants("ADMIN").filter((code) => code !== "settings.updates.view"),
-      MEMBER: defaultGrants("MEMBER"),
+      ADMIN: defaultGrants("ADMIN"),
+      MEMBER: defaultGrants("MEMBER").filter((code) => code !== "library.upload"),
+      GUEST: defaultGrants("GUEST"),
     },
   }));
-  render(<TestProviders initialPath="/settings#system/about"><PermissionBoundary><AboutProbe /></PermissionBoundary></TestProviders>);
-  expect(screen.getByText("关于面板")).toBeInTheDocument();
-  expect(mounted).toHaveBeenCalledOnce();
+  const mounted = vi.fn();
+  function UploadDraftProbe() { mounted(); return <p>上传校对</p>; }
+  render(<TestProviders initialPath="/library/uploads/draft-1"><PermissionBoundary><UploadDraftProbe /></PermissionBoundary></TestProviders>);
+  expect(screen.getByRole("heading", { level: 1, name: "403" })).toBeInTheDocument();
+  expect(mounted).not.toHaveBeenCalled();
 });
 it("removes revoked page links and denies a bookmarked page", () => {
   login("MEMBER");
@@ -149,7 +160,16 @@ it("gates /discover by booklists.view or articles.collections.view for signed-in
   expect(screen.getByText("合集发现")).toBeInTheDocument();
 });
 it("allows a page while separately denying its write action", () => {
-  login("ADMIN"); sessionStorage.setItem("humite-demo-role-permissions", JSON.stringify({ revision: 1, grants: { OWNER: defaultGrants("OWNER"), ADMIN: defaultGrants("ADMIN").filter(p => p !== "knowledge.generate"), MEMBER: defaultGrants("MEMBER") } }));
+  login("MEMBER");
+  sessionStorage.setItem("humite-demo-role-permissions", JSON.stringify({
+    revision: 1,
+    grants: {
+      OWNER: defaultGrants("OWNER"),
+      ADMIN: defaultGrants("ADMIN"),
+      MEMBER: defaultGrants("MEMBER").filter(p => p !== "knowledge.generate"),
+      GUEST: defaultGrants("GUEST"),
+    },
+  }));
   function Probe() { const { can } = usePermissions(); return <><p>{String(can("knowledge.view"))}</p>{can("knowledge.generate") && <button>分析书籍</button>}</>; }
   render(<TestProviders initialPath="/knowledge-graph"><PermissionBoundary><Probe /></PermissionBoundary></TestProviders>);
   expect(screen.getByText("true")).toBeInTheDocument(); expect(screen.queryByRole("button", { name: "分析书籍" })).not.toBeInTheDocument();
@@ -189,11 +209,14 @@ it("gates /library and /articles dynamically for guests, showing 401 AUTHENTICAT
   expect(screen.queryByRole("link", { name: "发现" })).not.toBeInTheDocument();
 });
 
-it("allows unrestricted role toggling and recursively updates dependent page/action grants in the tree editor", async () => {
+it("shows locked ADMIN column alongside MEMBER/GUEST toggling and cascades parent-page revocations", async () => {
   login("OWNER"); render(<TestProviders><RolePermissionsPage /></TestProviders>);
   const libraryRow = (await screen.findByText("全部藏书", { exact: true })).closest("tr")!;
-  const library = within(libraryRow).getByRole("checkbox", { name: "管理员 · 全部藏书" });
+  const library = within(libraryRow).getByRole("checkbox", { name: "成员 · 全部藏书" });
   expect(within(libraryRow).queryByRole("checkbox", { name: "站点所有者 · 全部藏书" })).not.toBeInTheDocument();
+  const adminLibrary = within(libraryRow).getByRole("checkbox", { name: "管理员 · 全部藏书" });
+  expect(adminLibrary).toBeChecked();
+  expect(adminLibrary).toBeDisabled();
   expect(screen.queryByText(/先选择页面，再配置访问与操作权限/)).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
 
@@ -209,16 +232,24 @@ it("allows unrestricted role toggling and recursively updates dependent page/act
   fireEvent.click(memberUpload);
   expect(memberUpload).not.toBeChecked();
 
+  const notesRow = screen.getByText("阅读笔记", { exact: true }).closest("tr")!;
+  fireEvent.click(notesRow.querySelector<HTMLButtonElement>("button.ant-table-row-expand-icon")!);
+  fireEvent.click(within(notesRow).getByRole("checkbox", { name: "成员 · 阅读笔记" }));
+  expect(within(screen.getByText("书籍笔记", { exact: true }).closest("tr")!).getByRole("checkbox", { name: "成员 · 书籍笔记" })).not.toBeChecked();
+  expect(within(screen.getByText("文章笔记", { exact: true }).closest("tr")!).getByRole("checkbox", { name: "成员 · 文章笔记" })).not.toBeChecked();
+  expect(within(screen.getByText("随笔详情", { exact: true }).closest("tr")!).getByRole("checkbox", { name: "成员 · 随笔详情" })).not.toBeChecked();
+
   const graphRow = screen.getByText("知识图谱", { exact: true }).closest("tr")!;
   fireEvent.click(graphRow.querySelector<HTMLButtonElement>("button.ant-table-row-expand-icon")!);
   fireEvent.click(library);
-  expect(within(graphRow).getByRole("checkbox", { name: "管理员 · 知识图谱" })).not.toBeChecked();
+  expect(within(graphRow).getByRole("checkbox", { name: "成员 · 知识图谱" })).not.toBeChecked();
+  expect(within(screen.getByText("书籍详情", { exact: true }).closest("tr")!).getByRole("checkbox", { name: "成员 · 书籍详情" })).not.toBeChecked();
   const generateRow = screen.getByText("生成知识图谱", { exact: true }).closest("tr")!;
-  const generateCheckbox = within(generateRow).getByRole("checkbox", { name: "管理员 · 知识图谱 · 生成知识图谱" });
+  const generateCheckbox = within(generateRow).getByRole("checkbox", { name: "成员 · 知识图谱 · 生成知识图谱" });
   expect(generateCheckbox).not.toBeChecked();
   fireEvent.click(generateCheckbox);
-  expect(within(libraryRow).getByRole("checkbox", { name: "管理员 · 全部藏书" })).toBeChecked();
-  expect(within(uploadRow).getByRole("checkbox", { name: "管理员 · 全部藏书 · 上传" })).not.toBeChecked();
+  expect(within(libraryRow).getByRole("checkbox", { name: "成员 · 全部藏书" })).toBeChecked();
+  expect(within(uploadRow).getByRole("checkbox", { name: "成员 · 全部藏书 · 上传" })).not.toBeChecked();
 
   // Draft edits never save until the explicit confirmation action.
   expect((await rolePermissionApi.policy()).revision).toBe(0);
@@ -230,7 +261,7 @@ it("allows unrestricted role toggling and recursively updates dependent page/act
   await waitFor(() => expect(screen.getByRole("button", { name: "保存权限" })).toBeDisabled());
 });
 
-it("keeps every catalog group reachable once with enabled checkboxes across ADMIN, MEMBER, and GUEST", async () => {
+it("keeps every catalog group reachable once with ADMIN locked full, MEMBER excluding settings, and GUEST limited to public read-only capabilities", async () => {
   expect(new Set(rolePermissionPages.map(page => page.value)).size).toBe(rolePermissionPages.length);
   expect([...new Set(permissionCatalog.map(permission => permission.group))].every(group => rolePermissionPages.some(page => page.permissionGroup === group))).toBe(true);
   login("OWNER"); render(<TestProviders><RolePermissionsPage /></TestProviders>);
@@ -239,9 +270,11 @@ it("keeps every catalog group reachable once with enabled checkboxes across ADMI
   fireEvent.click(usersGroupRow.querySelector<HTMLButtonElement>("button.ant-table-row-expand-icon")!);
   const rolesRow = screen.getByText("角色权限", { exact: true }).closest("tr")!;
   expect(screen.queryByText("创建成员账户", { exact: true })).not.toBeInTheDocument();
-  expect(within(rolesRow).getByRole("checkbox", { name: "管理员 · 角色权限" })).toBeEnabled();
-  expect(within(rolesRow).getByRole("checkbox", { name: "成员 · 角色权限" })).toBeEnabled();
-  expect(within(rolesRow).getByRole("checkbox", { name: "访客 · 角色权限" })).toBeEnabled();
+  const adminRoles = within(rolesRow).getByRole("checkbox", { name: "管理员 · 角色权限" });
+  expect(adminRoles).toBeChecked();
+  expect(adminRoles).toBeDisabled();
+  expect(within(rolesRow).getByRole("checkbox", { name: "成员 · 角色权限" })).toBeDisabled();
+  expect(within(rolesRow).getByRole("checkbox", { name: "访客 · 角色权限" })).toBeDisabled();
   expect(rolePermissionPages.find(page => page.route === "/library")?.value).not.toBe(rolePermissionPages.find(page => page.route === "/library/overview")?.value);
 });
 
@@ -274,6 +307,7 @@ it("mirrors AppShell route hierarchy and keeps repeated permission groups on uni
   expect(routePermission("/annotations/posts/book/post-1")).toBe("notes.posts.view");
   expect(routePermission("/annotations")).toBe("notes.view");
   expect(routePermission("/settings", "#services/metadata")).toBe("settings.metadata.view");
+  expect(routePermission("/settings", "#advanced")).toBe("settings.advanced.view");
   expect(routePermission("/vault")).toBe("vault.use");
   expect(rolePermissionGroups.map(group => group.title)).toEqual(["藏书楼", "发现", "搜索", "文章", "阅读笔记", "加密书库", "管理设置"]);
   expect(rolePermissionGroups[0].children?.map(child => child.title)).toEqual(["全部藏书", "书库概览", "书籍详情", "知识图谱", "3D 书库"]);
@@ -298,7 +332,7 @@ it("mirrors AppShell route hierarchy and keeps repeated permission groups on uni
   expect(rolePermissionGroups[4].children?.slice(0, 2).map(({ title, route }) => ({ title, route }))).toEqual(
     notesNavigationSections.map(({ label: title, path: route }) => ({ title, route })),
   );
-  expect(rolePermissionGroups.find(group => group.value === "settings")?.children?.map(group => group.title)).toEqual(["馆藏文件", "用户权限", "登录安全", "网站阅读", "外部服务", "系统更新"]);
+  expect(rolePermissionGroups.find(group => group.value === "settings")?.children?.map(group => group.title)).toEqual(["馆藏文件", "用户权限", "登录安全", "网站阅读", "外部服务", "系统更新", "高级设置"]);
   const libraryOperations = permissionPageModel(rolePermissionPages.find(page => page.route === "/library")!).operations;
   expect(libraryOperations.map(operation => operation.label)).toEqual(["上传", "下载", "更新", "查询", "删除"]);
   expect(new Set(libraryOperations.flatMap(operation => operation.codes)).size).toBeGreaterThan(5);
@@ -308,6 +342,7 @@ it("resolves stable groupKeys and bilingual permission trees without relying on 
   expect(permissionGroupKey({ code: "library.view", groupKey: "library" })).toBe("library");
   expect(permissionGroupKey({ code: "settings.metadata.view" })).toBe("settingsAi");
   expect(permissionGroupKey({ code: "settings.updates.manage" })).toBe("settingsUpdates");
+  expect(permissionGroupKey({ code: "settings.advanced.edit" })).toBe("settingsAdvanced");
 
   const enGroups = getRolePermissionGroups("en");
   const enPages = getRolePermissionPages("en");

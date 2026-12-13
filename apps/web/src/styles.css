@@ -188,8 +188,8 @@ html:has(.ant-drawer-open) {
 }
 
 .bk-button-outlined:not(.ant-btn) {
-  background: var(--color-surface);
-  border-color: var(--color-border);
+  background: var(--color-canvas);
+  border-color: var(--color-border-strong);
   color: var(--color-text-primary);
 }
 
@@ -458,6 +458,10 @@ html:has(.ant-drawer-open) {
   line-height: var(--typography-line-height-title-lg) !important;
 }
 
+.bk-dialog:has(.bk-dialog-content[data-dividers="true"]) .bk-dialog-title {
+  padding-bottom: var(--spacing-4) !important;
+}
+
 .bk-dialog-title > .bk-typography-h4 { font: inherit !important; }
 
 .bk-dialog-content {
@@ -465,10 +469,18 @@ html:has(.ant-drawer-open) {
   padding: 0 var(--bk-overlay-inline) var(--spacing-4) !important;
 }
 
+.bk-dialog-content[data-dividers="true"] {
+  padding-block: var(--bk-overlay-inline) !important;
+}
+
 .bk-dialog-actions {
   flex-wrap: wrap;
-  padding: var(--spacing-3) var(--bk-overlay-inline) var(--spacing-4) !important;
+  padding: var(--spacing-4) var(--bk-overlay-inline) !important;
   border-top: 1px solid var(--color-border-soft);
+}
+
+.bk-dialog-content[data-dividers="true"] + .bk-dialog-actions {
+  border-top: 0;
 }
 
 .bk-chip {
@@ -1312,9 +1324,29 @@ textarea.ant-input[rows="1"] {
   box-shadow: var(--shadow-popover);
 }
 
+.ant-notification-notice-title,
 .ant-notification-notice-message,
 .ant-notification-notice-description,
-.ant-notification-notice-close {
+.ant-notification-notice-close,
+.ant-notification-notice .ant-btn-text {
+  color: var(--color-text-on-dark);
+}
+
+.ant-notification-notice .ant-btn-text:hover,
+.ant-notification-notice .ant-btn-text:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--color-text-on-dark);
+}
+
+.ant-notification-notice .ant-btn-default:not(.ant-btn-dangerous):not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text-on-dark);
+}
+
+.ant-notification-notice .ant-btn-default:not(.ant-btn-dangerous):not(:disabled):is(:hover, :focus-visible) {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.14);
   color: var(--color-text-on-dark);
 }
 

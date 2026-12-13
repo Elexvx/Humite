@@ -4,6 +4,7 @@ import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataCandid
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataDraft;
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataSource;
 
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.common.RequestLocaleResolver;
 import tools.jackson.core.type.TypeReference;
@@ -18,11 +19,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -164,7 +163,7 @@ public class WikidataMetadataProvider {
         JsonNode root = getJson(QUERY_API, "query=" + encode(query) + "&format=json", QUERY_TIMEOUT);
         LinkedHashSet<String> ids = new LinkedHashSet<>();
         for (JsonNode row : root.path("results").path("bindings")) {
-            String id = itemId(row.path("item").path("value").asText());
+            String id = itemId(row.path("item").path("value").asString());
             if (id != null) ids.add(id);
         }
         return List.copyOf(ids);
@@ -176,7 +175,7 @@ public class WikidataMetadataProvider {
         JsonNode root = getJson(ACTION_API, params, ACTION_TIMEOUT);
         LinkedHashSet<String> ids = new LinkedHashSet<>();
         for (JsonNode item : root.path("search")) {
-            String id = itemId(item.path("id").asText());
+            String id = itemId(item.path("id").asString());
             if (id != null) ids.add(id);
             if (ids.size() == MAX_CANDIDATES) break;
         }
@@ -190,7 +189,7 @@ public class WikidataMetadataProvider {
         for (JsonNode entity : entities.values()) {
             for (String property : List.of("P50", "P123", "P407", "P921")) {
                 for (JsonNode value : claimValues(entity, property)) {
-                    String id = itemId(value.path("id").asText());
+                    String id = itemId(value.path("id").asString());
                     if (id != null) referenceIds.add(id);
                     if (referenceIds.size() == MAX_REFERENCE_ENTITIES) break;
                 }
@@ -288,7 +287,7 @@ public class WikidataMetadataProvider {
                     JsonNode parsed = json.readTree(new String(decodedBytes, StandardCharsets.UTF_8));
                     JsonNode error = parsed.path("error");
                     if (!error.isMissingNode() && !error.isNull()) {
-                        String code = error.path("code").asText("");
+                        String code = error.path("code").asString("");
                         throw new ProviderAccessException("ratelimited".equalsIgnoreCase(code)
                                 ? FailureKind.RATE_LIMITED : FailureKind.UNAVAILABLE);
                     }
@@ -310,7 +309,7 @@ public class WikidataMetadataProvider {
     private List<String> labels(JsonNode entity, String property, Map<String, JsonNode> entities, Locale locale) {
         LinkedHashSet<String> result = new LinkedHashSet<>();
         for (JsonNode value : claimValues(entity, property)) {
-            String id = itemId(value.path("id").asText());
+            String id = itemId(value.path("id").asString());
             JsonNode referenced = id == null ? null : entities.get(id);
             String name = referenced == null ? null : label(referenced, locale);
             if (!blank(name)) result.add(name);
@@ -322,7 +321,7 @@ public class WikidataMetadataProvider {
         if (!claimValues(entity, "P629").isEmpty() || !claimValues(entity, "P212").isEmpty()
                 || !claimValues(entity, "P957").isEmpty()) return true;
         for (JsonNode instance : claimValues(entity, "P31")) {
-            String id = itemId(instance.path("id").asText());
+            String id = itemId(instance.path("id").asString());
             if (BOOK_INSTANCE_TYPES.contains(id)) return true;
         }
         return false;
@@ -333,9 +332,9 @@ public class WikidataMetadataProvider {
         JsonNode statements = entity.path("claims").path(property);
         if (!statements.isArray()) return values;
         for (JsonNode statement : statements) {
-            if ("deprecated".equals(statement.path("rank").asText())) continue;
+            if ("deprecated".equals(statement.path("rank").asString())) continue;
             JsonNode snak = statement.path("mainsnak");
-            if (!"value".equals(snak.path("snaktype").asText())) continue;
+            if (!"value".equals(snak.path("snaktype").asString())) continue;
             JsonNode value = snak.path("datavalue").path("value");
             if (!value.isMissingNode() && !value.isNull()) values.add(value);
         }
@@ -353,17 +352,17 @@ public class WikidataMetadataProvider {
 
     private String monolingualClaim(JsonNode entity, String property) {
         for (JsonNode value : claimValues(entity, property)) {
-            String text = value.path("text").asText(null);
+            String text = value.path("text").asString(null);
             if (!blank(text)) return text.strip();
         }
         return null;
     }
 
     private String valueText(JsonNode value) {
-        if (value.isTextual() || value.isNumber()) return value.asText().strip();
-        if (value.hasNonNull("text")) return value.path("text").asText().strip();
-        if (value.hasNonNull("amount")) return value.path("amount").asText().replaceFirst("^\\+", "").strip();
-        if (value.hasNonNull("time")) return dateText(value.path("time").asText(), value.path("precision").asInt(11));
+        if (value.isString() || value.isNumber()) return value.asString().strip();
+        if (value.hasNonNull("text")) return value.path("text").asString().strip();
+        if (value.hasNonNull("amount")) return value.path("amount").asString().replaceFirst("^\\+", "").strip();
+        if (value.hasNonNull("time")) return dateText(value.path("time").asString(), value.path("precision").asInt(11));
         return null;
     }
 
@@ -381,7 +380,7 @@ public class WikidataMetadataProvider {
                 ? List.of("en", "zh", "zh-cn", "zh-hans")
                 : List.of("zh", "zh-cn", "zh-hans", "en");
         for (String language : order) {
-            String value = labels.path(language).path("value").asText(null);
+            String value = labels.path(language).path("value").asString(null);
             if (!blank(value)) return value.strip();
         }
         return null;
@@ -423,12 +422,7 @@ public class WikidataMetadataProvider {
         String value = "wikidata-match-v2\nLOCALE=" + RequestLocaleResolver.toCanonicalTag(locale)
                 + "\nISBN=" + normalizedIsbn(draft.isbn()) + "\nTITLE=" + clean(draft.title()).toLowerCase(Locale.ROOT)
                 + "\nAUTHORS=" + (draft.authors() == null ? "" : String.join("|", draft.authors()));
-        try {
-            return "sha256:" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception exception) {
-            return "";
-        }
+        return Digests.sha256Prefixed(value);
     }
 
     private List<MetadataCandidate> readCache(String hash) {

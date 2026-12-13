@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SiteLanguageMenu } from "../components/SiteLanguageMenu";
 import { TestProviders } from "../test/TestProviders";
 import { api } from "../api/client";
+import { defaultGrants } from "../auth/permissions";
 import { SessionPolicySettings } from "./SessionPolicySettings";
 
 afterEach(() => {
@@ -53,8 +54,12 @@ it("debounces owner changes and saves automatically without blur", async () => {
   expect(await screen.findByRole("status")).toHaveTextContent("已自动保存");
 });
 
-it("keeps administrator policy controls read-only", async () => {
-  identity("ADMIN");
+it("keeps view-only member policy controls read-only", async () => {
+  identity("MEMBER");
+  sessionStorage.setItem("humite-demo-role-permissions", JSON.stringify({
+    revision: 1,
+    grants: { MEMBER: [...defaultGrants("MEMBER"), "settings.security.view"], GUEST: defaultGrants("GUEST") },
+  }));
   vi.spyOn(api, "sessionPolicy").mockResolvedValue({ maxMinutes: 1440 });
   render(<TestProviders><SessionPolicySettings /></TestProviders>);
   expect(await screen.findByRole("spinbutton", { name: "最长登录时长（分钟）" })).toBeDisabled();

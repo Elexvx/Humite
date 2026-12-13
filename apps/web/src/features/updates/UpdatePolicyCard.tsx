@@ -41,7 +41,7 @@ export function UpdatePolicyCard(props: {
     <Stack className="bk-settings-card" spacing={2}>
       <SectionHeader title={t("settings.updates.policy.cardTitle")} />
 
-      <div className="bk-settings-field-grid">
+      <div className="bk-settings-field-grid bk-settings-field-grid--single">
         <FormControl fullWidth>
           <InputLabel id="system-update-channel-label">
             {t("settings.updates.policy.channelLabel")}

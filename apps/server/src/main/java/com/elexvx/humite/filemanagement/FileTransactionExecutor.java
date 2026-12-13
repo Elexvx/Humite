@@ -56,6 +56,7 @@ public class FileTransactionExecutor {
     private final HumiteMessages messages;
     private final UserRepository users;
     private final SiteSettingsService siteSettings;
+    private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
 
     public FileTransactionExecutor(FileOperationRepository operations, BookRepository books, LibraryRootRepository roots,
                                    RecycleBinRepository recycleBin, FileVersionRepository versions,
@@ -102,6 +103,19 @@ public class FileTransactionExecutor {
         this.messages = messages == null ? HumiteMessages.defaultInstance() : messages;
         this.users = users;
         this.siteSettings = siteSettings;
+    }
+
+    @Autowired(required = false)
+    void setAdvancedSettings(com.elexvx.humite.users.AdvancedSettingsService advancedSettings) {
+        this.advancedSettings = advancedSettings;
+    }
+
+    private java.time.Duration recycleBinRetention() {
+        return advancedSettings != null ? advancedSettings.recycleBinRetention() : properties.retention().recycleBin();
+    }
+
+    private java.time.Duration fileVersionsRetention() {
+        return advancedSettings != null ? advancedSettings.fileVersionsRetention() : properties.retention().fileVersions();
     }
 
     public void execute(ExecutionRecord operation) {
@@ -203,6 +217,7 @@ public class FileTransactionExecutor {
                 BasicFileAttributes attributes = Files.readAttributes(target, BasicFileAttributes.class);
                 books.updateFileLocation(file.id(), targetRoot.id(), targetRelative, normalized(targetRelative), fingerprint,
                         attributes.size(), attributes.lastModifiedTime().toInstant().atOffset(ZoneOffset.UTC));
+                BookPlacementPath.pruneEmptyParents(source, rootPath(sourceRoot));
                 restoreRenameOnTransactionRollback(operation, sourceRoot, file.relativePath(), targetRelative, fingerprint);
                 return fingerprint;
             } catch (Exception exception) {
@@ -288,7 +303,7 @@ public class FileTransactionExecutor {
             Files.createDirectories(trash.getParent());
             moveWithoutOverwrite(source, trash);
             entry = recycleBin.create(file.id(), sourceRoot.id(), file.relativePath(), trashRelative, sourceFingerprint,
-                    Files.size(trash), operation.requestedBy(), OffsetDateTime.now().plus(properties.retention().recycleBin()));
+                    Files.size(trash), operation.requestedBy(), OffsetDateTime.now().plus(recycleBinRetention()));
             BasicFileAttributes attributes = Files.readAttributes(target, BasicFileAttributes.class);
             books.createMovedFileAndTrashSource(file, targetRoot.id(), targetRelative, normalized(targetRelative),
                     stagedFingerprint, attributes.size(), attributes.lastModifiedTime().toInstant().atOffset(ZoneOffset.UTC));
@@ -313,10 +328,11 @@ public class FileTransactionExecutor {
         Files.createDirectories(target.getParent());
         operations.updateStage(operation.id(), "ATOMIC_TRASH");
         moveWithoutOverwrite(source, target);
+        BookPlacementPath.pruneEmptyParents(source, rootPath(root));
         RecycleBinRepository.RecycleEntry entry = null;
         try {
             entry = recycleBin.create(file.id(), root.id(), file.relativePath(), trashRelative, operation.expectedFingerprint(),
-                    Files.size(target), operation.requestedBy(), OffsetDateTime.now().plus(properties.retention().recycleBin()));
+                    Files.size(target), operation.requestedBy(), OffsetDateTime.now().plus(recycleBinRetention()));
             books.updateFileStatus(file.id(), BookFileStatus.TRASHED);
             return operation.expectedFingerprint();
         } catch (Exception exception) {
@@ -380,7 +396,7 @@ public class FileTransactionExecutor {
         copyAndForce(current, backup);
         versions.create(file.id(), root.id(), backupRelative, file.relativePath(), operation.expectedFingerprint(),
                 Files.size(backup), "RESTORE_VERSION_BACKUP", operation.requestedBy(),
-                OffsetDateTime.now().plus(properties.retention().fileVersions()));
+                OffsetDateTime.now().plus(fileVersionsRetention()));
 
         Path temporary = current.resolveSibling(".humite-restore-" + operation.id() + ".tmp");
         try {

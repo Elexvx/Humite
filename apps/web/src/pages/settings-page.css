@@ -212,6 +212,10 @@
   align-items: start;
 }
 
+.bk-settings-field-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .bk-settings-field-grid > * {
   min-width: 0;
 }
@@ -408,6 +412,7 @@
     font-size: 12px;
     line-height: 1.25;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 

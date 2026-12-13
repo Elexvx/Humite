@@ -42,24 +42,24 @@ describe("RolePermissionsPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders unified tree table without selectors, pagination, or disabled checkboxes and saves ADMIN/MEMBER/GUEST grants", async () => {
+  it("renders unified tree table with locked ADMIN, non-settings MEMBER, and public-only GUEST grants", async () => {
     loginOwner();
     const saveSpy = vi.spyOn(rolePermissionApi, "save");
     const { container } = render(<TestProviders><RolePermissionsPage /></TestProviders>);
 
     expect(await screen.findByText("全部藏书", { exact: true })).toBeInTheDocument();
-    expect(rowCheckbox("全部藏书", "管理员 · 全部藏书")).toBeInTheDocument();
+    expect(rowCheckbox("全部藏书", "管理员 · 全部藏书")).toBeChecked();
+    expect(rowCheckbox("全部藏书", "管理员 · 全部藏书")).toBeDisabled();
+    expect(rowCheckbox("全部藏书", "成员 · 全部藏书")).toBeEnabled();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(document.querySelector(".ant-pagination")).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "管理员" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "成员" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "访客" })).toBeInTheDocument();
 
-    // Every checkbox across the entire expanded tree table must be enabled (DOM check avoids JSDOM aria-name O(N^2)).
     fireEvent.click(screen.getByRole("button", { name: "展开全部" }));
     const checkboxes = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
     expect(checkboxes.length).toBeGreaterThan(100);
-    expect(checkboxes.every((checkbox) => !checkbox.disabled)).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "收起全部" }));
     await expandTreeRow("藏书楼");
     await expandTreeRow("发现");
@@ -84,22 +84,35 @@ describe("RolePermissionsPage", () => {
     fireEvent.click(memberCollections);
     expect(memberCollections).not.toBeChecked();
     expect(rowCheckbox("管理合集", "成员 · 合集 · 管理合集")).not.toBeChecked();
+    expect(rowCheckbox("合集详情", "成员 · 合集详情")).not.toBeChecked();
 
-    // Grant previously restricted capabilities cleanly across GUEST, MEMBER, and ADMIN.
+    // Grant previously restricted public-read and non-settings capabilities cleanly across GUEST and MEMBER.
     const guestArticles = rowCheckbox("文章", "访客 · 文章");
+    expect(guestArticles).toBeEnabled();
     expect(guestArticles).not.toBeChecked();
     fireEvent.click(guestArticles);
     expect(guestArticles).toBeChecked();
 
+    // Guests cannot enable private or write capabilities such as collections or booklists management.
+    expect(rowCheckbox("合集", "访客 · 合集")).toBeDisabled();
+    expect(rowCheckbox("管理书单", "访客 · 书单 · 管理书单")).toBeDisabled();
+
     const memberUpdate = rowCheckbox("更新", "成员 · 全部藏书 · 更新");
+    expect(memberUpdate).toBeEnabled();
     expect(memberUpdate).not.toBeChecked();
     fireEvent.click(memberUpdate);
     expect(memberUpdate).toBeChecked();
 
+    // Settings permissions remain locked for ADMIN only, and disabled/unchecked for MEMBER and GUEST.
     const adminRoles = rowCheckbox("角色权限", "管理员 · 角色权限");
-    expect(adminRoles).not.toBeChecked();
-    fireEvent.click(adminRoles);
+    const memberRoles = rowCheckbox("角色权限", "成员 · 角色权限");
+    const guestRoles = rowCheckbox("角色权限", "访客 · 角色权限");
     expect(adminRoles).toBeChecked();
+    expect(adminRoles).toBeDisabled();
+    expect(memberRoles).not.toBeChecked();
+    expect(memberRoles).toBeDisabled();
+    expect(guestRoles).not.toBeChecked();
+    expect(guestRoles).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "保存权限" }));
     const confirmDialog = await screen.findByRole("dialog");
@@ -109,11 +122,13 @@ describe("RolePermissionsPage", () => {
     const saved = saveSpy.mock.calls[0][0];
     expect(saved.grants.MEMBER).not.toContain("booklists.edit");
     expect(saved.grants.MEMBER).not.toContain("articles.collections.view");
+    expect(saved.grants.MEMBER).not.toContain("articles.collections.details.view");
     expect(saved.grants.MEMBER).not.toContain("articles.collections.edit");
     expect(saved.grants.MEMBER).toContain("library.files");
-    expect(saved.grants.ADMIN).toContain("roles.manage");
+    expect(saved.grants.MEMBER).not.toContain("roles.manage");
     expect(saved.grants.GUEST).toContain("articles.view");
     expect(saved.grants.OWNER).toEqual(defaultGrants("OWNER"));
+    expect(saved.grants.ADMIN).toEqual(defaultGrants("ADMIN"));
     expect(await screen.findByText("角色权限已保存，对后续请求立即生效。")).toBeInTheDocument();
   });
 
@@ -128,7 +143,7 @@ describe("RolePermissionsPage", () => {
     );
 
     expect(await screen.findByText("All Books", { exact: true })).toBeInTheDocument();
-    expect(rowCheckbox("All Books", "Administrator · All Books")).toBeInTheDocument();
+    expect(rowCheckbox("All Books", "Member · All Books")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Page & Action" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Administrator" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Member" })).toBeInTheDocument();

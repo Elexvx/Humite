@@ -43,7 +43,8 @@ class TwoFactorNativePersistenceTest {
         memberId=users.create("member","成员","password",UserRole.MEMBER,false).id();
         PasswordEncoder encoder=new PasswordEncoder() { public String encode(CharSequence raw){return raw.toString();} public boolean matches(CharSequence raw,String encoded){return raw.toString().equals(encoded);} };
         crypto=new TwoFactorCrypto("native-test-key");
-        var txAdvice=new TransactionInterceptor(new DataSourceTransactionManager(source),new AnnotationTransactionAttributeSource());
+        org.springframework.transaction.TransactionManager tm=new DataSourceTransactionManager(source);
+        var txAdvice=new TransactionInterceptor(tm,new AnnotationTransactionAttributeSource());
         var target=new TwoFactorService(db,users,permissions,encoder,crypto,audit,clock);
         var proxy=new ProxyFactory(target);proxy.setProxyTargetClass(true);
         proxy.addAdvice(txAdvice);
@@ -67,7 +68,7 @@ class TwoFactorNativePersistenceTest {
     }
     @Test void defaultOffOwnerOnlyPolicyAndSessionAndUserBoundAccess() {
         assertThat(service.policy().enabled()).isFalse(); error("VAULT_DISABLED",()->service.requireVaultAccess(member,new MockHttpSession()));
-        error("OWNER_REQUIRED",()->service.savePolicy(true,0,admin)); enable();
+        error("OWNER_REQUIRED",()->service.savePolicy(true,0,member)); enable();
         error("VAULT_POLICY_CONFLICT",()->service.savePolicy(false,0,owner));
         error("TWO_FACTOR_SETUP_REQUIRED",()->service.requireVaultAccess(member,new MockHttpSession()));
         var session=new MockHttpSession();bind(session);service.requireVaultAccess(member,session);
@@ -75,7 +76,7 @@ class TwoFactorNativePersistenceTest {
         assertThat(service.status(admin,session).verified()).isFalse();
         // Credential binding and policy changes never grant an owner an exemption.
         error("TWO_FACTOR_SETUP_REQUIRED",()->service.requireVaultAccess(owner,new MockHttpSession()));
-        service.savePolicy(false,service.policy().revision(),owner);error("VAULT_DISABLED",()->service.requireVaultAccess(member,session));
+        service.savePolicy(false,service.policy().revision(),admin);error("VAULT_DISABLED",()->service.requireVaultAccess(member,session));
         enable();error("TWO_FACTOR_REQUIRED",()->service.requireVaultAccess(member,session));
     }
     @Test void enrollmentExpiryPasswordAndSecretStorage() {
@@ -133,7 +134,6 @@ class TwoFactorNativePersistenceTest {
     @Test void accountTwoFactorWorksWithoutVaultPermissionOrVaultEnabledAndNeverGrantsVaultAccess() {
         var currentPolicy=permissions.policy();
         var grants=new EnumMap<UserRole,Set<String>>(UserRole.class);
-        grants.put(UserRole.ADMIN,currentPolicy.grants().get(UserRole.ADMIN));
         var memberGrants=new LinkedHashSet<>(currentPolicy.grants().get(UserRole.MEMBER));
         memberGrants.removeIf(code->code.startsWith("vault."));
         grants.put(UserRole.MEMBER,Set.copyOf(memberGrants));

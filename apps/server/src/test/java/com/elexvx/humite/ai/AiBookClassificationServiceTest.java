@@ -62,9 +62,9 @@ class AiBookClassificationServiceTest {
     @Test void languageSuggestionsUseBodyAndReturnNamesWithoutCreatingVocabulary() throws Exception {
         when(ai.generateStructured(anyString(), anyMap())).thenReturn(output(Map.of("items", List.of(
                 Map.of("value", "nor", "label", "挪威语"), Map.of("value", "no", "label", "挪威语")))));
-        var result = service.suggestTerms(new AiMetadataTermsController.Input(
+        var result = service.suggestTerms(
                 com.elexvx.humite.catalog.terms.MetadataTermKind.LANGUAGE,
-                AiBookClassificationService.Source.BOOK, ID, true), PRINCIPAL);
+                new AiBookSourceSupport.SourceRequest(AiBookClassificationService.Source.BOOK, ID, true), PRINCIPAL);
         assertThat(result.items()).containsExactly(new AiBookClassificationService.TermValue("no", "挪威语"));
         verify(texts, times(2)).sample(file);
     }
@@ -72,9 +72,9 @@ class AiBookClassificationServiceTest {
     @Test void seriesSuggestionsDiscardNamesWithoutCurrentBodyEvidence() throws Exception {
         when(ai.generateStructured(anyString(), anyMap())).thenReturn(output(Map.of("items", List.of(
                 Map.of("value", "虚构系列", "label", "虚构系列", "locator", "page:1", "quote", BODY)))));
-        var result = service.suggestTerms(new AiMetadataTermsController.Input(
+        var result = service.suggestTerms(
                 com.elexvx.humite.catalog.terms.MetadataTermKind.SERIES,
-                AiBookClassificationService.Source.BOOK, ID, true), PRINCIPAL);
+                new AiBookSourceSupport.SourceRequest(AiBookClassificationService.Source.BOOK, ID, true), PRINCIPAL);
         assertThat(result.items()).isEmpty();
     }
 
@@ -235,8 +235,8 @@ class AiBookClassificationServiceTest {
         verify(ai, times(2)).generateStructured(anyString(), anyMap());
     }
 
-    private AiBookClassificationController.Input input(AiBookClassificationService.Source source, boolean consent) {
-        return new AiBookClassificationController.Input(source, ID, consent);
+    private AiBookSourceSupport.SourceRequest input(AiBookClassificationService.Source source, boolean consent) {
+        return new AiBookSourceSupport.SourceRequest(source, ID, consent);
     }
 
     private HumiteUser user(UserRole role) {

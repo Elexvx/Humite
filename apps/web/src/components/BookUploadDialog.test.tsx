@@ -37,7 +37,7 @@ it('lets the upload surface open the picker by click or keyboard without extra d
   vi.spyOn(api, 'listLibraryRoots').mockResolvedValue([{ id: 'root', name: '主书库', status: 'ONLINE', canWrite: true, canStage: true } as any]);
   vi.spyOn(api, 'listBookUploads').mockResolvedValue([]);
   render(<TestProviders><BookUploadDialog open onClose={vi.fn()} onCompleted={vi.fn()} /></TestProviders>);
-  const surface = await screen.findByRole('button', { name: '点击或拖入 EPUB 或 PDF' });
+  const surface = await screen.findByRole('button', { name: '点击或拖入 EPUB、PDF、MOBI、AZW3、FB2、TXT 等电子书' });
   await waitFor(() => expect(surface).toHaveAttribute('aria-disabled', 'false'));
   const picker = vi.spyOn(document.querySelector('input[type="file"]') as HTMLInputElement, 'click');
   fireEvent.click(surface);
@@ -128,6 +128,6 @@ it("renders English upload dialog copy when locale is en", async () => {
   render(<TestProviders locale="en"><BookUploadDialog open onClose={vi.fn()} onCompleted={vi.fn()} /></TestProviders>);
   expect(await screen.findByRole("dialog", { name: "Upload Books" })).toBeInTheDocument();
   expect(await screen.findByText("Book Library · 2.5 GB available")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Click or drop EPUB or PDF files" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Click or drop EPUB, PDF, MOBI, AZW3, FB2, TXT or other e-books" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Start Upload" })).toBeEnabled();
 });

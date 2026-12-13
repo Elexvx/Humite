@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -99,8 +100,8 @@ final class ArticlePublicationTime {
                     if (node.isObject()) {
                         if (isSupportedArticleType(node.path("@type"))) {
                             JsonNode date = node.path("datePublished");
-                            if (date.isTextual() || date.isNumber()) {
-                                String value = normalize(date.asText());
+                            if (date.isString() || date.isNumber()) {
+                                String value = normalize(date.asString());
                                 if (!value.isEmpty()) return value;
                             }
                         }
@@ -122,10 +123,10 @@ final class ArticlePublicationTime {
 
     private static boolean isSupportedArticleType(JsonNode type) {
         if (type.isArray()) {
-            for (JsonNode item : type) if (item.isTextual() && isSupportedArticleTypeName(item.asText())) return true;
+            for (JsonNode item : type) if (item.isString() && isSupportedArticleTypeName(item.asString())) return true;
             return false;
         }
-        return type.isTextual() && isSupportedArticleTypeName(type.asText());
+        return type.isString() && isSupportedArticleTypeName(type.asString());
     }
 
     private static boolean isSupportedArticleTypeName(String value) {
@@ -193,23 +194,37 @@ final class ArticlePublicationTime {
             dateText = OFFSET_WITHOUT_COLON.matcher(dateText).replaceFirst("$1:$2");
             boolean seconds = HAS_SECONDS.matcher(dateText).matches();
 
-            try {
-                ZonedDateTime zoned = ZonedDateTime.parse(dateText, DateTimeFormatter.ISO_ZONED_DATE_TIME);
-                return format(zoned, seconds);
-            } catch (DateTimeParseException ignored) {}
-            try {
-                OffsetDateTime offset = OffsetDateTime.parse(dateText, DateTimeFormatter.ISO_OFFSET_DATE_TIME);
-                return format(offset, seconds);
-            } catch (DateTimeParseException ignored) {}
-            try {
-                return format(OffsetDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME), true);
-            } catch (DateTimeParseException ignored) {}
-            try {
-                return format(LocalDateTime.parse(dateText, DateTimeFormatter.ISO_LOCAL_DATE_TIME), seconds);
-            } catch (DateTimeParseException ignored) {}
-            return "";
+            return parseStructuredDateTime(dateText, value, seconds).orElse("");
         } catch (DateTimeException | NumberFormatException invalidDate) {
             return "";
+        }
+    }
+
+    private static Optional<String> parseStructuredDateTime(String dateText, String rawValue, boolean seconds) {
+        for (DateTimeFormatter formatter : List.of(
+                DateTimeFormatter.ISO_ZONED_DATE_TIME,
+                DateTimeFormatter.ISO_OFFSET_DATE_TIME)) {
+            Optional<String> parsed = tryParseOffsetDateTime(dateText, formatter, seconds);
+            if (parsed.isPresent()) return parsed;
+        }
+        Optional<String> rfc1123 = tryParseOffsetDateTime(rawValue, DateTimeFormatter.RFC_1123_DATE_TIME, true);
+        if (rfc1123.isPresent()) return rfc1123;
+        return tryParseLocalDateTime(dateText, seconds);
+    }
+
+    private static Optional<String> tryParseOffsetDateTime(String text, DateTimeFormatter formatter, boolean seconds) {
+        try {
+            return Optional.of(format(OffsetDateTime.parse(text, formatter), seconds));
+        } catch (DateTimeParseException invalidFormat) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> tryParseLocalDateTime(String dateText, boolean seconds) {
+        try {
+            return Optional.of(format(LocalDateTime.parse(dateText, DateTimeFormatter.ISO_LOCAL_DATE_TIME), seconds));
+        } catch (DateTimeParseException invalidFormat) {
+            return Optional.empty();
         }
     }
 

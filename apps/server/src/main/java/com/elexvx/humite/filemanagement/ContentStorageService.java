@@ -1,11 +1,9 @@
 package com.elexvx.humite.filemanagement;
 
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.filemanagement.infrastructure.PrivateContentStore;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.HexFormat;
 import java.util.List;
 import org.jooq.DSLContext;
 import org.slf4j.Logger;
@@ -46,8 +44,7 @@ public class ContentStorageService {
         return completed;
     }
     private static String pathHash(String path) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(path.getBytes(StandardCharsets.UTF_8))); }
-        catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+        return Digests.sha256Hex(path);
     }
     public record Snapshot(String kind, boolean canRead, boolean canWrite, Long freeBytes, OffsetDateTime lastScanAt) {}
 }

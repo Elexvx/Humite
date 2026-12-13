@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "../api/client";
 import { SectionHeader } from "../components/PageHeader";
-import { ReleaseNotesMarkdown } from "../components/ReleaseNotesMarkdown";
+import { isSafeExternalUrl, ReleaseNotesDialog, ReleaseNotesMarkdown } from "../components/ReleaseNotesMarkdown";
 import type {
   AppLocale,
   ManualUpgradeStep,
@@ -28,7 +28,6 @@ import { Skeleton } from "../ui/antd";
 import { Button } from "../ui/buttons";
 import { useConfirmation } from "../ui/confirmations";
 import { Alert, Chip } from "../ui/feedback";
-import { Dialog, DialogActions, DialogContent, DialogTitle } from "../ui/overlays";
 import { Box, Stack, Typography } from "../ui/primitives";
 import "./settings-page.css";
 
@@ -37,10 +36,6 @@ interface RestrictedFallbackState {
   reasonCode: string | null;
   reasonMessage: string | null;
   manualSteps: ManualUpgradeStep[];
-}
-
-function isSafeExternalUrl(url: string | null | undefined): url is string {
-  return Boolean(url && /^https?:\/\//i.test(url));
 }
 
 function resolveRestrictedFallback(
@@ -311,7 +306,9 @@ export function SystemUpdatesPage() {
         )}
 
         {!status.updateAvailable || !release ? (
-          <Alert severity="success">{t("settings.updates.release.upToDateHint")}</Alert>
+          currentJob?.status !== "SUCCEEDED" && (
+            <Alert severity="success">{t("settings.updates.release.upToDateHint")}</Alert>
+          )
         ) : (
           <Stack spacing={2}>
             <div className="bk-settings-field-grid">
@@ -418,19 +415,11 @@ export function SystemUpdatesPage() {
       </Stack>
 
       {release && (
-        <Dialog open={notesOpen} onClose={() => setNotesOpen(false)} fullWidth maxWidth="md">
-          <DialogTitle>
-            {t("settings.updates.releaseNotes.title", { tag: release.name || release.tagName })}
-          </DialogTitle>
-          <DialogContent dividers sx={{ p: { xs: 2, sm: 3 } }}>
-            <ReleaseNotesMarkdown markdown={release.body ?? ""} />
-          </DialogContent>
-          <DialogActions sx={{ p: { xs: 2, sm: 3 } }}>
-            <Button variant="outlined" onClick={() => setNotesOpen(false)}>
-              {t("common.close")}
-            </Button>
-          </DialogActions>
-        </Dialog>
+        <ReleaseNotesDialog
+          open={notesOpen}
+          onClose={() => setNotesOpen(false)}
+          release={release}
+        />
       )}
     </Stack>
   );

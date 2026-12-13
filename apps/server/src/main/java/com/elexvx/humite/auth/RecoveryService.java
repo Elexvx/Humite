@@ -2,11 +2,11 @@ package com.elexvx.humite.auth;
 
 import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteLocaleFilter;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.common.RequestLocaleResolver;
 import com.elexvx.humite.users.*;
-import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
 import org.jooq.DSLContext;
@@ -248,9 +248,10 @@ public class RecoveryService {
     }
 
     static String hash(String token) {
-        if (token==null || !token.matches("[A-Za-z0-9_-]{43}")) throw invalid();
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) {
+            throw invalid();
+        }
+        return Digests.sha256Hex(token);
     }
     private static ApiException invalid() {
         return ApiException.localizedBadRequest("RECOVERY_LINK_INVALID", "error.recovery.link_invalid");

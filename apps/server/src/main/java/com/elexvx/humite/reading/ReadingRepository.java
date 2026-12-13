@@ -36,7 +36,8 @@ public class ReadingRepository {
                         userId, distinct.toArray(UUID[]::new)).stream()
                 .collect(Collectors.toMap(
                         record -> record.get("book_id", UUID.class),
-                        record -> mapPosition(record.get("book_id", UUID.class), record)));
+                        record -> mapPosition(record.get("book_id", UUID.class), record),
+                        (existing, replacement) -> replacement));
     }
 
     private ReadingPosition mapPosition(UUID bookId, org.jooq.Record record) {
@@ -79,7 +80,8 @@ public class ReadingRepository {
                  group by reading_date
                 """, userId, previousWeekStart, weekEnd).stream().collect(Collectors.toMap(
                 record -> record.get("reading_date", LocalDate.class),
-                record -> record.get("seconds", Long.class)));
+                record -> java.util.Objects.requireNonNullElse(record.get("seconds", Long.class), 0L),
+                (existing, replacement) -> replacement));
         List<DailyReadingTime> days = new ArrayList<>();
         long totalSeconds = 0;
         long previousWeekSeconds = 0;

@@ -226,7 +226,7 @@ const iconOpticalScale: Partial<Record<keyof typeof ant, number>> = {
   WarningOutlined: 0.88,
 };
 
-function createIcon(Component: unknown, opticalScale?: number): HumiteIcon {
+function createIcon(Component: import("react").ElementType, opticalScale?: number): HumiteIcon {
   return forwardRef<HTMLSpanElement, HumiteIconProps>(function HumiteIcon({ sx, fontSize, color, className, style, ...rest }, ref) {
     const size = fontSize === "small" ? 16 : fontSize === "large" ? 24 : fontSize === "medium" ? 20 : typeof fontSize === "string" && fontSize !== "inherit" ? fontSize : undefined;
     const iconProps = { ref, "aria-hidden": rest["aria-label"] ? undefined : true, ...(rest as Record<string, unknown>) };
@@ -247,7 +247,7 @@ function createIcon(Component: unknown, opticalScale?: number): HumiteIcon {
         ...(opticalScale !== undefined && opticalScale !== 1 ? { "data-optical-scale": String(opticalScale) } : {}),
         style: spanStyle,
       },
-      createElement(Component as any, iconProps),
+      createElement(Component, iconProps),
     );
   });
 }

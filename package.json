@@ -1,6 +1,6 @@
 {
   "name": "humite",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "packageManager": "pnpm@10.33.0",
   "engines": {
@@ -21,6 +21,8 @@
     "stop:local": "bash scripts/stop-local.sh",
     "start:preview": "node scripts/local-preview.mjs start",
     "status:preview": "node scripts/local-preview.mjs status",
-    "stop:preview": "node scripts/local-preview.mjs stop"
+    "stop:preview": "node scripts/local-preview.mjs stop",
+    "version:bump": "node scripts/bump-version.mjs",
+    "fpk:build": "bash scripts/build-fpk.sh"
   }
 }

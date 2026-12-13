@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.MissingResourceException;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -28,12 +29,7 @@ public final class MetadataTermText {
     public static String clean(String raw, MetadataTermKind kind) {
         if (raw == null) throw invalid(kind);
         String value = raw.strip();
-        int max = switch (kind) {
-            case LANGUAGE -> 1024;
-            case SERIES -> 500;
-            case TAG -> 200;
-            case KNOWLEDGE -> 60;
-        };
+        int max = limitDescription(kind);
         if (value.isEmpty() || value.length() > max || unsafe(value)) throw invalid(kind);
         return value;
     }
@@ -201,8 +197,11 @@ public final class MetadataTermText {
             String normalizedCode = code.toLowerCase(Locale.ROOT);
             result.put(normalizedCode, normalizedCode);
             Locale locale = Locale.forLanguageTag(normalizedCode);
-            try { result.put(locale.getISO3Language().toLowerCase(Locale.ROOT), normalizedCode); }
-            catch (Exception ignored) { }
+            try {
+                result.put(locale.getISO3Language().toLowerCase(Locale.ROOT), normalizedCode);
+            } catch (MissingResourceException ignored) {
+                // Not every ISO 639-1 language code has a corresponding ISO 639-2/3 code in JDK locale data.
+            }
         }
         result.put("und", "und");
         result.put("chi", "zh");

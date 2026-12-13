@@ -16,7 +16,6 @@ import com.elexvx.humite.ingestion.LibraryRootRepository;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipException;
 import org.springframework.beans.factory.ObjectProvider;
@@ -85,6 +84,18 @@ public class BookUploadProcessor {
                 throw new LocalizedIllegalArgumentException(messages, "error.upload.unparseable");
             }
             ExtractedBook extracted = extractor.extract(staged, upload.format(), rootPath, upload.fingerprint(), filenameTitle(upload.originalFilename()));
+            if (extracted.subjectCodes().isEmpty()) {
+                var classified = com.elexvx.humite.filemanagement.BookPlacementPath.classifyFallback(
+                        extracted.title(), extracted.tags(), extracted.description(), null, upload.format());
+                if (!classified.isEmpty()) {
+                    extracted = new ExtractedBook(extracted.title(), extracted.subtitle(), extracted.authors(),
+                            extracted.translators(), extracted.description(), extracted.language(), extracted.publisher(),
+                            extracted.publishedDate(), extracted.isbn(), extracted.identifiers(), extracted.rating(),
+                            extracted.series(), extracted.seriesIndex(), extracted.tags(), extracted.coverCacheKey(),
+                            extracted.pageCount(), extracted.wordCount(), classified,
+                            extracted.authorBiography(), extracted.tableOfContents());
+                }
+            }
             MetadataDraft detected = draft(extracted, upload.originalFilename(), upload.format());
             MetadataDraft ready = withTarget(detected, defaultTarget(detected, upload.format()));
             var ai = aiSettings.effective();
@@ -135,8 +146,8 @@ public class BookUploadProcessor {
     }
 
     private String defaultTarget(MetadataDraft value, BookFormat format) {
-        String author = value.authors().isEmpty() ? messages.get("ingestion.book.unknown_author") : value.authors().getFirst();
-        return safeSegment(author) + "/" + safeSegment(value.title()) + "." + format.name().toLowerCase(Locale.ROOT);
+        return com.elexvx.humite.filemanagement.BookPlacementPath.relativePath(
+                value.title(), value.authors(), value.subjectCodes(), format, messages);
     }
 
     private String safeSegment(String raw) {

@@ -50,21 +50,22 @@ describe("SetupPage", () => {
     expect(document.querySelector('a[href="/login"]')).not.toBeInTheDocument();
     expect(document.querySelector('a[href="/library"]')).not.toBeInTheDocument();
   });
-  it("shows inline required, password length and confirmation errors", async () => {
+  it("shows password policy requirements, inline required, password length and confirmation errors", async () => {
     vi.spyOn(api, "getSetupStatus").mockResolvedValue({ initialized: false });
     vi.spyOn(api, "passwordPolicy").mockResolvedValue({ minLength: 12, requireUppercase: false, requireLowercase: false, requireDigit: false, requireSpecial: false });
     const setup = vi.spyOn(api, "setupOwner");
     render(<TestProviders initialPath="/setup"><SetupPage /></TestProviders>);
     const submit = await screen.findByRole("button", { name: "创建站点所有者账户" });
-    expect(screen.queryByText(/密码要求：/)).not.toBeInTheDocument();
+    expect(await screen.findByText("长度为 12–64 个字符")).toBeInTheDocument();
+    expect(screen.getByText("不能仅使用空白字符")).toBeInTheDocument();
     fireEvent.click(submit);
     expect(await screen.findByText("请输入密码，请满足密码要求")).toBeInTheDocument();
     expect(screen.queryByText("请输入密码")).not.toBeInTheDocument();
-    expect(screen.queryByText(/密码要求：/)).not.toBeInTheDocument();
     expect(document.querySelector(".ant-form-item-explain")?.textContent).not.toMatch(/长度为 .* 个字符/);
     expect(await screen.findByText("请输入昵称")).toBeInTheDocument();
     expect(await screen.findByText("请输入用户名")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("密码", { exact: true }), { target: { value: "short" } });
+    expect(screen.getByText("未满足：长度为 12–64 个字符")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("确认密码", { exact: true }), { target: { value: "different" } });
     fireEvent.click(submit);
     expect(await screen.findByText("请满足密码要求")).toBeInTheDocument();

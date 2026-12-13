@@ -216,8 +216,9 @@ public class SystemUpdateService {
         synchronized (checkLock) {
             SystemUpdateStateRecord state = repository.ensureAndGetState();
             UUID actorId = actor == null ? null : actor.id();
+            String etag = shouldBypassCachedEtag(state) ? null : state.lastEtag();
             SystemUpdateStateRecord updated = performCheck(
-                    state.channel(), state.lastEtag(), actorId, CheckTrigger.MANUAL);
+                    state.channel(), etag, actorId, CheckTrigger.MANUAL);
             return projectStatus(updated);
         }
     }
@@ -229,12 +230,21 @@ public class SystemUpdateService {
                 return;
             }
             try {
-                performCheck(claim.get().channel(), claim.get().lastEtag(), null, CheckTrigger.SCHEDULED);
+                SystemUpdateStateRecord state = repository.ensureAndGetState();
+                String etag = shouldBypassCachedEtag(state) ? null : claim.get().lastEtag();
+                performCheck(claim.get().channel(), etag, null, CheckTrigger.SCHEDULED);
             } catch (RuntimeException ex) {
                 repository.releaseAutoCheckLease();
                 throw ex;
             }
         }
+    }
+
+    private static boolean shouldBypassCachedEtag(SystemUpdateStateRecord state) {
+        return state != null
+                && state.latestTag() != null
+                && !state.latestTag().isBlank()
+                && GitHubReleaseClient.needsReleaseNotesEnrichment(state.latestNotes());
     }
 
     public SystemUpdateStatusView dismiss(String tagName, HumiteUser actor) {
@@ -567,6 +577,8 @@ public class SystemUpdateService {
         CheckStatus effectiveCheckStatus = state.lastCheckStatus();
         if (effectiveCheckStatus == CheckStatus.UPDATE_AVAILABLE && !updateAvailable) {
             effectiveCheckStatus = CheckStatus.UP_TO_DATE;
+        } else if (effectiveCheckStatus == CheckStatus.UP_TO_DATE && updateAvailable) {
+            effectiveCheckStatus = CheckStatus.UPDATE_AVAILABLE;
         }
         String capabilityTag = visibleRelease == null ? null : visibleRelease.tagName();
         UpgradeCapability capability = environmentDetector.detect(capabilityTag);

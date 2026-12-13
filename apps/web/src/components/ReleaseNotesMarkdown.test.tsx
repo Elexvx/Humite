@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { TestProviders } from "../test/TestProviders";
-import { ReleaseNotesMarkdown } from "./ReleaseNotesMarkdown";
+import { ReleaseNotesDialog, ReleaseNotesMarkdown } from "./ReleaseNotesMarkdown";
 
 describe("ReleaseNotesMarkdown", () => {
   it("renders GFM markdown and localized task checkboxes safely", () => {
@@ -105,5 +105,53 @@ describe("ReleaseNotesMarkdown", () => {
     );
     expect(container.querySelector('[aria-label="Completed"]')?.textContent).toBe("☑");
     expect(container.querySelector('[aria-label="Not completed"]')?.textContent).toBe("☐");
+  });
+
+  it("renders ReleaseNotesDialog with dividers, sanitized body, and unsafe URL filtering", async () => {
+    const { rerender } = render(
+      <TestProviders locale="zh-CN">
+        <ReleaseNotesDialog
+          open
+          onClose={() => undefined}
+          release={{
+            tagName: "v1.3.0-rc.1",
+            version: "1.3.0-rc.1",
+            name: "Humite 1.3.0-rc.1",
+            body: "## RC Notes\n<script>alert(1)</script>",
+            htmlUrl: "https://github.com/johntao2004/Humite/releases/tag/v1.3.0-rc.1",
+            prerelease: true,
+            publishedAt: "2026-11-23T09:00:00Z",
+          }}
+        />
+      </TestProviders>,
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.querySelector(".bk-dialog-content")).toHaveAttribute("data-dividers", "true");
+    expect(dialog).toHaveTextContent("RC Notes");
+    expect(dialog.querySelector("script")).toBeNull();
+    expect(screen.getByRole("link", { name: "在 GitHub 查看" })).toHaveAttribute(
+      "href",
+      "https://github.com/johntao2004/Humite/releases/tag/v1.3.0-rc.1",
+    );
+
+    rerender(
+      <TestProviders locale="en">
+        <ReleaseNotesDialog
+          open
+          onClose={() => undefined}
+          release={{
+            tagName: "v1.2.0",
+            version: "1.2.0",
+            name: "Humite 1.2.0",
+            body: null,
+            htmlUrl: "javascript:alert(1)",
+            prerelease: false,
+            publishedAt: null,
+          }}
+        />
+      </TestProviders>,
+    );
+    expect(await screen.findByText("No release notes were provided for this release.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View on GitHub" })).not.toBeInTheDocument();
   });
 });

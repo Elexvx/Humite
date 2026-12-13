@@ -80,6 +80,26 @@ detect_docker_gid() {
   return 1
 }
 
+resolve_build_version() {
+  if [[ -n "${HUMITE_VERSION:-}" ]]; then
+    local explicit="${HUMITE_VERSION#v}"
+    printf '%s' "${explicit#V}"
+    return 0
+  fi
+  local git_tag=""
+  if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git_tag="$(git describe --tags --exact-match --match 'v*' 2>/dev/null \
+      || git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)"
+  fi
+  git_tag="${git_tag#v}"
+  git_tag="${git_tag#V}"
+  if [[ -n "$git_tag" ]]; then
+    printf '%s' "$git_tag"
+    return 0
+  fi
+  awk -F'"' '/"version"[[:space:]]*:/ { print $4; exit }' package.json 2>/dev/null || true
+}
+
 print_usage() {
   cat <<'EOF'
 用法：bash docker/deploy.sh [选项]
@@ -126,18 +146,15 @@ done
 if [[ ! -f .env ]]; then
   umask 077
   DB_PASS="$(rand_hex 16)"
-  AI_KEY="$(rand_hex 32)"
-  TFA_KEY="$(rand_hex 32)"
   TMP_ENV=".env.tmp.$$"
-  awk -v db="$DB_PASS" -v ai="$AI_KEY" -v tfa="$TFA_KEY" '
-    /^POSTGRES_PASSWORD=/ { print "POSTGRES_PASSWORD=" db; next }
-    /^HUMITE_AI_SETTINGS_ENCRYPTION_KEY=/ { print "HUMITE_AI_SETTINGS_ENCRYPTION_KEY=" ai; next }
-    /^HUMITE_TWO_FACTOR_ENCRYPTION_KEY=/ { print "HUMITE_TWO_FACTOR_ENCRYPTION_KEY=" tfa; next }
-    { print }
-  ' .env.example > "$TMP_ENV"
+  cat > "$TMP_ENV" <<EOF
+POSTGRES_PASSWORD=${DB_PASS}
+HUMITE_HTTP_PORT=8080
+HUMITE_LIBRARY_MAIN=./data/library
+EOF
   chmod 600 "$TMP_ENV"
   mv "$TMP_ENV" .env
-  echo "已生成 .env 配置文件并自动初始化随机数据库密码与加密密钥。"
+  echo "已生成极简 .env 配置文件并自动初始化随机数据库密码。"
 fi
 
 DB_PASS_CURRENT="$(read_env_val "POSTGRES_PASSWORD")"
@@ -187,12 +204,14 @@ case "$SELF_UPDATE_MODE" in
 esac
 
 if [[ "$FORCE_BUILD" == true ]]; then
-  echo "正在从本地构建全栈镜像并启动 Humite 容器栈..."
+  export HUMITE_VERSION="$(resolve_build_version)"
+  echo "正在从本地构建全栈镜像并启动 Humite 容器栈（版本：${HUMITE_VERSION:-auto}）..."
   docker compose "${COMPOSE_ARGS[@]}" up -d --build --remove-orphans
 else
   echo "正在启动 Humite 容器栈（如本地无预构建镜像将自动构建）..."
   if ! docker compose "${COMPOSE_ARGS[@]}" pull app 2>/dev/null; then
-    echo "远程镜像尚未拉取，正在自动切换为本地多阶段构建..."
+    export HUMITE_VERSION="$(resolve_build_version)"
+    echo "远程镜像尚未拉取，正在自动切换为本地多阶段构建（版本：${HUMITE_VERSION:-auto}）..."
     docker compose "${COMPOSE_ARGS[@]}" up -d --build --remove-orphans
   else
     docker compose "${COMPOSE_ARGS[@]}" up -d --remove-orphans

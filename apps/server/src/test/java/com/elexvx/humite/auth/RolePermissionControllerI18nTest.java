@@ -66,8 +66,8 @@ class RolePermissionControllerI18nTest {
     private static final Set<String> M3_GROUP_KEYS = Set.of(
             "library", "reader", "knowledge", "virtualLibrary", "articles", "booklists", "notes", "vault",
             "settingsRoots", "settingsOperations", "settingsRecycle", "settingsUsers", "settingsSessions",
-            "settingsLogs", "settingsSecurity", "settingsFonts", "settingsAi", "settingsSite", "settingsMail",
-            "settingsUpdates", "roles");
+            "settingsLogs", "settingsSecurity", "settingsFonts", "settingsAi", "settingsSite", "settingsAdvanced",
+            "settingsMail", "settingsUpdates", "roles");
 
     @Configuration
     @EnableWebSecurity
@@ -182,7 +182,7 @@ class RolePermissionControllerI18nTest {
         try (var stream = new ClassPathResource("role-permissions.json").getInputStream()) {
             raw = json.readValue(stream, new TypeReference<List<RolePermissionService.Definition>>() {});
         }
-        assertThat(raw).hasSize(62);
+        assertThat(raw).hasSize(64);
 
         Properties zh = loadBundle("messages.properties");
         Properties en = loadBundle("messages_en.properties");
@@ -208,17 +208,17 @@ class RolePermissionControllerI18nTest {
             assertThat(en.getProperty(actionPropKey)).isNotBlank();
             assertThat(CJK.matcher(en.getProperty(actionPropKey)).find()).isFalse();
         }
-        assertThat(keyToGroup).hasSize(21);
+        assertThat(keyToGroup).hasSize(22);
     }
 
     @Test
     void serviceDefinitionsLocalizeGroupAndLabelInBothLocales() {
         var zhDefs = service.definitions(Locale.SIMPLIFIED_CHINESE);
         var enDefs = service.definitions(Locale.ENGLISH);
-        assertThat(zhDefs).hasSize(62);
-        assertThat(enDefs).hasSize(62);
+        assertThat(zhDefs).hasSize(64);
+        assertThat(enDefs).hasSize(64);
 
-        for (int i = 0; i < 62; i++) {
+        for (int i = 0; i < 64; i++) {
             var zh = zhDefs.get(i);
             var en = enDefs.get(i);
             assertThat(en.code()).isEqualTo(zh.code());
@@ -242,7 +242,7 @@ class RolePermissionControllerI18nTest {
                         .header("X-Humite-Locale", "en"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.revision").value(1))
-                .andExpect(jsonPath("$.definitions.length()").value(62))
+                .andExpect(jsonPath("$.definitions.length()").value(64))
                 .andExpect(jsonPath("$.definitions[0].code").value("library.view"))
                 .andExpect(jsonPath("$.definitions[0].groupKey").value("library"))
                 .andExpect(jsonPath("$.definitions[0].group").value("Library"))
@@ -252,7 +252,7 @@ class RolePermissionControllerI18nTest {
                         .with(user("owner").roles("OWNER"))
                         .header("X-Humite-Locale", "zh-CN"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(62))
+                .andExpect(jsonPath("$.length()").value(64))
                 .andExpect(jsonPath("$[0].groupKey").value("library"))
                 .andExpect(jsonPath("$[0].group").value("藏书楼"))
                 .andExpect(jsonPath("$[0].label").value("全部藏书与书籍详情"));
@@ -261,23 +261,24 @@ class RolePermissionControllerI18nTest {
                         .with(user("owner").roles("OWNER"))
                         .header("X-Humite-Locale", "en"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(62))
+                .andExpect(jsonPath("$.length()").value(64))
                 .andExpect(jsonPath("$[13].code").value("virtual.view"))
                 .andExpect(jsonPath("$[13].groupKey").value("virtualLibrary"))
                 .andExpect(jsonPath("$[13].group").value("3D Library"));
 
-        // PUT with {revision, grants} (without definitions field) must deserialize and return localized definitions
+        // PUT with {revision, grants} (without definitions field) must deserialize and return localized definitions; ADMIN stays full
         String validPut = """
-                {"revision":1,"grants":{"ADMIN":["library.view"],"MEMBER":["library.view"],"GUEST":["library.view"]}}
+                {"revision":1,"grants":{"MEMBER":["library.view"],"GUEST":["library.view"]}}
                 """;
         mvc.perform(put("/api/v1/role-permissions")
-                        .with(user("owner").roles("OWNER"))
+                        .with(user("admin").roles("ADMIN"))
                         .with(csrf())
                         .header("X-Humite-Locale", "en")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(validPut))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.revision").value(2))
+                .andExpect(jsonPath("$.grants.ADMIN.length()").value(64))
                 .andExpect(jsonPath("$.definitions[0].group").value("Library"));
 
         // Conflict error (stale revision 1)
@@ -301,7 +302,7 @@ class RolePermissionControllerI18nTest {
                 .andExpect(jsonPath("$.code").value("ROLE_POLICY_CONFLICT"))
                 .andExpect(jsonPath("$.detail").value("权限配置已更新，请重新加载后再保存。"));
 
-        // INVALID_ROLE_POLICY
+        // INVALID_ROLE_POLICY (missing GUEST or attempting to restrict ADMIN)
         String invalidPolicy = """
                 {"revision":2,"grants":{"ADMIN":["library.view"],"MEMBER":["library.view"]}}
                 """;
@@ -313,11 +314,11 @@ class RolePermissionControllerI18nTest {
                         .content(invalidPolicy))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_ROLE_POLICY"))
-                .andExpect(jsonPath("$.detail").value("Please provide complete permission grants for administrators, members, and guests."));
+                .andExpect(jsonPath("$.detail").value("Please provide complete permission grants for members and guests."));
 
-        // Uncapped grants allow ADMIN, MEMBER, and GUEST to be granted any valid catalog permission once prerequisites hold
+        // Uncapped grants allow MEMBER and GUEST to be granted any valid non-settings catalog permission once prerequisites hold
         String uncappedPut = """
-                {"revision":2,"grants":{"ADMIN":["library.view","roles.manage"],"MEMBER":["library.view","library.files"],"GUEST":["library.view","library.download"]}}
+                {"revision":2,"grants":{"MEMBER":["library.view","library.files","library.edit"],"GUEST":["library.view","library.download"]}}
                 """;
         mvc.perform(put("/api/v1/role-permissions")
                         .with(user("owner").roles("OWNER"))
@@ -330,7 +331,7 @@ class RolePermissionControllerI18nTest {
 
         // PERMISSION_DEPENDENCY
         String dependencyViolation = """
-                {"revision":3,"grants":{"ADMIN":["library.edit"],"MEMBER":["library.view"],"GUEST":["library.view"]}}
+                {"revision":3,"grants":{"MEMBER":["library.edit"],"GUEST":["library.view"]}}
                 """;
         mvc.perform(put("/api/v1/role-permissions")
                         .with(user("owner").roles("OWNER"))

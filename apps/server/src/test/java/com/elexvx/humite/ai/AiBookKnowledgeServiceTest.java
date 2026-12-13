@@ -49,8 +49,8 @@ class AiBookKnowledgeServiceTest {
     private final List<AiMetadataService.KnowledgePoint> points = List.of(
             new AiMetadataService.KnowledgePoint("认知偏差", BODY, "chapter:1"));
 
-    private AiBookKnowledgeController.Input input(AiBookClassificationService.Source source, boolean consent) {
-        return new AiBookKnowledgeController.Input(source, ID, consent);
+    private AiBookSourceSupport.SourceRequest input(AiBookClassificationService.Source source, boolean consent) {
+        return new AiBookSourceSupport.SourceRequest(source, ID, consent);
     }
 
     private HumiteUser user(UserRole role) {

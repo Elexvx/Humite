@@ -4,6 +4,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,7 +53,16 @@ public class ApiExceptionHandler {
         this.messages = messages == null ? HumiteMessages.defaultInstance() : messages;
     }
 
-    private ProblemDetail diagnostic(ProblemDetail problem) {
+    public record ValidationError(String pointer, String code, String detail) {}
+
+    private ProblemDetail diagnostic(ProblemDetail problem, HttpServletRequest request) {
+        if (problem.getInstance() == null && request != null && request.getRequestURI() != null) {
+            try {
+                problem.setInstance(URI.create(request.getRequestURI()));
+            } catch (IllegalArgumentException ignored) {
+                // Keep ProblemDetail serializable even if a synthetic test request path is non-URI.
+            }
+        }
         var traceId = MDC.get("traceId");
         if (traceId != null) problem.setProperty("traceId", traceId);
         return problem;
@@ -69,7 +80,7 @@ public class ApiExceptionHandler {
         problem.setProperty("code", exception.code());
         if (exception.status().is5xxServerError()) LOG.error("API failure code={}", exception.code(), exception);
         else LOG.info("Request rejected status={} code={} method={} path={}", exception.status().value(), exception.code(), request.getMethod(), request.getRequestURI());
-        return diagnostic(problem);
+        return diagnostic(problem, request);
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class,
@@ -80,7 +91,49 @@ public class ApiExceptionHandler {
         problem.setTitle(messages.get("error.title.validation_failed"));
         problem.setType(URI.create("urn:humite:error:validation_failed"));
         problem.setProperty("code", "VALIDATION_FAILED");
-        return diagnostic(problem);
+        List<ValidationError> fieldErrors = extractValidationErrors(exception);
+        if (!fieldErrors.isEmpty()) {
+            problem.setProperty("errors", fieldErrors);
+        }
+        return diagnostic(problem, request);
+    }
+
+    private static List<ValidationError> extractValidationErrors(Exception exception) {
+        var errors = new ArrayList<ValidationError>();
+        if (exception instanceof BindException bindException) {
+            var binding = bindException.getBindingResult();
+            for (var fieldError : binding.getFieldErrors()) {
+                errors.add(new ValidationError(
+                        "#/" + fieldError.getField().replace('.', '/'),
+                        normalizedValidationCode(fieldError.getCode()),
+                        fieldError.getDefaultMessage()));
+            }
+            for (var globalError : binding.getGlobalErrors()) {
+                errors.add(new ValidationError(
+                        "#/",
+                        normalizedValidationCode(globalError.getCode()),
+                        globalError.getDefaultMessage()));
+            }
+        } else if (exception instanceof ConstraintViolationException violationException) {
+            for (var violation : violationException.getConstraintViolations()) {
+                String path = violation.getPropertyPath() == null ? "" : violation.getPropertyPath().toString();
+                String code = violation.getConstraintDescriptor() != null
+                        ? normalizedValidationCode(violation.getConstraintDescriptor().getAnnotation().annotationType().getSimpleName())
+                        : "CONSTRAINT_VIOLATION";
+                errors.add(new ValidationError(
+                        "#/" + path.replace('.', '/'),
+                        code,
+                        violation.getMessage()));
+            }
+        }
+        return errors.isEmpty() ? List.of() : List.copyOf(errors);
+    }
+
+    private static String normalizedValidationCode(String raw) {
+        if (raw == null || raw.isBlank()) return "VALIDATION_ERROR";
+        return raw.replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+                .replaceAll("[^A-Za-z0-9]+", "_")
+                .toUpperCase(Locale.ROOT);
     }
 
     @ExceptionHandler(Exception.class)
@@ -105,7 +158,7 @@ public class ApiExceptionHandler {
             problem.setTitle(messages.get(titleKey));
             problem.setType(URI.create("urn:humite:error:http_" + status.value()));
             problem.setProperty("code", "HTTP_" + status.value());
-            return diagnostic(problem);
+            return diagnostic(problem, request);
         }
         // Framework 4xx responses must retain their actual HTTP status.
         if (exception instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
@@ -114,7 +167,7 @@ public class ApiExceptionHandler {
             problem.setTitle(localizedHttpTitle(statusCode));
             problem.setDetail(localizedHttpDetail(exception, statusCode));
             problem.setProperty("code", "HTTP_" + statusCode);
-            return diagnostic(problem);
+            return diagnostic(problem, request);
         }
         LOG.error("Unhandled request failure method={} path={}", request.getMethod(), request.getRequestURI(), exception);
         var status = exception instanceof ErrorResponse response ? response.getStatusCode() : HttpStatus.INTERNAL_SERVER_ERROR;
@@ -122,7 +175,7 @@ public class ApiExceptionHandler {
         problem.setTitle(messages.get("error.title.internal_error"));
         problem.setType(URI.create("urn:humite:error:internal_error"));
         problem.setProperty("code", status.value() == 500 ? "INTERNAL_ERROR" : "HTTP_" + status.value());
-        return diagnostic(problem);
+        return diagnostic(problem, request);
     }
 
     private String localizedHttpTitle(int statusCode) {

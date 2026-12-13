@@ -65,7 +65,7 @@ class MemberUploadAuthorizationTest {
     @EnableWebSecurity
     @EnableWebMvc
     @Import({I18nConfig.class, SecurityConfig.class, LibraryRootController.class, BookUploadController.class,
-            UploadPrecheckController.class, ApiExceptionHandler.class, HumiteMessages.class,
+            ApiExceptionHandler.class, HumiteMessages.class,
             RequestLocaleResolver.class, HumiteLocaleFilter.class, SecurityProblemWriter.class})
     static class Config {
         @Bean
@@ -228,6 +228,6 @@ class MemberUploadAuthorizationTest {
                         .content("{\"libraryRootId\":\"" + ROOT_ID + "\",\"filename\":\"book.epub\",\"sizeBytes\":128}"))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/book-uploads").with(user("member").roles("MEMBER")))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
     }
 }

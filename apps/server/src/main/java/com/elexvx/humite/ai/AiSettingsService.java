@@ -149,6 +149,7 @@ public class AiSettingsService {
                 apiKey = sameOrigin ? previousKey : "";
             } else {
                 apiKey = requested.apiKey().strip();
+                requirePrintableAsciiKey(apiKey);
             }
             if (!apiKey.isBlank() && !crypto.isConfigured()) {
                 throw ApiException.localizedConflict("AI_SETTINGS_KEY_MISSING", "error.ai.settings_key_missing");
@@ -212,6 +213,18 @@ public class AiSettingsService {
 
     private boolean isLocal(String baseUrl) {
         return AiMetadataService.isLocalBaseUrl(baseUrl);
+    }
+
+    static void requirePrintableAsciiKey(String apiKey) {
+        if (apiKey == null || apiKey.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < apiKey.length(); i++) {
+            char ch = apiKey.charAt(i);
+            if (ch < 0x21 || ch > 0x7E) {
+                throw ApiException.localizedBadRequest("AI_API_KEY_INVALID", "error.ai.api_key_invalid");
+            }
+        }
     }
 
     private String clean(String value) { return value == null ? "" : value.strip(); }

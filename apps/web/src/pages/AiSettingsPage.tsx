@@ -72,6 +72,15 @@ function isLocalProviderUrl(value: string): boolean {
   }
 }
 
+function hasUnsupportedApiKeyChars(value: string): boolean {
+  const trimmed = value.trim();
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code < 0x21 || code > 0x7E) return true;
+  }
+  return false;
+}
+
 function validateAiDraft(
   draft: AiSettingsInput,
   selectedProviderId: string,
@@ -97,6 +106,9 @@ function validateAiDraft(
     }
     if (active.baseUrl.trim() && !isValidHttpUrl(active.baseUrl)) {
       return { valid: false, maxCandidates, timeoutSeconds, error: t("settings.ai.validation.invalidBaseUrl") };
+    }
+    if (active.apiKey?.trim() && hasUnsupportedApiKeyChars(active.apiKey)) {
+      return { valid: false, maxCandidates, timeoutSeconds, error: t("settings.ai.validation.invalidApiKey") };
     }
     if (customMode && !active.model.trim()) {
       return { valid: false, maxCandidates, timeoutSeconds, error: t("settings.ai.validation.customModelRequired") };
@@ -263,6 +275,7 @@ export function AiSettingsPage() {
   const selectedCanQueryModels = Boolean(
     selectedProvider
     && isValidHttpUrl(selectedProvider.baseUrl)
+    && (!selectedProvider.apiKey?.trim() || !hasUnsupportedApiKeyChars(selectedProvider.apiKey))
     && (Boolean(selectedProvider.apiKey?.trim()) || selectedHasSavedKey || isLocalProviderUrl(selectedProvider.baseUrl)),
   );
   const selectedModelFetchKey = selectedProvider
@@ -605,6 +618,21 @@ function ProviderPanel({
   onBlur: () => void;
 }) {
   const { t } = useI18n();
+  const hasTypedKey = Boolean(provider.apiKey?.trim());
+  const originChangedAfterSave = Boolean(
+    status?.apiKeyConfigured
+    && !provider.clearApiKey
+    && normalizeOrigin(provider.baseUrl) !== normalizeOrigin(status.baseUrl),
+  );
+  const hasUsableSavedKey = Boolean(status?.apiKeyConfigured && !provider.clearApiKey && !originChangedAfterSave);
+  const needsRemoteKey = !hasTypedKey && !hasUsableSavedKey && isValidHttpUrl(provider.baseUrl) && !isLocalProviderUrl(provider.baseUrl);
+  const apiKeyHelperText = hasUsableSavedKey
+    ? t("settings.ai.provider.apiKeyHelperConfigured")
+    : originChangedAfterSave
+      ? t("settings.ai.provider.apiKeyHelperOriginChanged")
+      : needsRemoteKey
+        ? t("settings.ai.provider.apiKeyHelperRequired")
+        : undefined;
   return (
     <Stack spacing={2}>
       <div className="bk-settings-field-grid">
@@ -624,8 +652,8 @@ function ProviderPanel({
           disabled={disabled}
           onChange={(event) => onChange({ apiKey: event.target.value, clearApiKey: false }, false)}
           onBlur={onBlur}
-          placeholder={status?.apiKeyConfigured ? t("settings.ai.provider.apiKeyPlaceholderConfigured") : t("settings.ai.provider.apiKeyPlaceholderEmpty")}
-          helperText={status?.apiKeyConfigured ? t("settings.ai.provider.apiKeyHelperConfigured") : undefined}
+          placeholder={hasUsableSavedKey ? t("settings.ai.provider.apiKeyPlaceholderConfigured") : t("settings.ai.provider.apiKeyPlaceholderEmpty")}
+          helperText={apiKeyHelperText}
           autoComplete="new-password"
         />
       </div>
@@ -641,7 +669,7 @@ function ProviderPanel({
         onCustomModelChange={(model) => onChange({ model }, false)}
         onBlur={onBlur}
       />
-      {status?.apiKeyConfigured && (
+      {hasUsableSavedKey && (
         <FormControlLabel
           control={
             <Checkbox

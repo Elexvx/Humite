@@ -5,10 +5,11 @@ import { vi, it, expect, beforeEach } from "vitest";
 import { SiteLanguageMenu } from "../components/SiteLanguageMenu";
 import { TestProviders } from "../test/TestProviders";
 import { api } from "../api/client";
+import { defaultGrants } from "../auth/permissions";
 import { SecuritySettingsPage } from "./SecuritySettingsPage";
 let role="OWNER";
 vi.mock('../auth/AuthContext',async importOriginal=>({...await importOriginal<object>(),useAuth:()=>({user:{role}})}));
-beforeEach(()=>{role="OWNER";localStorage.clear();vi.restoreAllMocks();});
+beforeEach(()=>{role="OWNER";localStorage.clear();sessionStorage.clear();vi.restoreAllMocks();});
 it('saves registration policy and displays the persisted response',async()=>{
  vi.spyOn(api,'securitySettings').mockResolvedValue({registrationEnabled:false});
  const save=vi.spyOn(api,'updateSecuritySettings').mockResolvedValue({registrationEnabled:true});
@@ -23,8 +24,13 @@ it('saves registration policy and displays the persisted response',async()=>{
  await waitFor(()=>expect(toggle).toBeChecked());
  expect(await screen.findByText('已自动保存')).toBeInTheDocument();
 });
-it('makes policy read-only for administrators',async()=>{
+it('makes policy read-only for view-only members while granting administrators full access',async()=>{
  role="ADMIN";vi.spyOn(api,'securitySettings').mockResolvedValue({registrationEnabled:false});
+ const adminView=render(<TestProviders><SecuritySettingsPage /></TestProviders>);
+ expect(await screen.findByRole('switch',{name:'开放注册'})).toBeEnabled();
+ adminView.unmount();
+ role="MEMBER";
+ sessionStorage.setItem("humite-demo-role-permissions",JSON.stringify({revision:1,grants:{MEMBER:[...defaultGrants("MEMBER"),"settings.security.view"],GUEST:defaultGrants("GUEST")}}));
  render(<TestProviders><SecuritySettingsPage /></TestProviders>);
  expect(await screen.findByRole('switch',{name:'开放注册'})).toBeDisabled();
 });

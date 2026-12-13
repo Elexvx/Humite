@@ -29,6 +29,7 @@ const permissions = {
     otherPages: "Other Pages",
     settingsCatalogGroup: "Catalog & Files",
     settingsRoots: "Library Roots",
+    settingsTransfer: "Batch Import & Export",
     settingsOperations: "File Operations",
     settingsRecycle: "Recycle Bin",
     settingsUsersGroup: "Users & Permissions",
@@ -48,6 +49,8 @@ const permissions = {
     settingsSystemGroup: "System & Updates",
     settingsUpdates: "System Updates",
     settingsAbout: "About & Copyright",
+    settingsAdvancedGroup: "Advanced Settings",
+    settingsAdvanced: "Advanced Settings",
   },
   actions: {
     readerAnnotate: "Annotations & bookmarks",
@@ -72,6 +75,7 @@ const permissions = {
     settingsSiteEdit: "Configure site",
     settingsMailEdit: "Configure mail",
     settingsUpdatesManage: "Manage system updates",
+    settingsAdvancedEdit: "Modify advanced settings",
     libraryUpload: "Upload",
     libraryDownload: "Download",
     libraryUpdate: "Update",
@@ -109,6 +113,7 @@ const permissions = {
     treeAriaLabel: "Role permissions tree table",
     expandAll: "Expand All",
     collapseAll: "Collapse All",
+    roleModelHint: "Permissions are grouped into Administrator, Member, and Guest. The site owner shares Administrator permissions, Members can configure non-settings features, and Guests can only configure public read-only access.",
   },
 } satisfies DeepMessageSchema<typeof zhPermissions>;
 

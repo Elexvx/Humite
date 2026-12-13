@@ -2,6 +2,7 @@ package com.elexvx.humite.auth;
 
 import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.users.HumiteUser;
 import com.elexvx.humite.users.UserRepository;
 import com.elexvx.humite.users.UserRole;
@@ -16,12 +17,8 @@ import jakarta.validation.constraints.Size;
 import java.io.Serializable;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.Principal;
 import java.time.Clock;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -68,7 +65,7 @@ public class AuthController {
     private final HttpSessionSecurityContextRepository contextRepository;
     private final LoginRateLimiter rateLimiter;
     private final AuditService audit;
-    private final com.elexvx.humite.auth.PasswordPolicyService passwordPolicy;
+    private final PasswordPolicyService passwordPolicy;
     private final FindByIndexNameSessionRepository<? extends Session> sessionRepository;
     private final String forwardHeadersStrategy;
     private final TwoFactorService twoFactor;
@@ -77,7 +74,7 @@ public class AuthController {
 
     public AuthController(UserRepository users, PasswordEncoder passwords, AuthenticationManager authenticationManager,
                           HttpSessionSecurityContextRepository contextRepository, LoginRateLimiter rateLimiter,
-                          AuditService audit, com.elexvx.humite.auth.PasswordPolicyService passwordPolicy) {
+                          AuditService audit, PasswordPolicyService passwordPolicy) {
         this(users, passwords, authenticationManager, contextRepository, rateLimiter, audit, passwordPolicy,
                 (FindByIndexNameSessionRepository<? extends Session>) null, "none", null, Clock.systemUTC());
     }
@@ -85,7 +82,7 @@ public class AuthController {
     @Autowired
     public AuthController(UserRepository users, PasswordEncoder passwords, AuthenticationManager authenticationManager,
                           HttpSessionSecurityContextRepository contextRepository, LoginRateLimiter rateLimiter,
-                          AuditService audit, com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
+                          AuditService audit, PasswordPolicyService passwordPolicy,
                           ObjectProvider<FindByIndexNameSessionRepository<? extends Session>> sessionRepository,
                           @Value("${server.forward-headers-strategy:none}") String forwardHeadersStrategy,
                           ObjectProvider<TwoFactorService> twoFactorProvider) {
@@ -96,7 +93,7 @@ public class AuthController {
 
     AuthController(UserRepository users, PasswordEncoder passwords, AuthenticationManager authenticationManager,
                    HttpSessionSecurityContextRepository contextRepository, LoginRateLimiter rateLimiter,
-                   AuditService audit, com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
+                   AuditService audit, PasswordPolicyService passwordPolicy,
                    FindByIndexNameSessionRepository<? extends Session> sessionRepository,
                    String forwardHeadersStrategy) {
         this(users, passwords, authenticationManager, contextRepository, rateLimiter, audit, passwordPolicy,
@@ -105,7 +102,7 @@ public class AuthController {
 
     AuthController(UserRepository users, PasswordEncoder passwords, AuthenticationManager authenticationManager,
                    HttpSessionSecurityContextRepository contextRepository, LoginRateLimiter rateLimiter,
-                   AuditService audit, com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
+                   AuditService audit, PasswordPolicyService passwordPolicy,
                    FindByIndexNameSessionRepository<? extends Session> sessionRepository,
                    String forwardHeadersStrategy,
                    TwoFactorService twoFactor,
@@ -184,7 +181,7 @@ public class AuthController {
                                 challengeId,
                                 user.id(),
                                 user.username(),
-                                sha256Hex(user.passwordHash()),
+                                Digests.sha256Hex(user.passwordHash()),
                                 expiresAt,
                                 bound));
                 response.setHeader("Cache-Control", "no-store");
@@ -330,7 +327,7 @@ public class AuthController {
             invalidatePendingSession(session);
             throw ApiException.localized(HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED", "error.security.relogin_required");
         }
-        if (!sha256Hex(user.passwordHash()).equals(pending.passwordHashDigest())) {
+        if (!Digests.sha256Hex(user.passwordHash()).equals(pending.passwordHashDigest())) {
             consumeChallenge(pending.challengeId());
             invalidatePendingSession(session);
             throw ApiException.localized(HttpStatus.UNAUTHORIZED, "LOGIN_CREDENTIAL_CHANGED", "error.auth.login_credential_changed");
@@ -496,16 +493,7 @@ public class AuthController {
     }
 
     private static String temporaryCredential(HumiteUser user) {
-        return user.id() + ":" + sha256Hex(user.passwordHash());
-    }
-
-    private static String sha256Hex(String value) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return user.id() + ":" + Digests.sha256Hex(user.passwordHash());
     }
 
     @PostMapping("/logout")

@@ -36,8 +36,8 @@ class AiAssistanceServiceTest {
         when(texts.sample(file)).thenReturn(new BookTextSampler.Sample(List.of(new BookTextSampler.Passage("page:1", body)), 3));
         when(ai.generateStructured(anyString(), anyMap())).thenReturn(output("先观察水位。", "page:1", body));
     }
-    AiAssistanceController.Input input(AiAssistanceService.SourceType source, AiAssistanceService.Action action, boolean consent) {
-        return new AiAssistanceController.Input(source, id.toString(), action, "观察什么？", "私人草稿，沿河记录感想。", consent);
+    AiAssistanceService.Command input(AiAssistanceService.SourceType source, AiAssistanceService.Action action, boolean consent) {
+        return new AiAssistanceService.Command(source, id.toString(), action, "观察什么？", "私人草稿，沿河记录感想。", consent);
     }
     AiMetadataService.StructuredResult output(String text, String locator, String quote) throws Exception {
         var json = new ObjectMapper();
@@ -66,7 +66,8 @@ class AiAssistanceServiceTest {
     @Test void allArticleAiSourcesAreDisabledBeforeAuthorizationReadsOrProviderCalls() {
         for (var source : List.of(AiAssistanceService.SourceType.ARTICLE, AiAssistanceService.SourceType.COLLECTION,
                 AiAssistanceService.SourceType.ARTICLE_DRAFT)) {
-            var error = catchThrowableOfType(() -> service.assist(input(source, AiAssistanceService.Action.ASK, true), principal), ApiException.class);
+            var error = catchThrowableOfType(ApiException.class,
+                    () -> service.assist(input(source, AiAssistanceService.Action.ASK, true), principal));
             assertThat(error).isNotNull();
             assertThat(error.code()).isEqualTo("ARTICLE_AI_DISABLED");
             assertThat(error.status().value()).isEqualTo(410);
@@ -84,7 +85,7 @@ class AiAssistanceServiceTest {
     }
     @Test void authorBiographyUsesOnlySuppliedMetadataDraftAndRequiresEvidenceBasedPrompt() throws Exception {
         String draft = "书名：河岸植物观察；作者：林青；现有材料：长期记录本地河岸植物变化。";
-        var metadataDraft = new AiAssistanceController.Input(AiAssistanceService.SourceType.METADATA_DRAFT, null,
+        var metadataDraft = new AiAssistanceService.Command(AiAssistanceService.SourceType.METADATA_DRAFT, null,
                 AiAssistanceService.Action.AUTHOR_BIOGRAPHY, null, draft, true);
         when(permissions.snapshot(principal)).thenReturn(new RolePermissionService.Snapshot(UserRole.MEMBER, 1, Set.of("library.edit")));
         when(ai.generateStructured(anyString(), anyMap())).thenReturn(output("林青长期记录本地河岸植物变化。", "draft", "这句不在草稿材料中。"));
@@ -94,7 +95,9 @@ class AiAssistanceServiceTest {
         assertThat(result.text()).isEqualTo("林青长期记录本地河岸植物变化。");
         assertThat(result.evidence()).isEmpty();
         var prompt = org.mockito.ArgumentCaptor.forClass(String.class);
-        var request = org.mockito.ArgumentCaptor.forClass(Map.class);
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<Map<String, Object>> request =
+                (org.mockito.ArgumentCaptor<Map<String, Object>>) (org.mockito.ArgumentCaptor<?>) org.mockito.ArgumentCaptor.forClass(Map.class);
         verify(ai).generateStructured(prompt.capture(), request.capture());
         assertThat(prompt.getValue()).contains("AUTHOR_BIOGRAPHY", "不得按姓名、书名、时代、籍贯等推断", "现有材料不足以确认作者介绍");
         assertThat(request.getValue()).containsEntry("action", AiAssistanceService.Action.AUTHOR_BIOGRAPHY);
@@ -103,7 +106,8 @@ class AiAssistanceServiceTest {
     }
     @Test void authorBiographyIsRejectedOutsideMetadataDrafts() {
         for (var source : List.of(AiAssistanceService.SourceType.BOOK, AiAssistanceService.SourceType.NOTE_DRAFT)) {
-            var error = catchThrowableOfType(() -> service.assist(input(source, AiAssistanceService.Action.AUTHOR_BIOGRAPHY, true), principal), ApiException.class);
+            var error = catchThrowableOfType(ApiException.class,
+                    () -> service.assist(input(source, AiAssistanceService.Action.AUTHOR_BIOGRAPHY, true), principal));
             assertThat(error).isNotNull();
             assertThat(error.code()).isEqualTo("AI_ACTION_INVALID");
         }
@@ -138,7 +142,7 @@ class AiAssistanceServiceTest {
         verify(permissions, times(2)).require(principal, "notes.edit");
     }
     @Test void oversizedDraftIsRejectedBeforeExternalRequest() {
-        var input = new AiAssistanceController.Input(AiAssistanceService.SourceType.NOTE_DRAFT, null, AiAssistanceService.Action.POLISH, null, "字".repeat(20001), true);
+        var input = new AiAssistanceService.Command(AiAssistanceService.SourceType.NOTE_DRAFT, null, AiAssistanceService.Action.POLISH, null, "字".repeat(20001), true);
         assertThatThrownBy(() -> service.assist(input, principal)).isInstanceOf(ApiException.class);
         verifyNoInteractions(ai);
     }

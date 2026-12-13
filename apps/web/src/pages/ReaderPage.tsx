@@ -78,6 +78,7 @@ import { readReaderNoteDraft } from "../components/readers/reader-note-draft";
 
 const EpubDocumentReader = lazy(() => import("../components/readers/EpubDocumentReader"));
 const PdfDocumentReader = lazy(() => import("../components/readers/PdfDocumentReader"));
+const DocumentTextReader = lazy(() => import("../components/readers/DocumentTextReader").then(m => ({ default: m.DocumentTextReader })));
 
 function isPrivateBook(book: Book | DisplayBook): book is Book {
   return "progress" in book;
@@ -410,7 +411,9 @@ export function ReaderWorkspace({ source }: { source?: IndependentReaderSource }
           <Suspense fallback={<Stack sx={{ height: "100%", alignItems: "center", justifyContent: "center" }}><CircularProgress /></Stack>}>
             {book.format === "PDF"
               ? <PdfDocumentReader bookId={bookId} annotations={annotations} onAnnotationActivate={openAnnotationNotes} theme={currentTheme} fontSize={fontSize} fontFamily={fontFamily} pageTurnEnabled={readerSettings.pageTurnEnabled} fontSourceUrl={!guest && currentFont.source === "CUSTOM" ? `/api/v1/reader-fonts/${currentFont.id}/content` : undefined} contentUrl={source?.contentUrl ?? (guest ? `/api/v1/display-books/${bookId}/content` : undefined)} readOnly={Boolean(source) || guest} target={readerTarget} targetRevision={targetRevision} onNavigation={handleNavigation} onSelect={handleReaderSelection} onPosition={handlePosition} />
-              : <EpubDocumentReader onAnnotationDismiss={dismissAnnotationTools} flow={source?.flow} contentLabel={source?.label} bookId={bookId} annotations={annotations} onAnnotationActivate={openAnnotationNotes} theme={currentTheme} fontSize={fontSize} fontFamily={fontFamily} pageTurnEnabled={readerSettings.pageTurnEnabled} fontSourceUrl={!guest && currentFont.source === "CUSTOM" ? `/api/v1/reader-fonts/${currentFont.id}/content` : undefined} contentUrl={source?.contentUrl ?? (guest ? `/api/v1/display-books/${bookId}/content` : undefined)} readOnly={Boolean(source) || guest} target={readerTarget} targetRevision={targetRevision} onNavigation={handleNavigation} onSelect={handleReaderSelection} onPosition={handlePosition} />}
+              : book.format === "EPUB" || Boolean(source)
+                ? <EpubDocumentReader onAnnotationDismiss={dismissAnnotationTools} flow={source?.flow} contentLabel={source?.label} bookId={bookId} annotations={annotations} onAnnotationActivate={openAnnotationNotes} theme={currentTheme} fontSize={fontSize} fontFamily={fontFamily} pageTurnEnabled={readerSettings.pageTurnEnabled} fontSourceUrl={!guest && currentFont.source === "CUSTOM" ? `/api/v1/reader-fonts/${currentFont.id}/content` : undefined} contentUrl={source?.contentUrl ?? (guest ? `/api/v1/display-books/${bookId}/content` : undefined)} readOnly={Boolean(source) || guest} target={readerTarget} targetRevision={targetRevision} onNavigation={handleNavigation} onSelect={handleReaderSelection} onPosition={handlePosition} />
+                : <DocumentTextReader bookId={bookId} bookTitle={book.title} format={book.format} guest={guest} theme={currentTheme} fontSize={fontSize} fontFamily={fontFamily} target={readerTarget} targetRevision={targetRevision} onNavigation={handleNavigation} onPosition={handlePosition} onSelect={captureSelection} />}
           </Suspense>
         ) : <DemoPagedSurface bookTitle={book.title} format={book.format} theme={currentTheme} night={readerTheme === "NIGHT"} fontFamily={fontFamily} fontSize={fontSize} pageTurnEnabled={readerSettings.pageTurnEnabled} paragraphs={getDemoChapter(locale)} annotations={annotations} hasSelection={Boolean(selection)} onAnnotationActivate={openAnnotationNotes} onMouseUp={captureSelection} />}
       </Box>
@@ -701,7 +704,7 @@ function renderAnnotatedText(paragraph: string, annotations: Annotation[], theme
   return pieces;
 }
 
-function DemoPagedSurface({ bookTitle, format, theme, night, fontFamily, fontSize, pageTurnEnabled, paragraphs, annotations, hasSelection = false, onMouseUp, onAnnotationActivate }: { bookTitle: string; format: "EPUB" | "PDF"; theme: { background: string; foreground: string; muted: string }; night: boolean; fontFamily: string; fontSize: number; pageTurnEnabled: boolean; paragraphs: string[]; annotations: Annotation[]; hasSelection?: boolean; onMouseUp: () => void; onAnnotationActivate: (id: string, rect?: DOMRect) => void }) {
+function DemoPagedSurface({ bookTitle, format, theme, night, fontFamily, fontSize, pageTurnEnabled, paragraphs, annotations, hasSelection = false, onMouseUp, onAnnotationActivate }: { bookTitle: string; format: Book["format"]; theme: { background: string; foreground: string; muted: string }; night: boolean; fontFamily: string; fontSize: number; pageTurnEnabled: boolean; paragraphs: string[]; annotations: Annotation[]; hasSelection?: boolean; onMouseUp: () => void; onAnnotationActivate: (id: string, rect?: DOMRect) => void }) {
   const { t } = useI18n();
   const frameRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {

@@ -41,7 +41,7 @@ class ArticleReadingAnnotationPermissionTest {
         when(article.intoMap()).thenReturn(Map.of("id", ARTICLE_ID, "title", "Article"));
         when(state.get("state", String.class)).thenReturn("{\"progress\":0.1,\"annotations\":[]}");
         when(policy.get("revision", Long.class)).thenReturn(1L);
-        when(policy.get("grants", String.class)).thenReturn("{\"_permissionModelVersion\":4,\"grants\":{\"ADMIN\":[],\"MEMBER\":[\"articles.read\",\"library.view\",\"reader.read\",\"reader.annotate\"]}}");
+        when(policy.get("grants", String.class)).thenReturn("{\"_permissionModelVersion\":4,\"grants\":{\"ADMIN\":[],\"MEMBER\":[\"articles.view\",\"articles.read\",\"library.view\",\"library.details.view\",\"reader.read\",\"reader.annotate\"]}}");
         when(db.fetchOne(eq(ARTICLE_SQL), eq(ARTICLE_ID), eq(USER_ID), eq(false))).thenReturn(article);
         when(db.fetchOne(eq(STATE_SQL), eq(ARTICLE_ID), eq(USER_ID))).thenReturn(state);
         when(db.fetchOne("select revision, grants::text as grants from role_permission_policy where id = 1")).thenReturn(policy);

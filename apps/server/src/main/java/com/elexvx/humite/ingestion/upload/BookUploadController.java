@@ -6,12 +6,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
@@ -37,8 +40,48 @@ import org.springframework.web.bind.annotation.RestController;
 // Upload protocol layer guarded by API permission policy and ownership checks, separating transfer, review and commit.
 public class BookUploadController {
     private final BookUploadService service;
+    private final UploadPrecheckService precheck;
+    private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
+    private com.elexvx.humite.config.HumiteProperties properties;
 
-    public BookUploadController(BookUploadService service) { this.service = service; }
+    public BookUploadController(BookUploadService service) {
+        this(service, (UploadPrecheckService) null);
+    }
+
+    @Autowired
+    public BookUploadController(BookUploadService service, ObjectProvider<UploadPrecheckService> precheckProvider) {
+        this(service, precheckProvider == null ? null : precheckProvider.getIfAvailable());
+    }
+
+    private BookUploadController(BookUploadService service, UploadPrecheckService precheck) {
+        this.service = service;
+        this.precheck = precheck;
+    }
+
+    @Autowired(required = false)
+    void setRuntimeConfig(
+            com.elexvx.humite.users.AdvancedSettingsService advancedSettings,
+            com.elexvx.humite.config.HumiteProperties properties) {
+        this.advancedSettings = advancedSettings;
+        this.properties = properties;
+    }
+
+    @GetMapping("/limits")
+    public ResponseEntity<UploadLimits> limits() {
+        long maxFileSize = advancedSettings != null
+                ? advancedSettings.uploadMaxFileSizeBytes()
+                : (properties != null ? properties.upload().maxFileSize() : 2L * 1024 * 1024 * 1024);
+        int maxBatch = advancedSettings != null
+                ? advancedSettings.uploadMaxBatchFiles()
+                : (properties != null ? properties.upload().maxBatchFiles() : 20);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new UploadLimits(maxFileSize, maxBatch));
+    }
+
+    @PostMapping("/precheck")
+    public ResponseEntity<PrecheckResult> precheck(@Valid @RequestBody PrecheckRequest input, Principal principal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new PrecheckResult(precheck.check(input.fingerprint(), input.sizeBytes(), principal)));
+    }
 
     @PostMapping
     BookUpload create(@Valid @RequestBody CreateUpload input, Principal principal) {
@@ -99,6 +142,10 @@ public class BookUploadController {
     @DeleteMapping("/{id}")
     void cancel(@PathVariable UUID id, Principal principal) { service.cancel(id, principal); }
 
+    public record PrecheckRequest(@NotBlank @Pattern(regexp = "sha256:[0-9a-f]{64}") String fingerprint,
+                                  @Positive long sizeBytes) {}
+    public record PrecheckResult(UploadPrecheckService.Match match) {}
+    public record UploadLimits(long maxFileSizeBytes, int maxBatchFiles) {}
     public record CreateUpload(@NotNull UUID libraryRootId, @NotBlank String filename, @Positive long sizeBytes) {}
     public record CoverSelection(@NotBlank String candidateId) {}
     public record MatchRequest(Boolean refresh, @Size(max = 80) String providerId) {}

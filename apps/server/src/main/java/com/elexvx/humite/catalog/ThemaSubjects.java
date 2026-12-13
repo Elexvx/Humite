@@ -39,8 +39,8 @@ public final class ThemaSubjects {
         try (var input = ThemaSubjects.class.getResourceAsStream("/catalog/thema-1.6.json")) {
             var values = new java.util.ArrayList<Subject>();
             for (var item : new ObjectMapper().readTree(input).path("subjects")) {
-                String parent = item.path("parent").isTextual() ? item.path("parent").asText() : null;
-                values.add(new Subject(item.path("code").asText(), item.path("label").asText(), parent));
+                String parent = item.path("parent").isString() ? item.path("parent").asString() : null;
+                values.add(new Subject(item.path("code").asString(), item.path("label").asString(), parent));
             }
             return List.copyOf(values);
         } catch (Exception exception) {

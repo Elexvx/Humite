@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { usePermissions } from '../auth/permissions';
 import { ApiRequestError } from '../api/errors';
 import { useI18n } from '../i18n/I18nContext';
 import { Button } from '../ui/buttons';
@@ -25,6 +26,7 @@ export function MingLibraryExperience() {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const { user, ready: authReady } = useAuth();
+  const { can } = usePermissions();
   const libraryReturn = user ? "/library/all" : "/library";
   const audience = user?.id ?? "anonymous";
   const location = useLocation();
@@ -55,7 +57,7 @@ export function MingLibraryExperience() {
   const annotationsQuery = useQuery({
     queryKey: ['annotations', 'virtual-library', user?.id ?? 'anonymous'],
     queryFn: () => api.listAnnotations().catch(() => []),
-    enabled: authReady && Boolean(user) && books.length > 0,
+    enabled: authReady && Boolean(user) && can('notes.view') && books.length > 0,
     staleTime: 60_000,
   });
   const quotesByBook = useMemo(() => {
@@ -85,6 +87,7 @@ export function MingLibraryExperience() {
       if (event.data.type === 'ready') { setReady(true); setSceneErrorState(null); }
       if (event.data.type === 'catalog-applied') setSceneErrorState(null);
       if (event.data.type === 'back') navigate(libraryReturn);
+      if (event.data.type === 'add-books') navigate(libraryReturn, user && can('library.upload') ? { state: { openUpload: true } } : undefined);
       if (event.data.type === 'read-book' && typeof event.data.bookId === 'string'
         && currentCatalog.current.some(book => book.id === event.data.bookId)) {
         navigate(`/reader/${encodeURIComponent(event.data.bookId)}`, {
@@ -99,7 +102,7 @@ export function MingLibraryExperience() {
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [navigate, libraryReturn]);
+  }, [navigate, libraryReturn, user, can]);
 
   useEffect(() => {
     if (ready && query.data) frame.current?.contentWindow?.postMessage({

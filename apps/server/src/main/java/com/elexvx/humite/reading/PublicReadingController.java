@@ -1,6 +1,8 @@
 package com.elexvx.humite.reading;
 
+import com.elexvx.humite.catalog.BookFile;
 import com.elexvx.humite.catalog.BookRepository;
+import com.elexvx.humite.catalog.DisplayCatalogRepository;
 import com.elexvx.humite.catalog.DisplayCatalogService;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.filemanagement.FileLeaseRepository;
@@ -8,13 +10,9 @@ import com.elexvx.humite.filemanagement.PathPolicy;
 import com.elexvx.humite.ingestion.LibraryRootRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Path;
-import java.time.Duration;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -28,18 +26,12 @@ import org.springframework.web.bind.annotation.RestController;
 // Allows anonymous content reads only for public display books while retaining read leases during transfer.
 public class PublicReadingController {
     private final DisplayCatalogService display;
-    private final BookRepository books;
-    private final LibraryRootRepository roots;
-    private final FileLeaseRepository leases;
-    private final PathPolicy pathPolicy;
+    private final BookReadingContentSupport transfer;
 
     public PublicReadingController(DisplayCatalogService display, BookRepository books, LibraryRootRepository roots,
                                    FileLeaseRepository leases, PathPolicy pathPolicy) {
         this.display = display;
-        this.books = books;
-        this.roots = roots;
-        this.leases = leases;
-        this.pathPolicy = pathPolicy;
+        this.transfer = new BookReadingContentSupport(books, roots, leases, pathPolicy);
     }
 
     @GetMapping("/content")
@@ -58,39 +50,36 @@ public class PublicReadingController {
         streamContent(bookId, range, request, response, true);
     }
 
+    @GetMapping("/readable-text")
+    ReadableContentSupport.ReadableBook readableText(@PathVariable UUID bookId) throws Exception {
+        var publicBook = requireAvailablePublicBook(bookId);
+        return transfer.readText(transfer.requireBookFile(bookId), publicBook.title(), "public-readable");
+    }
+
+    @GetMapping("/pages/{index}")
+    org.springframework.http.ResponseEntity<byte[]> comicPage(@PathVariable UUID bookId, @PathVariable int index) throws Exception {
+        requireAvailablePublicBook(bookId);
+        return transfer.readComicPage(transfer.requireBookFile(bookId), index, "public-comic");
+    }
+
     private void streamContent(UUID bookId, String range, HttpServletRequest request,
                                HttpServletResponse response, boolean attachment) throws Exception {
+        var publicBook = requireAvailablePublicBook(bookId);
+        BookFile file = transfer.requireBookFile(bookId);
+        var session = request.getSession(false);
+        String holderPrefix = "public-http:" + (session == null ? "anonymous" : session.getId());
+        String filename = attachment
+                ? com.elexvx.humite.filemanagement.BookPlacementPath.filename(
+                        publicBook.title(), publicBook.author(), file.format(), null)
+                : null;
+        transfer.streamContent(file, holderPrefix, range, request, response, filename);
+    }
+
+    private DisplayCatalogRepository.DisplayBook requireAvailablePublicBook(UUID bookId) {
         var publicBook = display.findPublic(bookId);
         if (!publicBook.available()) {
             throw ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.reading.book_file_unavailable");
         }
-        var file = books.findPreferredFile(bookId)
-                .orElseThrow(() -> ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.reading.book_file_not_found"));
-        var session = request.getSession(false);
-        String holder = "public-http:" + (session == null ? "anonymous" : session.getId()) + ":" + UUID.randomUUID();
-        var lease = leases.acquireRead(file.id(), holder, Duration.ofMinutes(15));
-        Path path;
-        long size;
-        BookContentResponse.ByteRange selected;
-        try {
-            var root = roots.findById(file.libraryRootId()).orElseThrow();
-            Path rootPath = Path.of(root.canonicalPath() == null ? root.configuredPath() : root.canonicalPath());
-            path = pathPolicy.resolveExisting(rootPath, file.relativePath());
-            size = java.nio.file.Files.size(path);
-            selected = BookContentResponse.select(response, range, size);
-        } catch (Exception exception) {
-            leases.release(lease);
-            throw exception;
-        }
-        try {
-            if (attachment) {
-                String filename = "book-" + bookId + "." + file.format().name().toLowerCase(java.util.Locale.ROOT);
-                response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString());
-            }
-            BookContentResponse.write(response, path, file.format(), selected, size,
-                    HttpMethod.HEAD.matches(request.getMethod()));
-        } finally {
-            leases.release(lease);
-        }
+        return publicBook;
     }
 }

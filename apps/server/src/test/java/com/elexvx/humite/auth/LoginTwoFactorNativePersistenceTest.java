@@ -100,7 +100,8 @@ class LoginTwoFactorNativePersistenceTest {
             }
         };
         crypto = new TwoFactorCrypto("native-login-2fa-key");
-        txAdvice = new TransactionInterceptor(new DataSourceTransactionManager(source), new AnnotationTransactionAttributeSource());
+        org.springframework.transaction.TransactionManager tm = new DataSourceTransactionManager(source);
+        txAdvice = new TransactionInterceptor(tm, new AnnotationTransactionAttributeSource());
         service = proxyService(crypto);
     }
 
@@ -134,7 +135,6 @@ class LoginTwoFactorNativePersistenceTest {
         assertThat(initial.revision()).isZero();
         assertThat(service.isLoginTwoFactorEnabled()).isFalse();
 
-        expectError("OWNER_REQUIRED", () -> service.saveLoginPolicy(true, 0L, admin));
         expectError("OWNER_REQUIRED", () -> service.saveLoginPolicy(true, 0L, member));
 
         var unconfigured = proxyService(new TwoFactorCrypto(""));
@@ -148,7 +148,7 @@ class LoginTwoFactorNativePersistenceTest {
 
         expectError("LOGIN_TWO_FACTOR_POLICY_CONFLICT", () -> service.saveLoginPolicy(false, 0L, owner));
 
-        var disabled = service.saveLoginPolicy(false, null, owner);
+        var disabled = service.saveLoginPolicy(false, null, admin);
         assertThat(disabled.enabled()).isFalse();
         assertThat(disabled.revision()).isEqualTo(2L);
         assertThat(db.fetchOne("select count(*) from audit_events where event_type = 'LOGIN_TWO_FACTOR_POLICY_CHANGED'").get(0, Integer.class)).isEqualTo(2);

@@ -116,7 +116,7 @@ public class KnowledgeRepository {
         var points = new ArrayList<KnowledgePoint>();
         try {
             for (var point : json.readTree(row.get("points_text", String.class))) {
-                points.add(new KnowledgePoint(point.path("name").asText(), point.path("quote").asText(), point.path("locator").asText()));
+                points.add(new KnowledgePoint(point.path("name").asString(), point.path("quote").asString(), point.path("locator").asString()));
             }
         } catch (Exception invalid) {
             throw new IllegalStateException(messages.get("error.knowledge.storage_format_invalid"), invalid);

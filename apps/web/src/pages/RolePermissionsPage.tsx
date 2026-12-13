@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { permissionCatalog, defaultGrants, rolePermissionApi, type RolePolicy } from "../auth/permissions";
+import {
+  permissionCatalog,
+  defaultGrants,
+  isRolePermissionAssignable,
+  rolePermissionApi,
+  type RolePolicy,
+} from "../auth/permissions";
 import { useI18n } from "../i18n/I18nContext";
 import { useIsMobileViewport } from "../hooks/useIsMobileViewport";
 import { Button } from "../ui/buttons";
@@ -23,7 +29,8 @@ type SaveErrorState =
   | { kind: "raw"; message: string }
   | null;
 
-const EDITABLE_ROLES: readonly UserRole[] = ["ADMIN", "MEMBER", "GUEST"];
+const DISPLAY_ROLES: readonly UserRole[] = ["ADMIN", "MEMBER", "GUEST"];
+const EDITABLE_ROLES: readonly UserRole[] = ["MEMBER", "GUEST"];
 const ALL_CATALOG_CODES = new Set(permissionCatalog.map((permission) => permission.code));
 const DEFAULT_EXPANDED_GROUP_KEYS = ["nav:library", "nav:discover", "settings"];
 
@@ -53,13 +60,13 @@ export function RolePermissionsPage() {
   }
 
   const toggleMany = (role: UserRole, codes: string[], enabled: boolean) => {
-    if (role === "OWNER") return;
+    if (role === "OWNER" || role === "ADMIN") return;
     const values = new Set(policy.grants[role] ?? []);
-    const validCodes = codes.filter((code) => ALL_CATALOG_CODES.has(code));
+    const validCodes = codes.filter((code) => ALL_CATALOG_CODES.has(code) && isRolePermissionAssignable(role, code));
     if (enabled) {
       const enable = (code: string) => {
         const definition = permissionCatalog.find((permission) => permission.code === code);
-        if (!definition || values.has(code)) return;
+        if (!definition || !isRolePermissionAssignable(role, code) || values.has(code)) return;
         definition.requires.forEach(enable);
         values.add(code);
       };
@@ -151,6 +158,9 @@ export function RolePermissionsPage() {
           {t("permissions.editor.saveAction")}
         </Button>
       </div>
+      <Typography variant="body2" color="text.secondary">
+        {t("permissions.editor.roleModelHint")}
+      </Typography>
       {savedNotice && <Alert severity="success">{t("permissions.editor.savedNotice")}</Alert>}
       {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
       <section aria-label={t("permissions.editor.treeAriaLabel")} className="bk-role-permissions-tree">
@@ -184,28 +194,39 @@ export function RolePermissionsPage() {
                 </Typography>
               ),
             },
-            ...EDITABLE_ROLES.map((role) => {
+            ...DISPLAY_ROLES.map((role) => {
               const roleLabel = t(`profile.roles.${role}`);
+              const isLockedAdmin = role === "ADMIN";
               return {
                 title: <span className="bk-role-permissions-role-heading">{roleLabel}</span>,
                 key: role,
                 align: "center" as const,
                 width: isMobile ? 54 : tokens.layout.touchTarget * 2,
                 render: (_: unknown, row: PermissionTreeRow) => {
-                  const granted = new Set(policy.grants[role] ?? []);
-                  const targetCodes = row.kind === "page" ? row.codes : row.descendantCodes;
-                  const enabledCount = targetCodes.filter((code) => granted.has(code)).length;
-                  const checked = targetCodes.length > 0 && enabledCount === targetCodes.length;
-                  const indeterminate = row.kind !== "page" && enabledCount > 0 && enabledCount < targetCodes.length;
                   const ariaLabel = row.kind === "action" && row.pageTitle
                     ? t("permissions.editor.childCheckboxAriaLabel", { role: roleLabel, page: row.pageTitle, action: row.title })
                     : t("permissions.editor.checkboxAriaLabel", { role: roleLabel, action: row.title });
+                  if (isLockedAdmin) {
+                    return (
+                      <Checkbox
+                        aria-label={ariaLabel}
+                        checked
+                        disabled
+                      />
+                    );
+                  }
+                  const granted = new Set(policy.grants[role] ?? []);
+                  const rawTargetCodes = row.kind === "page" ? row.codes : row.descendantCodes;
+                  const targetCodes = rawTargetCodes.filter((code) => isRolePermissionAssignable(role, code));
+                  const enabledCount = targetCodes.filter((code) => granted.has(code)).length;
+                  const checked = targetCodes.length > 0 && enabledCount === targetCodes.length;
+                  const indeterminate = row.kind !== "page" && enabledCount > 0 && enabledCount < targetCodes.length;
                   return (
                     <Checkbox
                       aria-label={ariaLabel}
                       checked={checked}
                       indeterminate={indeterminate}
-                      disabled={busy}
+                      disabled={busy || targetCodes.length === 0}
                       onChange={(event) => toggleMany(role, targetCodes, event.target.checked)}
                     />
                   );

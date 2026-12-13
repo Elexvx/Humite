@@ -74,6 +74,11 @@ public class BookMetadataExtractor {
         ExtractedBook extracted = switch (format) {
             case EPUB -> epub(file, root, cacheKey, fallbackTitle);
             case PDF -> pdf(file, root, cacheKey, fallbackTitle);
+            case MOBI, AZW, AZW3 -> mobi(file, root, cacheKey, fallbackTitle);
+            case FB2 -> fb2(file, root, cacheKey, fallbackTitle);
+            case TXT -> txt(file, fallbackTitle);
+            case CBZ -> cbz(file, root, cacheKey, fallbackTitle);
+            case KFX, DJVU -> basicFileMetadata(fallbackTitle);
         };
         if (extracted.coverCacheKey() != null) return extracted;
         String generated = generateCover(root, cacheKey, extracted.title(), extracted.author());
@@ -83,6 +88,82 @@ public class BookMetadataExtractor {
                 extracted.seriesIndex(), extracted.tags(), generated, extracted.pageCount(), extracted.wordCount(),
                 extracted.subjectCodes(), extracted.authorBiography(), extracted.tableOfContents());
     }
+
+    private ExtractedBook mobi(Path file, Path root, String cacheKey, String fallbackTitle) throws IOException {
+        var parsed = PalmMobiDocument.parse(file, true);
+        FilenameHint hint = filenameHint(fallbackTitle);
+        String title = firstNonBlank(meaningfulTitle(parsed.title()), hint.title());
+        List<String> authors = !parsed.authors().isEmpty() ? parsed.authors() : hint.authors();
+        String cover = saveCacheCover(root, cacheKey, parsed.coverBytes(), parsed.coverExtension());
+        Long wordCount = parsed.plainText() == null ? null : countWordsInString(parsed.plainText());
+        List<BookIdentifier> identifiers = BookIdentifier.deriveFromIsbn(parsed.isbn());
+        return new ExtractedBook(title, null, authors, List.of(), parsed.description(), parsed.language(),
+                parsed.publisher(), parsed.publishedDate(), parsed.isbn(), identifiers, null, null, null,
+                parsed.subjects(), cover, null, wordCount,
+                com.elexvx.humite.catalog.ThemaSubjects.extract(parsed.subjects()), null, null);
+    }
+
+    private ExtractedBook fb2(Path file, Path root, String cacheKey, String fallbackTitle) throws IOException {
+        var parsed = FictionBookDocument.parse(file, true);
+        FilenameHint hint = filenameHint(fallbackTitle);
+        String title = firstNonBlank(meaningfulTitle(parsed.title()), hint.title());
+        List<String> authors = !parsed.authors().isEmpty() ? parsed.authors() : hint.authors();
+        String cover = saveCacheCover(root, cacheKey, parsed.coverBytes(), parsed.coverExtension());
+        Long wordCount = parsed.plainText() == null ? null : countWordsInString(parsed.plainText());
+        String toc = parsed.chapters().isEmpty() ? null : String.join("\n", parsed.chapters());
+        List<BookIdentifier> identifiers = BookIdentifier.deriveFromIsbn(parsed.isbn());
+        return new ExtractedBook(title, null, authors, parsed.translators(), parsed.description(), parsed.language(),
+                parsed.publisher(), parsed.publishedDate(), parsed.isbn(), identifiers, null,
+                parsed.series(), parsed.seriesIndex(), parsed.genres(), cover, null, wordCount,
+                com.elexvx.humite.catalog.ThemaSubjects.extract(parsed.genres()), null, toc);
+    }
+
+    private ExtractedBook txt(Path file, String fallbackTitle) throws IOException {
+        FilenameHint hint = filenameHint(fallbackTitle);
+        String text = TextEncodingSupport.readString(file);
+        long wordCount = countWordsInString(text);
+        return new ExtractedBook(hint.title(), null, hint.authors(), List.of(), null, null, null, null,
+                null, List.of(), null, null, null, List.of(), null, null, wordCount, List.of(), null, null);
+    }
+
+    private ExtractedBook cbz(Path file, Path root, String cacheKey, String fallbackTitle) throws IOException {
+        FilenameHint hint = filenameHint(fallbackTitle);
+        var parsed = ComicArchiveDocument.inspectAndExtract(file, true);
+        String cover = saveCacheCover(root, cacheKey, parsed.coverBytes(), parsed.coverExtension());
+        return new ExtractedBook(hint.title(), null, hint.authors(), List.of(), null, null, null, null,
+                null, List.of(), null, null, null, List.of(), cover, parsed.imageEntries().size(), null,
+                List.of(), null, null);
+    }
+
+    private ExtractedBook basicFileMetadata(String fallbackTitle) {
+        FilenameHint hint = filenameHint(fallbackTitle);
+        return new ExtractedBook(hint.title(), null, hint.authors(), List.of(), null, null, null, null,
+                null, List.of(), null, null, null, List.of(), null, null, null, List.of(), null, null);
+    }
+
+    private String saveCacheCover(Path root, String cacheKey, byte[] coverBytes, String ext) throws IOException {
+        if (root == null || coverBytes == null || coverBytes.length == 0 || ext == null) return null;
+        Path target = coverPath(root, cacheKey, ext);
+        Files.createDirectories(target.getParent());
+        Files.write(target, coverBytes);
+        return relative(root, target);
+    }
+
+    private FilenameHint filenameHint(String fallbackTitle) {
+        String clean = fallbackTitle == null ? "" : fallbackTitle.strip();
+        int sep = clean.indexOf(" - ");
+        if (sep > 0 && sep + 3 < clean.length()) {
+            String title = clean.substring(0, sep).strip();
+            String authorPart = clean.substring(sep + 3).replaceFirst("\\s*\\(\\d+\\)$", "").strip();
+            List<String> authors = authorPart.isBlank() ? List.of() : List.of(authorPart);
+            if (!title.isBlank()) {
+                return new FilenameHint(title, authors);
+            }
+        }
+        return new FilenameHint(firstNonBlank(meaningfulTitle(clean), messages.get("ingestion.book.untitled")), List.of());
+    }
+
+    private record FilenameHint(String title, List<String> authors) {}
 
     private ExtractedBook epub(Path file, Path root, String cacheKey, String fallbackTitle) throws IOException {
         try (ZipFile zip = new ZipFile(file.toFile(), StandardCharsets.UTF_8)) {
@@ -303,19 +384,28 @@ public class BookMetadataExtractor {
                 byte[] bytes = input.readNBytes(limit);
                 consumed += bytes.length;
                 String text = new String(bytes, StandardCharsets.UTF_8).replaceAll("(?s)<script.*?</script>|<style.*?</style>|<[^>]+>", " ");
-                boolean latinWord = false;
-                for (int offset = 0; offset < text.length();) {
-                    int codePoint = text.codePointAt(offset);
-                    offset += Character.charCount(codePoint);
-                    var script = Character.UnicodeScript.of(codePoint);
-                    if (script == Character.UnicodeScript.HAN || script == Character.UnicodeScript.HIRAGANA || script == Character.UnicodeScript.KATAKANA) {
-                        count++;
-                        latinWord = false;
-                    } else if (Character.isLetterOrDigit(codePoint)) {
-                        if (!latinWord) count++;
-                        latinWord = true;
-                    } else latinWord = false;
-                }
+                count += countWordsInString(text);
+            }
+        }
+        return count;
+    }
+
+    static long countWordsInString(String text) {
+        if (text == null || text.isBlank()) return 0;
+        long count = 0;
+        boolean latinWord = false;
+        for (int offset = 0; offset < text.length();) {
+            int codePoint = text.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            var script = Character.UnicodeScript.of(codePoint);
+            if (script == Character.UnicodeScript.HAN || script == Character.UnicodeScript.HIRAGANA || script == Character.UnicodeScript.KATAKANA) {
+                count++;
+                latinWord = false;
+            } else if (Character.isLetterOrDigit(codePoint)) {
+                if (!latinWord) count++;
+                latinWord = true;
+            } else {
+                latinWord = false;
             }
         }
         return count;

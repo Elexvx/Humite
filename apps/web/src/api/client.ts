@@ -6,9 +6,10 @@ import { DEFAULT_LOCALE } from "../i18n/types";
 import { matchesThema } from "../domain/thema-filter";
 import { pendingPosition, persistPosition, replayPositions, trackSessionSave } from "../auth/session-save";
 import { randomId } from "../utils/random-id";
-import { uploadBinary } from "./binary-upload";
+import { uploadBinary, uploadBinaryPayload } from "./binary-upload";
 import { getDemoBooks, getDemoRecycleBin, getDemoUsers } from "../data/demo";
 import {
+  DEFAULT_ADVANCED_SETTINGS,
   DEFAULT_SITE_SETTINGS,
   DEMO_AI_MODELS,
   getDefaultSiteSettings,
@@ -28,6 +29,10 @@ import {
   type DemoCategory,
 } from "./demo-localization";
 import {
+  buildDemoRecommendations,
+  demoGenerateAiRecommendations,
+} from "./demo-recommendations";
+import {
   demoCheckSystemUpdates,
   demoDismissSystemUpdate,
   demoGetCurrentSystemUpgrade,
@@ -36,13 +41,17 @@ import {
   demoUpdateSystemUpdateSettings,
 } from "./demo-system-updates";
 import type {
+  AdvancedSettings,
   AppLocale,
   Book,
-  BookIdentifier,
+  BookFormat,
   BookKnowledge,
   BookKnowledgeDraft,
   BookStatus,
   BookStatusInput,
+  BookUploadLimits,
+  LibraryTransferJob,
+  LibraryTransferSummary,
   MetadataTerm,
   MetadataTermInput,
   MetadataTermKind,
@@ -62,6 +71,7 @@ import type {
   PublicBookMetadata,
   BookMetadataDraft,
   BookUpload,
+  ReadableBookContent,
   CurrentUpgradeJobResponse,
   AiProviderInfo,
   AiProviderModelsResult,
@@ -87,6 +97,8 @@ import type {
   ReadingOverview,
   ReaderFont,
   RecoveryOptions,
+  RecommendationFeed,
+  RecommendationShelf,
   WeeklyReadingStats,
   RecycleBinEntry,
   SessionUser,
@@ -101,180 +113,23 @@ import type {
 import { isTwoFactorLoginChallenge } from "../domain/types";
 import { PRESET_READER_FONTS } from "../components/readers/reader-fonts";
 
-export type { SiteSettings } from "../domain/types";
-export { DEFAULT_SITE_SETTINGS } from "./demo-localization";
+export type { AdvancedSettings, BookUploadLimits, SiteSettings } from "../domain/types";
+export { DEFAULT_ADVANCED_SETTINGS, DEFAULT_SITE_SETTINGS } from "./demo-localization";
 export { resetDemoSystemUpdateState, setDemoSystemUpdateState } from "./demo-system-updates";
 
-const demoMode = import.meta.env.VITE_DEMO_MODE === "true";
-
-const pause = (duration = 180) => (
-  import.meta.env.MODE === "test"
-    ? Promise.resolve()
-    : new Promise((resolve) => window.setTimeout(resolve, duration))
-);
-
-import { createApiRequestError, ApiRequestError } from "./errors";
+import { ApiRequestError } from "./errors";
+import { normalizeBookIdentifiers, normalizeBookRating, syncIsbnInIdentifiers } from "./book-metadata-helpers";
+import { clearCsrfToken, ensureCsrfToken, pause, transportRequest } from "./http-transport";
 export { ApiRequestError } from "./errors";
+export { streamNdjson } from "./http-transport";
 
-const AUTH_TIMEOUT_MS = 15_000;
-const connectionError = () => translate(getActiveLocale(), "errors.connectionError");
-async function responseError(response: Response): Promise<ApiRequestError> {
-  const payload = await response.json().catch(() => ({}));
-  return createApiRequestError(response.status, payload, {
-    requestId: response.headers.get("X-Request-ID"),
-    locale: getActiveLocale(),
-  });
-}
-
-let csrfToken: string | undefined;
-
-function readCookie(name: string): string | undefined {
-  if (typeof document === "undefined") return undefined;
-  const prefix = `${name}=`;
-  const value = document.cookie.split("; ").find((entry) => entry.startsWith(prefix))?.slice(prefix.length);
-  return value ? decodeURIComponent(value) : undefined;
-}
-
-async function ensureCsrfToken(signal?: AbortSignal): Promise<string> {
-  if (csrfToken) return csrfToken;
-  const response = await fetch("/api/v1/auth/csrf", {
-    credentials: "include",
-    signal,
-    headers: { "X-Humite-Locale": getActiveLocale() },
-  });
-  if (!response.ok) throw await responseError(response);
-  const body = await response.json() as { token: string };
-  csrfToken = readCookie("XSRF-TOKEN") ?? body.token;
-  return csrfToken;
-}
-
-// 功能接口失败不能证明会话过期；缺失路由或上游错误处理也可能意外返回 401。
-// A failed feature endpoint is not proof that the session itself expired.
-// Missing routes and upstream error handlers can also return an unexpected 401.
-let sessionExpiryCheck: Promise<boolean> | undefined;
-// 功能接口 401 需由会话接口再次确认；共享进行中的检查避免并发探测。
-// A feature-endpoint 401 requires session-endpoint confirmation; share the in-flight probe across callers.
-function confirmSessionExpired(): Promise<boolean> {
-  if (!sessionExpiryCheck) {
-    sessionExpiryCheck = fetch("/api/v1/auth/session", {
-      credentials: "include",
-      signal: AbortSignal.timeout(AUTH_TIMEOUT_MS),
-      headers: { "X-Humite-Locale": getActiveLocale() },
-    }).then(response => response.status === 401).catch(() => false)
-      .finally(() => { sessionExpiryCheck = undefined; });
-  }
-  return sessionExpiryCheck;
-}
-
-// 统一传输层处理 Cookie、CSRF、超时与错误；下方还包含独立的演示数据分支。
-// The shared transport handles cookies, CSRF, timeouts and errors; separate demo-data branches also live below.
-async function sendApiRequest(path: string, init: RequestInit = {}, options: { timeoutMs?: number } = {}): Promise<Response> {
-  const method = (init.method ?? "GET").toUpperCase();
-  const needsCsrf = !["GET", "HEAD", "OPTIONS"].includes(method);
-  const timeoutMs = options.timeoutMs ?? (path.startsWith("/mail/") || path.startsWith("/auth/recovery") ? 30000 : path.startsWith("/auth/") ? AUTH_TIMEOUT_MS : undefined);
-  const timeoutSignal = timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined;
-  const signal = init.signal && timeoutSignal
-    ? AbortSignal.any([init.signal, timeoutSignal])
-    : init.signal ?? timeoutSignal;
-  let requestCsrfToken: string | undefined;
-  const send = (token?: string) => fetch(`/api/v1${path}`, {
-    credentials: "include",
-    ...init,
-    signal,
-    headers: {
-      "X-Humite-Locale": getActiveLocale(),
-      ...(!(init.body instanceof Blob) && !(init.body instanceof ArrayBuffer) ? { "Content-Type": "application/json" } : {}),
-      ...(token ? { "X-XSRF-TOKEN": token } : {}),
-      ...init.headers,
-    },
-  });
-  try {
-    requestCsrfToken = needsCsrf ? await ensureCsrfToken(signal) : undefined;
-    let response = await send(requestCsrfToken);
-    // 写请求 403 仅刷新 CSRF 后重试一次；业务幂等性仍需由对应接口保证。
-    // A mutating 403 refreshes CSRF and retries once; each endpoint still owns its business idempotency.
-    if (response.status === 403 && needsCsrf) {
-      csrfToken = undefined;
-      requestCsrfToken = await ensureCsrfToken(signal);
-      response = await send(requestCsrfToken);
-    }
-    if (!response.ok) {
-      const skipSessionExpiryProbe =
-        path === "/auth/login" ||
-        path === "/auth/session" ||
-        path.startsWith("/auth/login/two-factor/") ||
-        path.startsWith("/auth/recovery/two-factor/");
-      if (response.status === 401 && !skipSessionExpiryProbe && await confirmSessionExpired()) {
-        window.dispatchEvent(new Event("humite:session-expired"));
-      }
-      throw await responseError(response);
-    }
-    return response;
-  } catch (reason) {
-    if (timeoutSignal?.aborted && !init.signal?.aborted) {
-      const locale = getActiveLocale();
-      throw new Error(path.startsWith("/auth/") || path.startsWith("/mail/")
-        ? translate(locale, "errors.authTimeout")
-        : translate(locale, "errors.requestTimeout"), { cause: reason });
-    }
-    if (reason instanceof TypeError) throw new Error(connectionError(), { cause: reason });
-    throw reason;
-  }
-}
+const demoMode = import.meta.env.VITE_DEMO_MODE === "true";
 
 export async function request<T>(path: string, init: RequestInit = {}, options: { timeoutMs?: number } = {}): Promise<T> {
   if (demoMode && (path === "/reading-posts" || path.startsWith("/reading-posts?") || path.startsWith("/reading-posts/"))) {
     return handleDemoReadingPostRequest(path, init) as Promise<T>;
   }
-  const response = await sendApiRequest(path, init, options);
-  if (response.status === 204) return undefined as T;
-  const text = await response.text();
-  if (!text) return undefined as T;
-  return JSON.parse(text) as T;
-}
-
-export async function streamNdjson<T>(
-  path: string,
-  init: RequestInit,
-  onEvent: (event: T) => void,
-  options: { timeoutMs?: number } = {},
-): Promise<void> {
-  const response = await sendApiRequest(path, init, options);
-  if (!response.body) {
-    const text = await response.text();
-    for (const line of text.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (trimmed) onEvent(JSON.parse(trimmed) as T);
-    }
-    return;
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (value) {
-        buffer += decoder.decode(value, { stream: true });
-        let newlineIndex = buffer.indexOf("\n");
-        while (newlineIndex >= 0) {
-          const line = buffer.slice(0, newlineIndex).trim();
-          buffer = buffer.slice(newlineIndex + 1);
-          if (line) onEvent(JSON.parse(line) as T);
-          newlineIndex = buffer.indexOf("\n");
-        }
-      }
-      if (done) break;
-    }
-    buffer += decoder.decode();
-    const tail = buffer.trim();
-    if (tail) onEvent(JSON.parse(tail) as T);
-  } catch (reason) {
-    if (reason instanceof TypeError) throw new Error(connectionError(), { cause: reason });
-    throw reason;
-  } finally {
-    reader.releaseLock();
-  }
+  return transportRequest<T>(path, init, options);
 }
 
 let users = getDemoUsers("zh-CN");
@@ -622,6 +477,7 @@ function demoWeeklyReadingStats(): WeeklyReadingStats {
   };
 }
 let demoSiteSettingsOverride: SiteSettings | null = null;
+let demoAdvancedSettingsOverride: AdvancedSettings | null = null;
 
 export interface PasswordPolicy { minLength: number; requireUppercase: boolean; requireLowercase: boolean; requireDigit: boolean; requireSpecial: boolean; }
 let demoPasswordPolicy: PasswordPolicy = {minLength:8, requireUppercase:false, requireLowercase:false, requireDigit:false, requireSpecial:false};
@@ -656,53 +512,6 @@ function withDemoBookState(book: Book): Book {
     isRead: state.isRead,
     archived: state.archived,
   };
-}
-
-const MAX_IDENTIFIERS = 30;
-
-function normalizeBookIdentifiers(identifiers?: BookIdentifier[]): BookIdentifier[] {
-  if (!identifiers || identifiers.length === 0) return [];
-  const normalized: BookIdentifier[] = [];
-  const seen = new Set<string>();
-  for (const entry of identifiers) {
-    const type = entry.type.trim();
-    const value = entry.value.trim();
-    if (!type && !value) continue;
-    if (Boolean(type) !== Boolean(value)) {
-      throw new ApiRequestError("书号类型和编号必须同时填写", 400, "INVALID_BOOK_IDENTIFIER");
-    }
-    const key = `${type}\u0000${value}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      normalized.push({ type, value });
-    }
-  }
-  return normalized.slice(0, MAX_IDENTIFIERS);
-}
-
-function syncIsbnInIdentifiers(current: readonly BookIdentifier[], isbn?: string): BookIdentifier[] {
-  const cleanIsbn = isbn?.trim() || undefined;
-  const result: BookIdentifier[] = [];
-  let replaced = false;
-  for (const entry of current) {
-    if (entry.type.trim().toUpperCase() === "ISBN") {
-      if (!replaced && cleanIsbn) {
-        result.push({ type: "ISBN", value: cleanIsbn });
-        replaced = true;
-      }
-    } else {
-      result.push(entry);
-    }
-  }
-  if (!replaced && cleanIsbn) {
-    result.unshift({ type: "ISBN", value: cleanIsbn });
-  }
-  return result.slice(0, MAX_IDENTIFIERS);
-}
-
-function normalizeBookRating(rating?: number | null): number | undefined {
-  if (typeof rating !== "number" || !Number.isFinite(rating) || rating < 1 || rating > 5) return undefined;
-  return Math.round(rating);
 }
 
 function resolveDemoBookMetadata(bookId: string, locale: AppLocale): BookMetadata {
@@ -773,6 +582,33 @@ export const api = {
       ...saved,
       defaultLanguage: normalizeAppLocale(saved.defaultLanguage) ?? normalized.defaultLanguage,
     };
+  },
+  advancedSettings: async (signal?: AbortSignal): Promise<AdvancedSettings> => {
+    if (demoMode) {
+      const siteVirtual = demoSiteSettingsOverride?.virtualLibraryEnabled ?? DEFAULT_SITE_SETTINGS.virtualLibraryEnabled;
+      return {
+        ...DEFAULT_ADVANCED_SETTINGS,
+        ...(demoAdvancedSettingsOverride ?? {}),
+        virtualLibraryEnabled: demoAdvancedSettingsOverride?.virtualLibraryEnabled ?? siteVirtual,
+      };
+    }
+    const raw = await request<Partial<AdvancedSettings>>("/advanced-settings", { signal });
+    return { ...DEFAULT_ADVANCED_SETTINGS, ...raw };
+  },
+  async saveAdvancedSettings(input: AdvancedSettings): Promise<AdvancedSettings> {
+    if (demoMode) {
+      demoAdvancedSettingsOverride = { ...input };
+      demoSiteSettingsOverride = {
+        ...(demoSiteSettingsOverride ?? getDefaultSiteSettings(getActiveLocale())),
+        virtualLibraryEnabled: input.virtualLibraryEnabled,
+      };
+      return { ...input };
+    }
+    const saved = await request<Partial<AdvancedSettings>>("/advanced-settings", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+    return { ...DEFAULT_ADVANCED_SETTINGS, ...saved };
   },
   passwordPolicy: async (): Promise<PasswordPolicy> => demoMode ? {...demoPasswordPolicy} : request("/auth/password-policy"),
   savePasswordPolicy: async (input: PasswordPolicy): Promise<PasswordPolicy> => {
@@ -848,7 +684,7 @@ export const api = {
   async login(username: string, password: string): Promise<LoginResult> {
     if (!demoMode) {
       const result = await request<LoginResult>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
-      csrfToken = undefined;
+      clearCsrfToken();
       return isTwoFactorLoginChallenge(result) ? result : normalizeSessionUser(result);
     }
     await pause();
@@ -866,7 +702,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ code, recovery }),
       });
-      csrfToken = undefined;
+      clearCsrfToken();
       return normalizeSessionUser(session);
     }
     await pause();
@@ -896,7 +732,7 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ id, code }),
       });
-      csrfToken = undefined;
+      clearCsrfToken();
       return {
         recoveryCodes: result.recoveryCodes,
         user: normalizeSessionUser(result.user),
@@ -915,7 +751,7 @@ export const api = {
       try {
         await request<void>("/auth/login/two-factor/cancel", { method: "POST" });
       } finally {
-        csrfToken = undefined;
+        clearCsrfToken();
       }
       return;
     }
@@ -925,7 +761,7 @@ export const api = {
   async setupOwner(input: { username: string; displayName: string; password: string }): Promise<SessionUser> {
     if (!demoMode) {
       const session = await request<SessionUser>("/auth/setup", { method: "POST", body: JSON.stringify(input) });
-      csrfToken = undefined;
+      clearCsrfToken();
       return normalizeSessionUser(session);
     }
     await pause();
@@ -947,7 +783,7 @@ export const api = {
       } catch (reason) {
         if (!(reason instanceof ApiRequestError && reason.status === 401)) throw reason;
       }
-      csrfToken = undefined;
+      clearCsrfToken();
       return;
     }
     await pause(80);
@@ -955,7 +791,7 @@ export const api = {
 
   async updateProfile(input: { username: string; displayName: string; currentPassword: string }): Promise<SessionUser> {
     const result = await request<SessionUser>("/auth/profile", { method: "PUT", body: JSON.stringify(input) });
-    csrfToken = undefined;
+    clearCsrfToken();
     return normalizeSessionUser(result);
   },
 
@@ -1005,7 +841,7 @@ export const api = {
     return { userId: users[0]?.id ?? "demo", revision: revision >>> 0, readingUpdatedAt: null };
   },
 
-  async listBooks(input: { q?: string; format?: "EPUB" | "PDF"; categoryId?: string; subjectCode?: string; sort?: "recent" | "title" | "author"; cursor?: string; limit?: number; signal?: AbortSignal } = {}): Promise<BookPage> {
+  async listBooks(input: { q?: string; format?: BookFormat; categoryId?: string; subjectCode?: string; sort?: "recent" | "title" | "author"; cursor?: string; limit?: number; signal?: AbortSignal } = {}): Promise<BookPage> {
     if (!demoMode) {
       const params = new URLSearchParams({ limit: String(input.limit ?? 36) });
       if (input.q) params.set("q", input.q);
@@ -1069,7 +905,7 @@ export const api = {
     return result;
   },
 
-  async listCategoryBooks(input: { id: string; q?: string; format?: "EPUB" | "PDF"; sort?: "recent" | "title" | "author"; cursor?: string; limit?: number; signal?: AbortSignal }): Promise<BrowseBookPage> {
+  async listCategoryBooks(input: { id: string; q?: string; format?: BookFormat; sort?: "recent" | "title" | "author"; cursor?: string; limit?: number; signal?: AbortSignal }): Promise<BrowseBookPage> {
     if (!demoMode) {
       const params = new URLSearchParams({ limit: String(input.limit ?? 36) });
       if (input.q) params.set("q", input.q);
@@ -1178,6 +1014,54 @@ export const api = {
     return this.listBookCategories(bookId);
   },
 
+  async getDiscoverRecommendations(signal?: AbortSignal): Promise<RecommendationFeed> {
+    if (!demoMode) return request("/discover/recommendations", { signal });
+    await pause(80);
+    const locale = getActiveLocale();
+    const user = demoSessionUser();
+    const localizedBooks = books.map((book) => localizeDemoBook(book, locale));
+    const aiAvailable = demoAiSettings.enabled && demoAiSettings.providers.some((provider) => provider.enabled && provider.configured);
+    return buildDemoRecommendations({
+      books: localizedBooks,
+      visibleIds: visibleDemoBookIds(user),
+      readingPositions,
+      user,
+      aiAvailable,
+    });
+  },
+
+  async getDiscoverRecommendationShelf(shelfId: string, signal?: AbortSignal): Promise<RecommendationShelf> {
+    if (!demoMode) return request(`/discover/recommendations/${encodeURIComponent(shelfId)}`, { signal });
+    const feed = await this.getDiscoverRecommendations(signal);
+    const found = feed.shelves.find((shelf) => shelf.id === shelfId);
+    if (!found) {
+      throw new ApiRequestError(translate(getActiveLocale(), "errors.demoBooklistNotFound"), 404, "RECOMMENDATION_SHELF_NOT_FOUND");
+    }
+    return found;
+  },
+
+  async generateAiDiscoverRecommendations(consent: boolean): Promise<RecommendationFeed> {
+    if (!demoMode) {
+      return request("/discover/recommendations/ai", {
+        method: "POST",
+        body: JSON.stringify({ consent }),
+      }, { timeoutMs: 120_000 });
+    }
+    await pause(120);
+    const locale = getActiveLocale();
+    const user = demoSessionUser();
+    const localizedBooks = books.map((book) => localizeDemoBook(book, locale));
+    const aiAvailable = demoAiSettings.enabled && demoAiSettings.providers.some((provider) => provider.enabled && provider.configured);
+    return demoGenerateAiRecommendations({
+      books: localizedBooks,
+      visibleIds: visibleDemoBookIds(user),
+      readingPositions,
+      user,
+      aiAvailable,
+      consent,
+    });
+  },
+
   async listBooklists(input: { q?: string; signal?: AbortSignal } = {}): Promise<BooklistList> {
     if (!demoMode) {
       const params = new URLSearchParams();
@@ -1206,7 +1090,7 @@ export const api = {
     return demoBooklist(booklist, user);
   },
 
-  async listBooklistBooks(input: { id: string; q?: string; format?: "EPUB" | "PDF"; cursor?: string; limit?: number; signal?: AbortSignal }): Promise<BrowseBookPage> {
+  async listBooklistBooks(input: { id: string; q?: string; format?: BookFormat; cursor?: string; limit?: number; signal?: AbortSignal }): Promise<BrowseBookPage> {
     if (!demoMode) {
       const params = new URLSearchParams({ limit: String(input.limit ?? 36) });
       if (input.q) params.set("q", input.q);
@@ -1335,7 +1219,7 @@ export const api = {
     return demoBooklist(updated, user);
   },
 
-  async listDisplayBooks(input: { q?: string; categoryId?: string; subjectCode?: string; format?: "EPUB" | "PDF"; sort?: "recent" | "title" | "author"; cursor?: string; limit?: number; signal?: AbortSignal } = {}): Promise<DisplayBookPage> {
+  async listDisplayBooks(input: { q?: string; categoryId?: string; subjectCode?: string; format?: BookFormat; sort?: "recent" | "title" | "author"; cursor?: string; limit?: number; signal?: AbortSignal } = {}): Promise<DisplayBookPage> {
     if (!demoMode) {
       const params = new URLSearchParams({ limit: String(input.limit ?? 36) });
       if (input.q) params.set("q", input.q);
@@ -1899,8 +1783,111 @@ export const api = {
     return request<{ items: LibraryRoot[] }>("/library-roots/check", { method: "POST" }).then(result => result.items);
   },
 
+  async getTransferSummary(input: { format?: BookFormat; subjectCode?: string } = {}): Promise<LibraryTransferSummary> {
+    if (demoMode) {
+      return { totalBooks: books.length, byFormat: { EPUB: books.length }, byCategory: {} };
+    }
+    const params = new URLSearchParams();
+    if (input.format) params.set("format", input.format);
+    if (input.subjectCode) params.set("subjectCode", input.subjectCode);
+    const suffix = params.size ? `?${params.toString()}` : "";
+    return request(`/library-transfer/summary${suffix}`);
+  },
+
+  async listTransferJobs(): Promise<LibraryTransferJob[]> {
+    if (demoMode) return [];
+    return request<{ items: LibraryTransferJob[] }>("/library-transfer/jobs").then(result => result.items);
+  },
+
+  exportLibraryArchiveUrl(input: { layout?: string; includeManifest?: boolean; format?: BookFormat; subjectCode?: string } = {}): string {
+    const params = new URLSearchParams();
+    if (input.layout) params.set("layout", input.layout);
+    if (input.includeManifest !== undefined) params.set("includeManifest", String(input.includeManifest));
+    if (input.format) params.set("format", input.format);
+    if (input.subjectCode) params.set("subjectCode", input.subjectCode);
+    const suffix = params.size ? `?${params.toString()}` : "";
+    return `/api/v1/library-transfer/export${suffix}`;
+  },
+
+  async importLibraryArchive(
+    file: File,
+    options: { libraryRootId?: string; publishToDisplay?: boolean; onProgress?: (progress: number) => void } = {},
+  ): Promise<LibraryTransferJob> {
+    if (demoMode) {
+      return {
+        id: randomId(), kind: "IMPORT", status: "SUCCEEDED", sourceName: file.name,
+        totalItems: 0, importedCount: 0, duplicateCount: 0, failedCount: 0, items: [],
+        createdAt: new Date().toISOString(), completedAt: new Date().toISOString(),
+      };
+    }
+    const token = await ensureCsrfToken();
+    const locale = getActiveLocale();
+    const params = new URLSearchParams();
+    if (options.libraryRootId) params.set("libraryRootId", options.libraryRootId);
+    if (options.publishToDisplay !== undefined) params.set("publishToDisplay", String(options.publishToDisplay));
+    params.set("filename", file.name);
+    return uploadBinaryPayload<LibraryTransferJob>(`/api/v1/library-transfer/import?${params.toString()}`, {
+      file,
+      method: "POST",
+      csrfToken: token,
+      headers: { "X-Humite-Filename": encodeURIComponent(file.name) },
+      onProgress: options.onProgress,
+      locale,
+      parseResponse: (payload) => {
+        const job = payload as Partial<LibraryTransferJob> | null;
+        return job && typeof job.id === "string" && typeof job.status === "string"
+          ? (job as LibraryTransferJob)
+          : null;
+      },
+      messages: {
+        failed: translate(locale, "errors.uploadBookFailed"),
+        interrupted: translate(locale, "errors.uploadBookInterrupted"),
+        invalidResponse: translate(locale, "errors.uploadBookInvalidResponse"),
+        aborted: translate(locale, "errors.uploadAborted"),
+      },
+    });
+  },
+
+  async triggerNasScan(): Promise<{ seen: number; changed: number; failed: number }> {
+    if (demoMode) return { seen: books.length, changed: 0, failed: 0 };
+    return request("/library-transfer/scan", { method: "POST" });
+  },
+
+  async getReadableBookContent(bookId: string, guest = false): Promise<ReadableBookContent> {
+    if (demoMode) {
+      return { title: "", format: "TXT", readable: false, drmProtected: false, pageCount: 0, chapters: [] };
+    }
+    return request(guest ? `/display-books/${bookId}/readable-text` : `/books/${bookId}/readable-text`);
+  },
+
+  comicBookPageUrl(bookId: string, index: number, guest = false): string {
+    return guest ? `/api/v1/display-books/${bookId}/pages/${index}` : `/api/v1/books/${bookId}/pages/${index}`;
+  },
+
   async listBookUploads(): Promise<BookUpload[]> {
     return request<{ items: BookUpload[] }>("/book-uploads").then((result) => result.items);
+  },
+
+  async bookUploadLimits(): Promise<BookUploadLimits> {
+    if (demoMode) {
+      const source = demoAdvancedSettingsOverride ?? DEFAULT_ADVANCED_SETTINGS;
+      return {
+        maxFileSizeBytes: source.uploadMaxFileSizeBytes,
+        maxBatchFiles: source.uploadMaxBatchFiles,
+      };
+    }
+    try {
+      const raw = await request<Partial<BookUploadLimits>>("/book-uploads/limits");
+      return {
+        maxFileSizeBytes: raw.maxFileSizeBytes ?? DEFAULT_ADVANCED_SETTINGS.uploadMaxFileSizeBytes,
+        maxBatchFiles: raw.maxBatchFiles ?? DEFAULT_ADVANCED_SETTINGS.uploadMaxBatchFiles,
+      };
+    } catch {
+      return {
+        maxFileSizeBytes: DEFAULT_ADVANCED_SETTINGS.uploadMaxFileSizeBytes,
+        maxBatchFiles: DEFAULT_ADVANCED_SETTINGS.uploadMaxBatchFiles,
+      };
+    }
   },
 
   async precheckBookUpload(input: { fingerprint: string; sizeBytes: number }): Promise<{ match: "NONE" | "CATALOG" | "DRAFT" }> {

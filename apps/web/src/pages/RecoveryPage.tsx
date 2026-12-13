@@ -23,6 +23,47 @@ type RecoveryError =
 
 type RecoveryMode = "email" | "twoFactor";
 
+function RecoveryPasswordFields({
+  policy,
+  password,
+  confirm,
+  disabled,
+  onPasswordChange,
+  onConfirmChange,
+}: {
+  policy: ReturnType<typeof usePasswordPolicy>;
+  password: string;
+  confirm: string;
+  disabled?: boolean;
+  onPasswordChange: (value: string) => void;
+  onConfirmChange: (value: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <TextField
+        label={t("auth.recovery.newPassword")}
+        type="password"
+        required
+        autoComplete="new-password"
+        value={password}
+        disabled={disabled}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => onPasswordChange(e.target.value)}
+      />
+      <PasswordRequirements policy={policy} value={password} />
+      <TextField
+        label={t("auth.recovery.confirmNewPassword")}
+        type="password"
+        required
+        autoComplete="new-password"
+        value={confirm}
+        disabled={disabled}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => onConfirmChange(e.target.value)}
+      />
+    </>
+  );
+}
+
 export function RecoveryPage() {
   const { locale, t } = useI18n();
   const policy = usePasswordPolicy();
@@ -244,34 +285,25 @@ export function RecoveryPage() {
                         <OneTimeCodeInput value={code} onInput={setCode} disabled={busy} invalid={Boolean(error)} autoFocus={false} />
                       )}
                     </Stack>
-                    <TextField
-                      label={t("auth.recovery.newPassword")}
-                      type="password"
-                      required
-                      autoComplete="new-password"
-                      value={password}
+                    <RecoveryPasswordFields
+                      policy={policy}
+                      password={password}
+                      confirm={confirm}
                       disabled={busy}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
-                    />
-                    <PasswordRequirements policy={policy} value={password} />
-                    <TextField
-                      label={t("auth.recovery.confirmNewPassword")}
-                      type="password"
-                      required
-                      autoComplete="new-password"
-                      value={confirm}
-                      disabled={busy}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)}
+                      onPasswordChange={setPassword}
+                      onConfirmChange={setConfirm}
                     />
                   </>
                 )}
               </>
             ) : !binding && (
-              <>
-                <TextField label={t("auth.recovery.newPassword")} type="password" required autoComplete="new-password" value={password} onChange={(e: ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)} />
-                <PasswordRequirements policy={policy} value={password} />
-                <TextField label={t("auth.recovery.confirmNewPassword")} type="password" required autoComplete="new-password" value={confirm} onChange={(e: ChangeEvent<HTMLInputElement>) => setConfirm(e.target.value)} />
-              </>
+              <RecoveryPasswordFields
+                policy={policy}
+                password={password}
+                confirm={confirm}
+                onPasswordChange={setPassword}
+                onConfirmChange={setConfirm}
+              />
             )}
             {showSubmit && (
               <Button variant="contained" type="submit" disabled={busy || (!requesting && !token)} sx={{ width: { xs: "100%", sm: "auto" } }}>

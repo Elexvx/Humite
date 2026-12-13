@@ -24,6 +24,7 @@ import com.elexvx.humite.catalog.BookStatusService.BookStatusResponse;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.ApiExceptionHandler;
 import com.elexvx.humite.users.HumiteUser;
+import com.elexvx.humite.users.UserRepository;
 import com.elexvx.humite.users.UserRole;
 import com.elexvx.humite.users.UserStatus;
 import java.security.Principal;
@@ -59,7 +60,7 @@ class BookStatusControllerTest {
     @EnableWebMvc
     @EnableWebSecurity
     @EnableMethodSecurity
-    @Import({BookStatusController.class, ApiExceptionHandler.class})
+    @Import({BookController.class, ApiExceptionHandler.class})
     static class Config {
         @Bean
         SecurityFilterChain testSecurityFilterChain(HttpSecurity http) throws Exception {
@@ -67,6 +68,16 @@ class BookStatusControllerTest {
                     .exceptionHandling(errors -> errors.authenticationEntryPoint(
                             (request, response, exception) -> response.setStatus(401)))
                     .build();
+        }
+
+        @Bean
+        BookRepository bookRepository() {
+            return mock(BookRepository.class);
+        }
+
+        @Bean
+        UserRepository userRepository() {
+            return mock(UserRepository.class);
         }
 
         @Bean

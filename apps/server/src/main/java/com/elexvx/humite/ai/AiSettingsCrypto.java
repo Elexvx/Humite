@@ -1,9 +1,9 @@
 package com.elexvx.humite.ai;
 
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.config.HumiteProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 import javax.crypto.Cipher;
@@ -28,12 +28,7 @@ public class AiSettingsCrypto {
             key = null;
             return;
         }
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(configured.getBytes(StandardCharsets.UTF_8));
-            key = new SecretKeySpec(digest, "AES");
-        } catch (GeneralSecurityException exception) {
-            throw new IllegalStateException("无法初始化 AI 设置加密器", exception);
-        }
+        key = new SecretKeySpec(Digests.sha256Bytes(configured), "AES");
     }
 
     public String encrypt(String value) {

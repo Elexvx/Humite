@@ -91,7 +91,7 @@ public class KnowledgeDraftService {
     }
 
     /** Persists completed evidence points and their reusable vocabulary names atomically. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void completeGenerated(UUID bookId, UUID operation, String provider, int sampledSections, int totalSections,
                                   List<AiMetadataService.KnowledgePoint> points) throws Exception {
         knowledge.complete(bookId, operation, provider, sampledSections, totalSections, points);

@@ -3,7 +3,7 @@ import { Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { PermissionBoundary, defaultGrants } from "../auth/permissions";
-import type { BooklistSummary } from "../domain/types";
+import type { BooklistSummary, RecommendationFeed } from "../domain/types";
 import {
   articleCollections,
   type ArticleCollectionDetail,
@@ -12,6 +12,7 @@ import {
 import { TestProviders } from "../test/TestProviders";
 import { ArticleCollectionDetailPage } from "./ArticleCollectionDetailPage";
 import { DiscoverPage } from "./DiscoverPage";
+import { RecommendationDetailPage } from "./RecommendationDetailPage";
 
 const owner = {
   id: "user-owner",
@@ -78,7 +79,7 @@ describe("DiscoverPage", () => {
     vi.restoreAllMocks();
   });
 
-  it("shows only public booklists and omits article collection tabs/actions when signed out", async () => {
+  it("defaults to 推荐 and shows only public booklists while omitting article collection tabs/actions when signed out", async () => {
     const publicList = makeBooklist("pub-1", "公开好书", "PUBLIC", false);
     vi.spyOn(api, "listBooklists").mockResolvedValue({ items: [publicList] });
     const collectionsSpy = vi.spyOn(articleCollections, "list");
@@ -90,21 +91,24 @@ describe("DiscoverPage", () => {
     );
 
     expect(screen.getByRole("heading", { level: 1, name: "发现" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "全部" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "推荐" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "书单" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "文章合集" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新建书单" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新建合集" })).not.toBeInTheDocument();
+    expect(collectionsSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("tab", { name: "书单" }));
     expect(await screen.findByRole("heading", { name: "公开书单" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "公开好书" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "我的书单" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "家庭共享" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "我的私密合集" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "成员共享合集" })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "全部" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "书单" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "文章合集" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "新建书单" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "新建合集" })).not.toBeInTheDocument();
-    expect(collectionsSpy).not.toHaveBeenCalled();
   });
 
-  it("shows merged booklist and article collection sections when signed in", async () => {
+  it("shows booklist and article collection sections on their tabs when signed in", async () => {
     sessionStorage.setItem("humite-demo-session", JSON.stringify(owner));
     const myBooklist = makeBooklist("my-bl", "夜间枕边书", "PRIVATE", true);
     const familyBooklist = makeBooklist("fam-bl", "周末共读书单", "MEMBERS", false);
@@ -116,7 +120,7 @@ describe("DiscoverPage", () => {
     vi.spyOn(articleCollections, "list").mockResolvedValue({ items: [privateCollection, sharedCollection] });
 
     render(
-      <TestProviders initialPath="/discover">
+      <TestProviders initialPath="/discover?tab=booklists">
         <DiscoverPage />
       </TestProviders>,
     );
@@ -124,17 +128,27 @@ describe("DiscoverPage", () => {
     expect(await screen.findByRole("heading", { name: "我的书单" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "家庭共享" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "公开书单" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "我的私密合集" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "成员共享合集" })).toBeInTheDocument();
 
     expect(screen.getByText("夜间枕边书")).toBeInTheDocument();
     expect(screen.getByText("周末共读书单")).toBeInTheDocument();
     expect(screen.getByText("编辑推荐")).toBeInTheDocument();
-    expect(screen.getByText("私密文章集")).toBeInTheDocument();
-    expect(screen.getByText("馆友共读集")).toBeInTheDocument();
 
     expect(screen.getByRole("button", { name: "新建书单" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新建合集" })).toBeInTheDocument();
+
+    for (const cover of [
+      screen.getByRole("img", { name: "夜间枕边书书单封面" }),
+      screen.getByRole("img", { name: "周末共读书单书单封面" }),
+      screen.getByRole("img", { name: "编辑推荐书单封面" }),
+    ]) {
+      expect(getComputedStyle(cover).aspectRatio).toBe("1 / 1");
+    }
+
+    fireEvent.click(screen.getByRole("tab", { name: "文章合集" }));
+    expect(await screen.findByRole("heading", { name: "我的私密合集" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "成员共享合集" })).toBeInTheDocument();
+    expect(screen.getByText("私密文章集")).toBeInTheDocument();
+    expect(screen.getByText("馆友共读集")).toBeInTheDocument();
 
     const collectionLists = screen.getAllByRole("region", { name: "合集列表" });
     expect(collectionLists[0]).not.toHaveTextContent("篇文章");
@@ -143,9 +157,6 @@ describe("DiscoverPage", () => {
     expect(collectionLists[1]).not.toHaveTextContent("书库成员可见");
 
     for (const cover of [
-      screen.getByRole("img", { name: "夜间枕边书书单封面" }),
-      screen.getByRole("img", { name: "周末共读书单书单封面" }),
-      screen.getByRole("img", { name: "编辑推荐书单封面" }),
       screen.getByRole("img", { name: "私密文章集文章封面预览" }),
       screen.getByRole("img", { name: "馆友共读集文章封面预览" }),
     ]) {
@@ -153,7 +164,7 @@ describe("DiscoverPage", () => {
     }
   });
 
-  it("switches between 全部, 书单, and 文章合集 tabs and persists selection in ?tab=", async () => {
+  it("switches between 推荐, 书单, and 文章合集 tabs and persists selection in ?tab=", async () => {
     sessionStorage.setItem("humite-demo-session", JSON.stringify(owner));
     vi.spyOn(api, "listBooklists").mockResolvedValue({
       items: [makeBooklist("pub-bl", "公共书单卡", "PUBLIC", false)],
@@ -169,28 +180,30 @@ describe("DiscoverPage", () => {
       </TestProviders>,
     );
 
-    expect(await screen.findByText("公共书单卡")).toBeInTheDocument();
-    expect(screen.getByText("公共文章合集卡")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "全部" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "推荐" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "猜你喜欢与继续阅读" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重新整理" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "AI 智能生成" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "书单" }));
     expect(screen.getByTestId("discover-location")).toHaveTextContent("/discover?tab=booklists");
     expect(screen.getByRole("tab", { name: "书单" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("公共书单卡")).toBeInTheDocument();
+    expect(await screen.findByText("公共书单卡")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "我的私密合集" })).not.toBeInTheDocument();
     expect(screen.queryByText("公共文章合集卡")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "文章合集" }));
     expect(screen.getByTestId("discover-location")).toHaveTextContent("/discover?tab=collections");
     expect(screen.getByRole("tab", { name: "文章合集" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("公共文章合集卡")).toBeInTheDocument();
+    expect(await screen.findByText("公共文章合集卡")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "公开书单" })).not.toBeInTheDocument();
     expect(screen.queryByText("公共书单卡")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "全部" }));
+    fireEvent.click(screen.getByRole("tab", { name: "推荐" }));
     expect(screen.getByTestId("discover-location")).toHaveTextContent(/^\/discover$/);
-    expect(screen.getByRole("tab", { name: "全部" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("公共书单卡")).toBeInTheDocument();
-    expect(screen.getByText("公共文章合集卡")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "推荐" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "猜你喜欢与继续阅读" })).toBeInTheDocument();
   });
 
   it("respects collection-only view permissions when booklists.view is revoked", async () => {
@@ -247,7 +260,7 @@ describe("DiscoverPage", () => {
       </TestProviders>,
     );
 
-    await screen.findByRole("heading", { name: "公开书单" });
+    await screen.findByRole("heading", { name: "猜你喜欢与继续阅读" });
 
     fireEvent.click(screen.getByRole("button", { name: "新建书单" }));
     const booklistDialog = await screen.findByRole("dialog", { name: "新建书单" }, { timeout: 5000 });
@@ -311,7 +324,7 @@ describe("DiscoverPage", () => {
     listCollectionsSpy.mockResolvedValue({ items: [] });
 
     render(
-      <TestProviders initialPath="/discover">
+      <TestProviders initialPath="/discover?tab=collections">
         <PermissionBoundary>
           <DiscoverPage />
         </PermissionBoundary>
@@ -326,7 +339,7 @@ describe("DiscoverPage", () => {
 
   it("shows merged public booklists from demo fixtures when signed out without official sections", async () => {
     render(
-      <TestProviders initialPath="/discover">
+      <TestProviders initialPath="/discover?tab=booklists">
         <DiscoverPage />
       </TestProviders>,
     );
@@ -520,12 +533,172 @@ describe("DiscoverPage", () => {
     render(<TestProviders locale="en" initialPath="/discover"><DiscoverPage /></TestProviders>);
 
     expect(await screen.findByRole("heading", { name: "Discover", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "All" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "All" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Recommended" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Booklists" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Collections" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New Booklist" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Picked for You & Continue Reading" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Booklists" }));
     expect(await screen.findByRole("heading", { name: "No booklists yet" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "No family-shared booklists yet" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "No public booklists yet" })).toBeInTheDocument();
+  });
+
+  it("shows auto-organized recommendations directly as the first tab and filters by category", async () => {
+    sessionStorage.setItem("humite-demo-session", JSON.stringify(owner));
+    vi.spyOn(api, "listBooklists").mockResolvedValue({ items: [] });
+    vi.spyOn(articleCollections, "list").mockResolvedValue({ items: [] });
+
+    const ruleFeed: RecommendationFeed = {
+      mode: "RULE",
+      generatedAt: "2026-10-01T12:00:00Z",
+      aiAvailable: true,
+      totalShelves: 2,
+      totalBooks: 2,
+      totalArticles: 1,
+      shelves: [
+        {
+          id: "personal-for-you",
+          title: "猜你喜欢与继续阅读",
+          subtitle: "根据阅读进度自动整理",
+          category: "PERSONAL",
+          badgeLabel: "为你推荐",
+          subjectCode: null,
+          sourceMode: "RULE",
+          bookCount: 1,
+          articleCount: 0,
+          items: [
+            {
+              id: "book-1",
+              kind: "BOOK",
+              title: "山川与灯火",
+              author: "顾远",
+              description: "徒步文学",
+              coverUrl: "/covers/mountains-autumn.jpg",
+              format: "EPUB",
+              available: true,
+              reason: "在读 · 68%",
+              tags: ["文学"],
+              subjectCodes: ["FBA"],
+              progress: 68,
+              rating: 5,
+              addedAt: "2026-10-01T10:00:00Z",
+            },
+          ],
+        },
+        {
+          id: "tag-travel",
+          title: "专题 · 旅行",
+          subtitle: "自动聚合书籍与文章",
+          category: "TAG",
+          badgeLabel: "旅行",
+          subjectCode: null,
+          sourceMode: "RULE",
+          bookCount: 1,
+          articleCount: 1,
+          items: [
+            {
+              id: "book-2",
+              kind: "BOOK",
+              title: "夜航记",
+              author: "林栖迟",
+              description: "星图与潮汐",
+              coverUrl: "/covers/lighthouse-stars.jpg",
+              format: "PDF",
+              available: true,
+              reason: "标签聚合 · 旅行",
+              tags: ["旅行"],
+              subjectCodes: ["WT"],
+              progress: null,
+              rating: 4,
+              addedAt: "2026-10-01T09:00:00Z",
+            },
+            {
+              id: "article-1",
+              kind: "ARTICLE",
+              title: "北方海岸灯塔手记",
+              author: "沈知行",
+              description: "沿着潮汐走访老灯塔",
+              coverUrl: null,
+              format: null,
+              available: true,
+              reason: "标签聚合 · 旅行",
+              tags: ["旅行"],
+              subjectCodes: [],
+              progress: null,
+              rating: null,
+              addedAt: "2026-10-02T09:00:00Z",
+            },
+          ],
+        },
+      ],
+    };
+
+    vi.spyOn(api, "getDiscoverRecommendations").mockResolvedValue(ruleFeed);
+
+    render(
+      <TestProviders initialPath="/discover">
+        <DiscoverPage />
+        <LocationProbe />
+      </TestProviders>,
+    );
+
+    expect(screen.getByTestId("discover-location")).toHaveTextContent(/^\/discover$/);
+    expect(screen.getByRole("tab", { name: "推荐" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText(/规则自动归类|已自动整理/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重新整理" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "AI 智能生成" })).not.toBeInTheDocument();
+
+    expect(await screen.findByRole("heading", { name: "猜你喜欢与继续阅读" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "专题 · 旅行" })).toBeInTheDocument();
+    expect(screen.getByText("北方海岸灯塔手记")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "标签聚合" }));
+    expect(screen.queryByRole("heading", { name: "猜你喜欢与继续阅读" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "专题 · 旅行" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "全部专题" }));
+    expect(screen.getByRole("heading", { name: "猜你喜欢与继续阅读" })).toBeInTheDocument();
+  });
+
+  it("navigates to recommendation topic detail page, filters mixed items, and returns to /discover", async () => {
+    sessionStorage.setItem("humite-demo-session", JSON.stringify(owner));
+    vi.spyOn(api, "listBooklists").mockResolvedValue({ items: [] });
+    vi.spyOn(articleCollections, "list").mockResolvedValue({ items: [] });
+
+    render(
+      <TestProviders initialPath="/discover">
+        <Routes>
+          <Route path="/discover" element={<><DiscoverPage /><LocationProbe /></>} />
+          <Route path="/discover/recommendations/:shelfId" element={<><RecommendationDetailPage /><LocationProbe /></>} />
+        </Routes>
+      </TestProviders>,
+    );
+
+    const openButtons = await screen.findAllByRole("link", { name: "进入专题" });
+    fireEvent.click(openButtons[0]);
+
+    expect(await screen.findByRole("link", { name: "返回推荐页" })).toBeInTheDocument();
+    expect(screen.getByTestId("discover-location")).toHaveTextContent("/discover/recommendations/");
+
+    fireEvent.click(screen.getByRole("link", { name: "返回推荐页" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("discover-location")).toHaveTextContent(/^\/discover$/),
+    );
+  });
+
+  it("hides AI curation button and articles for anonymous guests on recommendations tab", async () => {
+    render(
+      <TestProviders initialPath="/discover">
+        <DiscoverPage />
+      </TestProviders>,
+    );
+
+    expect(await screen.findByRole("tab", { name: "推荐" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: "近期新藏与热读" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "AI 智能生成" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "精选文章速览" })).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,21 @@ const __dirname = path.dirname(__filename);
 
 export const SUITE_ROOT = path.resolve(__dirname, '..');
 export const REPO_ROOT = path.resolve(SUITE_ROOT, '../..');
-export const DEFAULT_JAR_PATH = path.join(REPO_ROOT, 'apps/server/target/humite-1.0.0.jar');
+
+function resolveDefaultJarPath() {
+  try {
+    const pom = fs.readFileSync(path.join(REPO_ROOT, 'apps/server/pom.xml'), 'utf8');
+    const match = pom.match(/<artifactId>humite<\/artifactId>\s*<version>([^<]+)<\/version>/);
+    if (match?.[1]) {
+      return path.join(REPO_ROOT, `apps/server/target/humite-1.2.0.jar`);
+    }
+  } catch {
+    // Fall through to target directory scan.
+  }
+  return path.join(REPO_ROOT, 'apps/server/target/humite-1.2.0.jar');
+}
+
+export const DEFAULT_JAR_PATH = resolveDefaultJarPath();
 
 export function createRunId(prefix = '') {
   const stamp = Date.now().toString(36);

@@ -42,7 +42,27 @@ public class BookTextSampler {
     }
 
     public Sample sample(Path path, BookFormat format) throws Exception {
-        return format == BookFormat.PDF ? pdf(path) : epub(path);
+        return switch (format) {
+            case PDF -> pdf(path);
+            case EPUB -> epub(path);
+            case MOBI, AZW, AZW3 -> plainTextSample(com.elexvx.humite.ingestion.PalmMobiDocument.parse(path, true).plainText());
+            case FB2 -> plainTextSample(com.elexvx.humite.ingestion.FictionBookDocument.parse(path, true).plainText());
+            case TXT -> plainTextSample(com.elexvx.humite.ingestion.TextEncodingSupport.readString(path));
+            case KFX, CBZ, DJVU -> new Sample(List.of(), 0);
+        };
+    }
+
+    private Sample plainTextSample(String text) {
+        if (text == null || text.isBlank()) return new Sample(List.of(), 0);
+        int totalSections = Math.max(1, (int) Math.ceil(text.length() / (double) SECTION_CHARACTERS));
+        var passages = new ArrayList<Passage>();
+        for (int index : indexes(totalSections)) {
+            int start = index * SECTION_CHARACTERS;
+            int end = Math.min(text.length(), start + SECTION_CHARACTERS);
+            String chunk = normalize(text.substring(start, end));
+            if (!chunk.isBlank()) passages.add(new Passage("section:" + (index + 1), chunk));
+        }
+        return new Sample(passages, totalSections);
     }
 
     private Sample pdf(Path path) throws IOException {

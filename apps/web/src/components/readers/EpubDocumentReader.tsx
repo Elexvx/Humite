@@ -27,6 +27,7 @@ import { epubFootnoteAnchorFromElement, extractEpubFootnoteContent, extractEpubF
 import { readerSelectionFromRect, type ReaderSelection, type TocItem } from "./types";
 import { useReaderPageLayout } from "./use-reader-page-layout";
 import { usePageTurnTransition } from "./use-page-turn-transition";
+import { sanitizeCssFontFamilyList, sanitizeCssFontUrl, sanitizeCssPrimaryFontFamilyName } from "./reader-fonts";
 
 interface Props {
   bookId: string;
@@ -54,62 +55,6 @@ function renderedContents(rendition: Rendition) {
   // epub.js 0.3 的类型声明是单个 Contents，实际管理器返回数组。
   // epub.js 0.3 declares a single Contents value, while every manager returns an array at runtime.
   return rendition.getContents() as unknown as Contents[];
-}
-
-const UNSAFE_CSS_FONT_CHARS = new Set(['"', "'", "\\", "{", "}", ";", "(", ")", "<", ">"]);
-
-function isControlChar(ch: string): boolean {
-  const code = ch.codePointAt(0) ?? 0;
-  return code <= 0x1f || code === 0x7f;
-}
-
-function stripUnsafeCssFontChars(value: string): string {
-  return [...value].filter((ch) => !isControlChar(ch) && !UNSAFE_CSS_FONT_CHARS.has(ch)).join("").trim();
-}
-
-function sanitizeCssFontFamilyToken(rawToken: string): string | null {
-  const trimmed = rawToken.trim();
-  if (!trimmed) return null;
-  const wasQuoted = (trimmed.startsWith('"') && trimmed.endsWith('"'))
-    || (trimmed.startsWith("'") && trimmed.endsWith("'"));
-  const unquoted = wasQuoted ? trimmed.slice(1, -1) : trimmed;
-  const cleaned = stripUnsafeCssFontChars(unquoted);
-  if (!cleaned) return null;
-  return wasQuoted || /\s/u.test(cleaned) ? `"${cleaned}"` : cleaned;
-}
-
-function sanitizeCssFontFamilyList(rawFontFamily: string): string {
-  const sanitized = rawFontFamily
-    .split(",")
-    .map(sanitizeCssFontFamilyToken)
-    .filter((token): token is string => Boolean(token));
-  return sanitized.join(", ") || "sans-serif";
-}
-
-function sanitizeCssPrimaryFontFamilyName(rawFontFamily: string): string | null {
-  const firstToken = rawFontFamily.split(",")[0]?.trim() ?? "";
-  const unquoted = firstToken.replace(/^["']|["']$/gu, "");
-  const cleaned = stripUnsafeCssFontChars(unquoted);
-  return cleaned || null;
-}
-
-function sanitizeCssFontUrl(rawUrl?: string): string | null {
-  if (!rawUrl) return null;
-  const trimmed = rawUrl.trim();
-  if (!trimmed || [...trimmed].some((ch) => isControlChar(ch) || /\s/u.test(ch) || UNSAFE_CSS_FONT_CHARS.has(ch))) {
-    return null;
-  }
-  if (trimmed.startsWith("//")) return null;
-  try {
-    const base = typeof window !== "undefined" ? window.location.origin : "http://localhost";
-    const parsed = new URL(trimmed, base);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:" && parsed.protocol !== "blob:") {
-      return null;
-    }
-  } catch {
-    return null;
-  }
-  return trimmed;
 }
 
 type EpubErrorState = { kind: "readFile" } | { kind: "openFormat" } | { kind: "raw"; message: string } | null;

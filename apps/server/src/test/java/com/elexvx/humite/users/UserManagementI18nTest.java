@@ -64,7 +64,7 @@ class UserManagementI18nTest {
     @Configuration
     @EnableWebSecurity
     @EnableWebMvc
-    @Import({I18nConfig.class, SecurityConfig.class, UserController.class, UserRoleController.class, ApiExceptionHandler.class,
+    @Import({I18nConfig.class, SecurityConfig.class, UserController.class, ApiExceptionHandler.class,
             HumiteMessages.class, RequestLocaleResolver.class, HumiteLocaleFilter.class, SecurityProblemWriter.class})
     static class Config {
         @Bean

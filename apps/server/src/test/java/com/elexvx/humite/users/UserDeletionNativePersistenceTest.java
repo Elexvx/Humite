@@ -210,10 +210,12 @@ class UserDeletionNativePersistenceTest {
         assertThat(Files.exists(realStorageRoot.resolve("vault").resolve(memberId.toString()).resolve(vaultStorageId.toString()))).isTrue();
         assertThat(Files.exists(realStorageRoot.resolve("articles").resolve(memberId.toString()).resolve(assetId.toString()))).isTrue();
 
-        // Owner cannot be deleted; self-deletion by admin is blocked; member deletion succeeds
+        // Owner cannot be deleted; self-deletion is blocked; non-role-manager cannot delete admin; member deletion succeeds
         assertThat(assertThrows(ApiException.class, () -> controller.delete(ownerId, () -> "owner")).code())
                 .isEqualTo("OWNER_DELETE_FORBIDDEN");
         assertThat(assertThrows(ApiException.class, () -> controller.delete(adminId, () -> "admin")).code())
+                .isEqualTo("SELF_DELETE_FORBIDDEN");
+        assertThat(assertThrows(ApiException.class, () -> controller.delete(adminId, () -> "member")).code())
                 .isEqualTo("OWNER_REQUIRED");
 
         controller.delete(memberId, () -> "owner");

@@ -393,6 +393,16 @@ class SystemUpdateServiceTest {
         assertThat(projected.updateAvailable()).isFalse();
         assertThat(projected.checkState().status()).isEqualTo(CheckStatus.UP_TO_DATE);
 
+        // Stale UP_TO_DATE in DB with running version < visibleRelease projects UPDATE_AVAILABLE
+        when(versionProvider.currentVersion()).thenReturn("1.0.0");
+        currentState.set(state(UpdateChannel.STABLE, 24, CheckStatus.UP_TO_DATE, "v1.2.0", false));
+        SystemUpdateStatusView staleUpToDate = service.status();
+        assertThat(staleUpToDate.updateAvailable()).isTrue();
+        assertThat(staleUpToDate.checkState().status()).isEqualTo(CheckStatus.UPDATE_AVAILABLE);
+
+        when(versionProvider.currentVersion()).thenReturn("1.2.0");
+        currentState.set(state(UpdateChannel.PRERELEASE, 24, CheckStatus.UPDATE_AVAILABLE, "v1.2.0", false));
+
         // dismiss rejects non-SemVer & oversized tags
         assertThatThrownBy(() -> service.dismiss("not-a-semver!", ADMIN))
                 .isInstanceOf(ApiException.class)

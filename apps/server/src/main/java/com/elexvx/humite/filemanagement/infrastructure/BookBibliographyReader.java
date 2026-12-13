@@ -45,25 +45,37 @@ public class BookBibliographyReader {
                         themaSubjects(metadata));
             }
         }
-        try (var pdf = org.apache.pdfbox.Loader.loadPDF(path.toFile())) {
-            if (pdf.isEncrypted())
+        if (format == BookFormat.PDF) {
+            try (var pdf = org.apache.pdfbox.Loader.loadPDF(path.toFile())) {
+                if (pdf.isEncrypted())
+                    throw encryptedPdf();
+                var info = pdf.getDocumentInformation();
+                String codes = info.getCustomMetadataValue("Thema");
+                return new Source(info.getSubject(),
+                        firstNonBlank(info.getCustomMetadataValue("HumiteAuthorBiography"),
+                                info.getCustomMetadataValue("SilvaeAuthorBiography")),
+                        firstNonBlank(firstNonBlank(info.getCustomMetadataValue("HumiteTableOfContents"),
+                                info.getCustomMetadataValue("SilvaeTableOfContents")), pdfContents(pdf)),
+                        com.elexvx.humite.catalog.ThemaSubjects
+                                .extract(codes == null ? List.of() : List.of(codes.split(","))));
+            } catch (InvalidPasswordException exception) {
                 throw encryptedPdf();
-            var info = pdf.getDocumentInformation();
-            String codes = info.getCustomMetadataValue("Thema");
-            return new Source(info.getSubject(),
-                    firstNonBlank(info.getCustomMetadataValue("HumiteAuthorBiography"),
-                            info.getCustomMetadataValue("SilvaeAuthorBiography")),
-                    firstNonBlank(firstNonBlank(info.getCustomMetadataValue("HumiteTableOfContents"),
-                            info.getCustomMetadataValue("SilvaeTableOfContents")), pdfContents(pdf)),
-                    com.elexvx.humite.catalog.ThemaSubjects
-                            .extract(codes == null ? List.of() : List.of(codes.split(","))));
-        } catch (InvalidPasswordException exception) {
-            throw encryptedPdf();
+            }
         }
+        if (format == BookFormat.MOBI || format == BookFormat.AZW || format == BookFormat.AZW3) {
+            var mobi = com.elexvx.humite.ingestion.PalmMobiDocument.parse(path, false);
+            return new Source(mobi.description(), null, null, List.of());
+        }
+        if (format == BookFormat.FB2) {
+            var fb2 = com.elexvx.humite.ingestion.FictionBookDocument.parse(path, true);
+            String toc = fb2.chapters().isEmpty() ? null : String.join("\n", fb2.chapters());
+            return new Source(fb2.description(), null, toc, List.of());
+        }
+        return new Source(null, null, null, List.of());
     }
 
     private static ApiException encryptedPdf() {
-        return ApiException.localized(HttpStatus.UNPROCESSABLE_ENTITY,
+        return ApiException.localized(HttpStatus.UNPROCESSABLE_CONTENT,
                 "BIBLIOGRAPHY_PDF_ENCRYPTED", "error.bibliography.pdf_encrypted");
     }
 

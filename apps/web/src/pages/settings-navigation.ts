@@ -6,6 +6,7 @@ import type { AppLocale } from "../i18n/types";
 export const settingsGroups = [
   { key: "catalog", label: "馆藏文件", sections: [
     { hash: "#catalog/library-roots", label: "书库目录", panel: "roots", permissionGroup: "书库目录", ownerOnly: false },
+    { hash: "#catalog/transfer", label: "批量导入导出", panel: "transfer", permissionGroup: "书库目录", ownerOnly: false },
     { hash: "#catalog/operations", label: "文件操作记录", panel: "operations", permissionGroup: "文件任务", ownerOnly: false },
     { hash: "#catalog/recycle-bin", label: "回收站", panel: "recycle", permissionGroup: "回收站", ownerOnly: false },
   ] },
@@ -30,6 +31,9 @@ export const settingsGroups = [
   { key: "system", label: "系统更新", sections: [
     { hash: "#system/updates", label: "系统更新", panel: "updates", permissionGroup: "系统更新", ownerOnly: false },
     { hash: "#system/about", label: "关于与版权", panel: "about", permissionGroup: null, ownerOnly: false },
+  ] },
+  { key: "advanced", label: "高级设置", sections: [
+    { hash: "#advanced", label: "高级设置", panel: "advanced", permissionGroup: "高级设置", ownerOnly: true },
   ] },
 ] as const;
 
@@ -57,10 +61,12 @@ const groupLabelKeys: Record<SettingsGroupKey, MessageKey> = {
   website: "permissions.nodes.settingsWebsiteGroup",
   services: "permissions.nodes.settingsServicesGroup",
   system: "permissions.nodes.settingsSystemGroup",
+  advanced: "permissions.nodes.settingsAdvancedGroup",
 };
 
 const sectionLabelKeys: Record<SettingsPanelKey, MessageKey> = {
   roots: "permissions.nodes.settingsRoots",
+  transfer: "permissions.nodes.settingsTransfer",
   operations: "permissions.nodes.settingsOperations",
   recycle: "permissions.nodes.settingsRecycle",
   users: "permissions.nodes.settingsUsers",
@@ -75,6 +81,7 @@ const sectionLabelKeys: Record<SettingsPanelKey, MessageKey> = {
   mail: "permissions.nodes.settingsMail",
   updates: "permissions.nodes.settingsUpdates",
   about: "permissions.nodes.settingsAbout",
+  advanced: "permissions.nodes.settingsAdvanced",
 };
 
 export function getSettingsGroups(

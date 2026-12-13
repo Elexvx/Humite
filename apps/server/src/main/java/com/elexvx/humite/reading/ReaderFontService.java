@@ -2,7 +2,9 @@ package com.elexvx.humite.reading;
 
 import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteMessages;
+import com.elexvx.humite.common.PathCleanup;
 import com.elexvx.humite.config.HumiteProperties;
 import com.elexvx.humite.users.UserRepository;
 import jakarta.annotation.PostConstruct;
@@ -17,12 +19,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.Principal;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
@@ -34,11 +36,13 @@ import org.springframework.stereotype.Service;
 // 流式接收字体，校验大小、签名及指纹，未完成上传的字体不可启用。
 // Streams fonts with size, signature and fingerprint checks; incomplete uploads cannot be enabled.
 public class ReaderFontService {
+    private static final Logger log = LoggerFactory.getLogger(ReaderFontService.class);
     private final ReaderFontRepository fonts;
     private final UserRepository users;
     private final HumiteProperties properties;
     private final AuditService audit;
     private final HumiteMessages messages;
+    private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
     private Path root;
 
     public ReaderFontService(ReaderFontRepository fonts, UserRepository users, HumiteProperties properties, AuditService audit) {
@@ -60,6 +64,15 @@ public class ReaderFontService {
         this.messages = messages != null ? messages : HumiteMessages.defaultInstance();
     }
 
+    @Autowired(required = false)
+    void setAdvancedSettings(com.elexvx.humite.users.AdvancedSettingsService advancedSettings) {
+        this.advancedSettings = advancedSettings;
+    }
+
+    private long maxFontFileSizeBytes() {
+        return advancedSettings != null ? advancedSettings.fontMaxFileSizeBytes() : properties.fonts().maxFileSize();
+    }
+
     @PostConstruct
     void prepareStorage() {
         root = Path.of(properties.fonts().storagePath()).toAbsolutePath().normalize();
@@ -79,8 +92,8 @@ public class ReaderFontService {
     public ReaderFontView create(String displayName, String kind, String filename, long sizeBytes, String licenseNote, Principal principal) {
         UUID actor = actor(principal);
         Format format = format(filename);
-        if (sizeBytes <= 0 || sizeBytes > properties.fonts().maxFileSize()) {
-            throw ApiException.localized(HttpStatus.PAYLOAD_TOO_LARGE, "FONT_SIZE_LIMIT", "error.font.size_limit");
+        if (sizeBytes <= 0 || sizeBytes > maxFontFileSizeBytes()) {
+            throw ApiException.localized(HttpStatus.CONTENT_TOO_LARGE, "FONT_SIZE_LIMIT", "error.font.size_limit");
         }
         String normalizedName = cleanName(displayName, filename);
         String normalizedKind = normalizeKind(kind);
@@ -105,10 +118,11 @@ public class ReaderFontService {
         Path target = null;
         try {
             Files.deleteIfExists(staging);
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = Digests.newSha256();
             byte[] buffer = new byte[1024 * 1024];
             byte[] signature = new byte[12];
             int signatureLength = 0;
+            long maxFontSize = maxFontFileSizeBytes();
             long written = 0;
             ensureDirectory(staging.getParent());
             try (FileChannel channel = FileChannel.open(staging, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
@@ -116,7 +130,7 @@ public class ReaderFontService {
                 while ((read = input.read(buffer)) >= 0) {
                     if (read == 0) continue;
                     written += read;
-                    if (written > font.sizeBytes() || written > properties.fonts().maxFileSize()) {
+                    if (written > font.sizeBytes() || written > maxFontSize) {
                         throw new FontUploadException("error.font.upload_exceeds_declared");
                     }
                     if (signatureLength < signature.length) {
@@ -133,7 +147,7 @@ public class ReaderFontService {
             if (written != font.sizeBytes()) throw new FontUploadException("error.font.upload_incomplete");
             Format format = Format.valueOf(font.format());
             validateSignature(format, signature, signatureLength);
-            String fingerprint = "sha256:" + HexFormat.of().formatHex(digest.digest());
+            String fingerprint = "sha256:" + Digests.sha256Hex(digest);
             var duplicate = fonts.findByFingerprint(fingerprint);
             if (duplicate.isPresent() && !duplicate.get().id().equals(id) && duplicate.get().contentPath() != null) {
                 Files.deleteIfExists(staging);
@@ -331,20 +345,11 @@ public class ReaderFontService {
     }
 
     private String fileFingerprint(Path path) throws IOException {
-        try (InputStream input = Files.newInputStream(path)) {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] buffer = new byte[1024 * 1024];
-            int read;
-            while ((read = input.read(buffer)) >= 0) if (read > 0) digest.update(buffer, 0, read);
-            return "sha256:" + HexFormat.of().formatHex(digest.digest());
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+        return Digests.sha256Prefixed(path);
     }
 
     private void deleteQuietly(Path path) {
-        if (path == null) return;
-        try { Files.deleteIfExists(path); } catch (IOException ignored) { }
+        PathCleanup.deleteQuietly(path, log);
     }
 
     private static final class FontUploadException extends RuntimeException {

@@ -200,7 +200,7 @@ class AiI18nTest {
         var assistance = new AiAssistanceService(ai, permissions, mock(BookRepository.class),
                 mock(KnowledgeTextGateway.class), mock(ArticleService.class), mock(ArticleCollectionService.class));
 
-        MockMvc assistanceMvc = MockMvcBuilders.standaloneSetup(new AiAssistanceController(assistance))
+        MockMvc assistanceMvc = MockMvcBuilders.standaloneSetup(AiController.withServices(null, null, assistance, null, null))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .addFilters(new HumiteLocaleFilter(RequestLocaleResolver.defaultInstance()))
                 .build();
@@ -217,7 +217,7 @@ class AiI18nTest {
         when(ai.generateStructured(anyString(), anyMap())).thenReturn(new AiMetadataService.StructuredResult(
                 "OpenAI", "gpt-4o-mini", new ObjectMapper().valueToTree(Map.of("text", "Polished text", "evidence", List.of()))));
         LocaleContextHolder.setLocale(Locale.ENGLISH);
-        var draftResult = assistance.assist(new AiAssistanceController.Input(
+        var draftResult = assistance.assist(new AiAssistanceService.Command(
                 AiAssistanceService.SourceType.NOTE_DRAFT, null, AiAssistanceService.Action.POLISH, null, "My draft", true), principal);
         assertEquals("Current Draft", draftResult.sourceTitle());
         assertThat(draftResult.coverage()).contains("Current draft only");
@@ -241,9 +241,9 @@ class AiI18nTest {
                 new AiMetadataService.StructuredResult("OpenAI", "gpt-4o-mini",
                         new ObjectMapper().valueToTree(Map.of("items", List.of(Map.of("value", "nor", "label", "挪威语"))))));
         LocaleContextHolder.setLocale(Locale.ENGLISH);
-        var termsEn = classification.suggestTerms(new AiMetadataTermsController.Input(
+        var termsEn = classification.suggestTerms(
                 com.elexvx.humite.catalog.terms.MetadataTermKind.LANGUAGE,
-                AiBookClassificationService.Source.BOOK, id, true), principal);
+                new AiBookSourceSupport.SourceRequest(AiBookClassificationService.Source.BOOK, id, true), principal);
         assertThat(termsEn.items()).containsExactly(new AiBookClassificationService.TermValue("no", "Norwegian"));
 
         when(texts.sample(bookFile)).thenReturn(sample, sample);
@@ -254,12 +254,12 @@ class AiI18nTest {
                         new ObjectMapper().valueToTree(Map.of("subjects", List.of(), "tags", List.of()))));
         var classificationForClassify = new AiBookClassificationService(ai, permissions, books, texts, mock(BookUploadService.class));
         var classResultEn = classificationForClassify.classify(
-                new AiBookClassificationController.Input(AiBookClassificationService.Source.BOOK, id, true), principal);
+                new AiBookSourceSupport.SourceRequest(AiBookClassificationService.Source.BOOK, id, true), principal);
         assertThat(classResultEn.coverage()).contains("1/4", "does not represent the full text");
 
         var knowledge = new AiBookKnowledgeService(ai, permissions, books, texts, mock(BookUploadService.class));
         ApiException noConsent = assertThrows(ApiException.class, () -> knowledge.generate(
-                new AiBookKnowledgeController.Input(AiBookClassificationService.Source.BOOK, id, false), principal));
+                new AiBookSourceSupport.SourceRequest(AiBookClassificationService.Source.BOOK, id, false), principal));
         assertEquals("AI_CONSENT_REQUIRED", noConsent.code());
         assertEquals("Please confirm sending sampled body text to the configured AI provider.",
                 messages.get(Locale.ENGLISH, noConsent.messageKey(), noConsent.messageArgs()));
@@ -304,9 +304,9 @@ class AiI18nTest {
                 UserStatus.ACTIVE, false, OffsetDateTime.now(), null);
         when(permissions.actor(principal)).thenReturn(member, memberZh);
         LocaleContextHolder.setLocale(Locale.ENGLISH);
-        classification.classify(new AiBookClassificationController.Input(AiBookClassificationService.Source.BOOK, id, true), principal);
+        classification.classify(new AiBookSourceSupport.SourceRequest(AiBookClassificationService.Source.BOOK, id, true), principal);
         LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-        classification.classify(new AiBookClassificationController.Input(AiBookClassificationService.Source.BOOK, id, true), principal);
+        classification.classify(new AiBookSourceSupport.SourceRequest(AiBookClassificationService.Source.BOOK, id, true), principal);
 
         ArgumentCaptor<String> prompts = ArgumentCaptor.forClass(String.class);
         verify(ai, org.mockito.Mockito.times(4)).generateStructured(prompts.capture(), anyMap());
@@ -363,16 +363,16 @@ class AiI18nTest {
                 mock(KnowledgeTextGateway.class), mock(ArticleService.class), mock(ArticleCollectionService.class));
 
         LocaleContextHolder.setLocale(Locale.ENGLISH);
-        assistance.assist(new AiAssistanceController.Input(
+        assistance.assist(new AiAssistanceService.Command(
                 AiAssistanceService.SourceType.NOTE_DRAFT, null, AiAssistanceService.Action.POLISH,
                 null, "My English draft", true), principal);
 
         LocaleContextHolder.setLocale(Locale.SIMPLIFIED_CHINESE);
-        assistance.assist(new AiAssistanceController.Input(
+        assistance.assist(new AiAssistanceService.Command(
                 AiAssistanceService.SourceType.NOTE_DRAFT, null, AiAssistanceService.Action.POLISH,
                 null, "我的中文草稿", true), principal);
 
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AiAssistanceController(assistance))
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(AiController.withServices(null, null, assistance, null, null))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .addFilters(new HumiteLocaleFilter(RequestLocaleResolver.defaultInstance()))
                 .build();

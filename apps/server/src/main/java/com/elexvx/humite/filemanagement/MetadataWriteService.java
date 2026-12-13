@@ -30,6 +30,7 @@ public class MetadataWriteService {
     private final FileVersionRepository versions;
     private final HumiteProperties properties;
     private final HumiteMessages messages;
+    private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
 
     public MetadataWriteService(BookMetadataRepository metadataRepository, FileFingerprints fingerprints,
                                 FileInspector inspector, EpubMetadataWriter epubWriter, PdfMetadataWriter pdfWriter,
@@ -57,6 +58,11 @@ public class MetadataWriteService {
         this.versions = versions;
         this.properties = properties;
         this.messages = messages == null ? HumiteMessages.defaultInstance() : messages;
+    }
+
+    @Autowired(required = false)
+    void setAdvancedSettings(com.elexvx.humite.users.AdvancedSettingsService advancedSettings) {
+        this.advancedSettings = advancedSettings;
     }
 
     // 写临时文件、验证可读并刷盘后才替换原文件；调用方数据库更新失败时仍可恢复快照。
@@ -94,9 +100,12 @@ public class MetadataWriteService {
             Files.move(snapshot, archive);
             snapshotReserved = false;
             archiveCreated = true;
+            java.time.Duration versionsRetention = advancedSettings != null
+                    ? advancedSettings.fileVersionsRetention()
+                    : properties.retention().fileVersions();
             versions.create(file.id(), root.id(), rootPath.relativize(archive).toString().replace('\\', '/'),
                     file.relativePath(), originalFingerprint, Files.size(archive), "METADATA_WRITE", actorId,
-                    OffsetDateTime.now().plus(properties.retention().fileVersions()));
+                    OffsetDateTime.now().plus(versionsRetention));
         } catch (Exception exception) {
             if (snapshotReserved) Files.deleteIfExists(snapshot);
             if (archiveCreated) Files.deleteIfExists(archive);

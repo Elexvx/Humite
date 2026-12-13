@@ -45,6 +45,25 @@ export function UpgradeProgressPanel(props: {
   } = props;
   const { t } = useI18n();
 
+  if (currentJob.status === "SUCCEEDED") {
+    return (
+      <Alert
+        severity="success"
+        action={
+          <Button size="small" variant="contained" onClick={() => window.location.reload()}>
+            {t("settings.updates.upgrade.reloadNow")}
+          </Button>
+        }
+      >
+        {reconnectedReady
+          ? t("settings.updates.upgrade.reconnectedReload")
+          : t("settings.updates.upgrade.succeededBanner", {
+            version: currentJob.targetVersion || currentJob.targetTag,
+          })}
+      </Alert>
+    );
+  }
+
   return (
     <Stack
       spacing={1.5}
@@ -98,7 +117,7 @@ export function UpgradeProgressPanel(props: {
         <Alert severity="warning">{t("settings.updates.upgrade.reconnectTimeout")}</Alert>
       )}
 
-      {(currentJob.status === "SUCCEEDED" || (reconnectedReady && currentJob.status !== "FAILED")) && (
+      {reconnectedReady && currentJob.status !== "FAILED" && (
         <Alert
           severity="success"
           action={
@@ -107,11 +126,7 @@ export function UpgradeProgressPanel(props: {
             </Button>
           }
         >
-          {reconnectedReady
-            ? t("settings.updates.upgrade.reconnectedReload")
-            : t("settings.updates.upgrade.succeededBanner", {
-              version: currentJob.targetVersion || currentJob.targetTag,
-            })}
+          {t("settings.updates.upgrade.reconnectedReload")}
         </Alert>
       )}
 
