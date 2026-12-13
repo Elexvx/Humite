@@ -1,9 +1,7 @@
 name: Docker
 
 on:
-  pull_request:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -12,58 +10,7 @@ permissions:
   packages: write
 
 jobs:
-  verify-web:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm test
-
-  verify-server:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_DB: humite_test
-          POSTGRES_USER: humite
-          POSTGRES_PASSWORD: humite-ci-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U humite -d humite_test"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-      - name: Checkstyle and run backend tests
-        env:
-          HUMITE_NATIVE_TEST_URL: jdbc:postgresql://localhost:5432/humite_test
-          HUMITE_NATIVE_TEST_USER: humite
-          HUMITE_NATIVE_TEST_PASSWORD: humite-ci-password
-        run: ./apps/server/mvnw -f apps/server/pom.xml checkstyle:check test
-
   image:
-    needs: [verify-web, verify-server]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -146,7 +93,6 @@ jobs:
           fi
 
   package-fpk:
-    needs: [verify-web, verify-server]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

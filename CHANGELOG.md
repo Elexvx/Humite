@@ -2,6 +2,13 @@
 
 本文件记录 Humite 每个正式版本的更新内容。所有版本号遵循 [SemVer](https://semver.org/) 规范。
 
+## v1.2.2 (2026-12-14)
+
+### 构建与发布加速 (Build & Release Optimization)
+- **打包流水线与测试解耦**：移除 [docker.yml](.github/workflows/docker.yml) 中的 `verify-web` 与 `verify-server` 测试任务，仅在 `v*` 标签推送及手动触发时执行纯打包与发布（多架构 Docker 镜像 + 飞牛 `.fpk` + Release）；所有测试统一在本地提交前执行。
+- **单次原生交叉编译多架构镜像**：在 [humite.Dockerfile](docker/humite.Dockerfile) 的 `web-build` 与 `server-build` 阶段启用 `--platform=$BUILDPLATFORM`，避免在 QEMU 模拟的 `linux/arm64` 环境下重复编译前端产物与 Spring Boot JAR，大幅缩短镜像构建耗时。
+- **适配 Node.js 26 官方镜像**：由于 Node.js 26 移除了内置 `corepack`，改为在 Docker 构建中读取 `package.json` 的 `packageManager` 字段直接通过 `npm install -g` 安装对应版本 `pnpm`。
+
 ## v1.2.1 (2026-12-14)
 
 ### 工程与运行时升级 (Tooling & Runtime)

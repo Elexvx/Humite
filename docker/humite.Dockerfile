@@ -1,10 +1,11 @@
-FROM node:26-bookworm-slim AS web-build
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS web-build
 WORKDIR /workspace
 ARG VITE_DEMO_MODE=false
 ENV VITE_DEMO_MODE=${VITE_DEMO_MODE}
-RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-RUN node -p 'require("./package.json").version || ""' > /tmp/package-version
+RUN node -p 'require("./package.json").version || ""' > /tmp/package-version \
+    && PNPM_SPEC="$(node -p 'require("./package.json").packageManager || "pnpm@10"')" \
+    && npm install -g "${PNPM_SPEC}"
 COPY apps/web/package.json apps/web/package.json
 RUN pnpm install --frozen-lockfile
 COPY apps/web apps/web
@@ -12,7 +13,7 @@ COPY apps/server/src/main/resources/role-permissions.json apps/server/src/main/r
 COPY apps/server/src/main/resources/catalog apps/server/src/main/resources/catalog
 RUN pnpm build
 
-FROM eclipse-temurin:21-jdk-noble AS server-build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-noble AS server-build
 WORKDIR /workspace
 COPY apps/server apps/server
 COPY docs/openapi docs/openapi
