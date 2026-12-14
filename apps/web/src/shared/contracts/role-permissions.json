@@ -1,0 +1,893 @@
+[
+  {
+    "code": "library.view",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "全部藏书与书籍详情",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+      "GUEST"
+    ],
+    "requires": []
+  },
+  {
+    "code": "library.query",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "查询书籍目录",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+      "GUEST"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "library.download",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "下载原书文件",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "library.overview",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "阅读概览",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "library.upload",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "上传书籍",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "library.edit",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "编辑书目、封面与公开状态",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "library.organize",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "管理书籍分类",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "library.files",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "重命名与写回文件",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "library.trash",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "删除书籍到回收站",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "reader.read",
+    "groupKey": "reader",
+    "group": "阅读器",
+    "label": "阅读书籍与保存个人进度",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+      "GUEST"
+    ],
+    "requires": [
+      "library.details.view"
+    ]
+  },
+  {
+    "code": "reader.annotate",
+    "groupKey": "reader",
+    "group": "阅读器",
+    "label": "创建、删除个人书籍批注与书签",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "reader.read"
+    ]
+  },
+  {
+    "code": "knowledge.view",
+    "groupKey": "knowledge",
+    "group": "知识图谱",
+    "label": "查看书籍知识图谱",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "knowledge.generate",
+    "groupKey": "knowledge",
+    "group": "知识图谱",
+    "label": "分析书籍正文",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "knowledge.view"
+    ]
+  },
+  {
+    "code": "virtual.view",
+    "groupKey": "virtualLibrary",
+    "group": "3D 书库",
+    "label": "访问3D 书库",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+      "GUEST"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "articles.view",
+    "groupKey": "articles",
+    "group": "文章",
+    "label": "查看和阅读文章",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": []
+  },
+  {
+    "code": "articles.edit",
+    "groupKey": "articles",
+    "group": "文章",
+    "label": "采集、创建、编辑和删除文章",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "articles.view"
+    ]
+  },
+  {
+    "code": "articles.collections.edit",
+    "groupKey": "articles",
+    "group": "文章",
+    "label": "管理自己的合集及其中的文章",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "articles.collections.view"
+    ]
+  },
+  {
+    "code": "booklists.view",
+    "groupKey": "booklists",
+    "group": "书单",
+    "label": "查看书单",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+      "GUEST"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "booklists.edit",
+    "groupKey": "booklists",
+    "group": "书单",
+    "label": "管理自己的书单",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "booklists.view"
+    ]
+  },
+  {
+    "code": "notes.view",
+    "groupKey": "notes",
+    "group": "阅读笔记",
+    "label": "查看自己的批注、书评与随笔",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": []
+  },
+  {
+    "code": "notes.edit",
+    "groupKey": "notes",
+    "group": "阅读笔记",
+    "label": "撰写和编辑自己的书评、随笔",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "notes.posts.view"
+    ]
+  },
+  {
+    "code": "vault.use",
+    "groupKey": "vault",
+    "group": "加密书库",
+    "label": "访问自己的加密书库",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": []
+  },
+  {
+    "code": "vault.read",
+    "groupKey": "vault",
+    "group": "加密书库",
+    "label": "浏览和阅读自己的加密书籍",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "vault.use"
+    ]
+  },
+  {
+    "code": "vault.upload",
+    "groupKey": "vault",
+    "group": "加密书库",
+    "label": "上传加密书籍",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "vault.use"
+    ]
+  },
+  {
+    "code": "vault.delete",
+    "groupKey": "vault",
+    "group": "加密书库",
+    "label": "删除自己的加密书籍",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "vault.use"
+    ]
+  },
+  {
+    "code": "settings.roots.view",
+    "groupKey": "settingsRoots",
+    "group": "书库目录",
+    "label": "访问书库目录",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.roots.edit",
+    "groupKey": "settingsRoots",
+    "group": "书库目录",
+    "label": "扫描与管理书库目录",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.roots.view"
+    ]
+  },
+  {
+    "code": "settings.operations.view",
+    "groupKey": "settingsOperations",
+    "group": "文件任务",
+    "label": "查看文件操作记录",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.recycle.view",
+    "groupKey": "settingsRecycle",
+    "group": "回收站",
+    "label": "访问回收站",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.recycle.restore",
+    "groupKey": "settingsRecycle",
+    "group": "回收站",
+    "label": "恢复书籍",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.recycle.view"
+    ]
+  },
+  {
+    "code": "settings.recycle.purge",
+    "groupKey": "settingsRecycle",
+    "group": "回收站",
+    "label": "永久清理文件",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.recycle.view"
+    ]
+  },
+  {
+    "code": "settings.users.view",
+    "groupKey": "settingsUsers",
+    "group": "用户管理",
+    "label": "访问用户列表",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.users.create",
+    "groupKey": "settingsUsers",
+    "group": "用户管理",
+    "label": "创建成员账户",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.users.view"
+    ]
+  },
+  {
+    "code": "settings.users.manage",
+    "groupKey": "settingsUsers",
+    "group": "用户管理",
+    "label": "管理成员状态、重置凭据、撤销会话与删除账户",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.users.view"
+    ]
+  },
+  {
+    "code": "settings.sessions.view",
+    "groupKey": "settingsSessions",
+    "group": "在线会话",
+    "label": "查看登录会话",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.sessions.revoke",
+    "groupKey": "settingsSessions",
+    "group": "在线会话",
+    "label": "让成员退出所有登录会话",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.sessions.view"
+    ]
+  },
+  {
+    "code": "settings.logs.view",
+    "groupKey": "settingsLogs",
+    "group": "登录日志",
+    "label": "访问登录日志",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.security.view",
+    "groupKey": "settingsSecurity",
+    "group": "安全设置",
+    "label": "访问安全设置",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.security.edit",
+    "groupKey": "settingsSecurity",
+    "group": "安全设置",
+    "label": "修改注册、密码与会话策略",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.security.view"
+    ]
+  },
+  {
+    "code": "settings.fonts.view",
+    "groupKey": "settingsFonts",
+    "group": "阅读字体",
+    "label": "访问阅读字体管理",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.fonts.edit",
+    "groupKey": "settingsFonts",
+    "group": "阅读字体",
+    "label": "上传和管理阅读字体",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.fonts.view"
+    ]
+  },
+  {
+    "code": "settings.ai.view",
+    "groupKey": "settingsAi",
+    "group": "AI 服务",
+    "label": "访问AI 服务配置",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.ai.edit",
+    "groupKey": "settingsAi",
+    "group": "AI 服务",
+    "label": "修改 AI 服务配置",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.ai.view"
+    ]
+  },
+  {
+    "code": "settings.site.view",
+    "groupKey": "settingsSite",
+    "group": "网站设置",
+    "label": "访问网站设置",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.site.edit",
+    "groupKey": "settingsSite",
+    "group": "网站设置",
+    "label": "修改网站配置",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.site.view"
+    ]
+  },
+  {
+    "code": "settings.advanced.view",
+    "groupKey": "settingsAdvanced",
+    "group": "高级设置",
+    "label": "访问高级设置",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.advanced.edit",
+    "groupKey": "settingsAdvanced",
+    "group": "高级设置",
+    "label": "修改高级设置",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.advanced.view"
+    ]
+  },
+  {
+    "code": "settings.mail.view",
+    "groupKey": "settingsMail",
+    "group": "邮件服务",
+    "label": "访问邮件服务",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.mail.edit",
+    "groupKey": "settingsMail",
+    "group": "邮件服务",
+    "label": "修改 SMTP 与发送配置测试邮件",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.mail.view"
+    ]
+  },
+  {
+    "code": "roles.manage",
+    "groupKey": "roles",
+    "group": "角色权限",
+    "label": "配置角色权限与调整用户角色",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "library.details.view",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "访问书籍详情",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+      "GUEST"
+    ],
+    "requires": [
+      "library.view"
+    ]
+  },
+  {
+    "code": "library.search.view",
+    "groupKey": "library",
+    "group": "藏书楼",
+    "label": "搜索书籍目录",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+      "GUEST"
+    ],
+    "requires": []
+  },
+  {
+    "code": "booklists.details.view",
+    "groupKey": "booklists",
+    "group": "书单",
+    "label": "访问书单详情",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+      "GUEST"
+    ],
+    "requires": [
+      "booklists.view"
+    ]
+  },
+  {
+    "code": "articles.read",
+    "groupKey": "articles",
+    "group": "文章",
+    "label": "阅读文章",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "articles.view"
+    ]
+  },
+  {
+    "code": "articles.annotate",
+    "groupKey": "articles",
+    "group": "文章",
+    "label": "创建和删除个人文章批注与书签",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "articles.read"
+    ]
+  },
+  {
+    "code": "articles.collections.view",
+    "groupKey": "articles",
+    "group": "文章",
+    "label": "查看合集",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": []
+  },
+  {
+    "code": "articles.collections.details.view",
+    "groupKey": "articles",
+    "group": "文章",
+    "label": "查看合集详情",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "articles.collections.view"
+    ]
+  },
+  {
+    "code": "notes.books.view",
+    "groupKey": "notes",
+    "group": "阅读笔记",
+    "label": "查看书籍笔记",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "notes.view"
+    ]
+  },
+  {
+    "code": "notes.articles.view",
+    "groupKey": "notes",
+    "group": "阅读笔记",
+    "label": "查看文章笔记",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "notes.view"
+    ]
+  },
+  {
+    "code": "notes.posts.view",
+    "groupKey": "notes",
+    "group": "阅读笔记",
+    "label": "查看读书帖子",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN",
+      "MEMBER"
+    ],
+    "requires": [
+      "notes.view"
+    ]
+  },
+  {
+    "code": "settings.metadata.view",
+    "groupKey": "settingsAi",
+    "group": "AI 服务",
+    "label": "访问元数据来源设置",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.metadata.edit",
+    "groupKey": "settingsAi",
+    "group": "AI 服务",
+    "label": "修改元数据来源设置",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.metadata.view"
+    ]
+  },
+  {
+    "code": "settings.updates.view",
+    "groupKey": "settingsUpdates",
+    "group": "系统更新",
+    "label": "访问系统更新",
+    "kind": "page",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": []
+  },
+  {
+    "code": "settings.updates.manage",
+    "groupKey": "settingsUpdates",
+    "group": "系统更新",
+    "label": "管理系统更新",
+    "kind": "action",
+    "roles": [
+      "OWNER",
+      "ADMIN"
+    ],
+    "requires": [
+      "settings.updates.view"
+    ]
+  }
+]

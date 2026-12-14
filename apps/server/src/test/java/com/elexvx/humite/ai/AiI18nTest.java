@@ -198,7 +198,7 @@ class AiI18nTest {
         when(permissions.snapshot(principal)).thenReturn(new RolePermissionService.Snapshot(UserRole.MEMBER, 1L, Set.of("notes.edit")));
 
         var assistance = new AiAssistanceService(ai, permissions, mock(BookRepository.class),
-                mock(KnowledgeTextGateway.class), mock(ArticleService.class), mock(ArticleCollectionService.class));
+                mock(KnowledgeTextGateway.class));
 
         MockMvc assistanceMvc = MockMvcBuilders.standaloneSetup(AiController.withServices(null, null, assistance, null, null))
                 .setControllerAdvice(new ApiExceptionHandler())
@@ -360,7 +360,7 @@ class AiI18nTest {
                 new RolePermissionService.Snapshot(UserRole.MEMBER, 1L, Set.of("notes.edit", "library.edit")));
 
         var assistance = new AiAssistanceService(ai, permissions, mock(BookRepository.class),
-                mock(KnowledgeTextGateway.class), mock(ArticleService.class), mock(ArticleCollectionService.class));
+                mock(KnowledgeTextGateway.class));
 
         LocaleContextHolder.setLocale(Locale.ENGLISH);
         assistance.assist(new AiAssistanceService.Command(

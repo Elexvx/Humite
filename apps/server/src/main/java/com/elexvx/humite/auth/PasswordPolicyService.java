@@ -3,6 +3,7 @@ package com.elexvx.humite.auth;
 import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
+import com.elexvx.humite.users.TemporaryPasswordPort;
 import com.elexvx.humite.users.UserRepository;
 import com.elexvx.humite.users.UserRole;
 import jakarta.validation.constraints.*;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class PasswordPolicyService {
+public class PasswordPolicyService implements TemporaryPasswordPort {
     public static final int MAX_PASSWORD_LENGTH = 64;
 
     private final DSLContext db;

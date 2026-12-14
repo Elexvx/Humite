@@ -124,12 +124,23 @@ public class SecurityConfig {
                     securityHeaderWriters().forEach(headers::addHeaderWriter);
                 })
                 .exceptionHandling(errors -> errors
-                        .accessDeniedHandler((request, response, exception) -> problemWriter.write(
-                                response,
-                                HttpStatus.FORBIDDEN,
-                                "ACCESS_DENIED",
-                                "error.title.forbidden",
-                                "error.security.access_denied"))
+                        .accessDeniedHandler((request, response, exception) -> {
+                            if (exception instanceof org.springframework.security.web.csrf.CsrfException) {
+                                problemWriter.write(
+                                        response,
+                                        HttpStatus.FORBIDDEN,
+                                        "CSRF_INVALID",
+                                        "error.title.forbidden",
+                                        "error.security.csrf_invalid");
+                                return;
+                            }
+                            problemWriter.write(
+                                    response,
+                                    HttpStatus.FORBIDDEN,
+                                    "ACCESS_DENIED",
+                                    "error.title.forbidden",
+                                    "error.security.access_denied");
+                        })
                         .authenticationEntryPoint((request, response, exception) -> problemWriter.write(
                                 response,
                                 HttpStatus.UNAUTHORIZED,

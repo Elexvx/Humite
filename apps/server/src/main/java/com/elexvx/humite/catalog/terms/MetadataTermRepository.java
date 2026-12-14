@@ -121,13 +121,13 @@ public class MetadataTermRepository {
                     row.get("value", String.class), row.get("label", String.class)));
             case SERIES -> dsl.fetchOptional("""
                     select id, name as value from series
-                     where lower(btrim(regexp_replace(normalize(name, NFKC), '[[:space:]]+', ' ', 'g'))) = ?
+                     where humite_normalized_term_name(name) = ?
                      order by id limit 1
                     """, key).map(row -> new MetadataTerm(row.get("id", UUID.class).toString(), kind,
                     row.get("value", String.class), row.get("value", String.class)));
             case TAG -> dsl.fetchOptional("""
                     select id, name as value from tags
-                     where lower(btrim(regexp_replace(normalize(name, NFKC), '[[:space:]]+', ' ', 'g'))) = ?
+                     where humite_normalized_term_name(name) = ?
                      order by id limit 1
                     """, key).map(row -> new MetadataTerm(row.get("id", UUID.class).toString(), kind,
                     row.get("value", String.class), row.get("value", String.class)));

@@ -1,9 +1,10 @@
 // 统一阅读字体、偏好默认值与存储解析；不可用设置回退到可用预设。
 // Centralizes reader fonts, preference defaults and storage parsing with fallbacks for unavailable settings.
-import type { ReaderFont, ReaderFontKind } from "../../domain/types";
+import type { ReaderFont, ReaderFontKind, ReaderTheme } from "../../domain/types";
 import { tokens } from "../../theme/tokens";
 
-export type ReaderTheme = "PAPER" | "WHITE" | "NIGHT";
+export { PRESET_READER_FONTS } from "../../domain/preset-reader-fonts";
+export type { ReaderTheme } from "../../domain/types";
 
 export interface ReaderSettings {
   fontId: string;
@@ -18,97 +19,6 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   pageTurnEnabled: true,
   theme: "PAPER",
 };
-
-export const PRESET_READER_FONTS: ReaderFont[] = [
-  {
-    id: "source-han-sans-sc",
-    displayName: "思源黑体",
-    familyName: "Source Han Sans SC",
-    kind: "SANS",
-    source: "PRESET",
-    status: "ENABLED",
-    format: "WOFF2",
-    contentUrl: "/fonts/source-han-sans-sc-regular.woff2",
-    licenseNote: "SIL Open Font License 1.1 · Adobe Source Han Sans",
-  },
-  {
-    id: "lxgw-wenkai-screen",
-    displayName: "霞鹜文楷",
-    familyName: "LXGW WenKai Screen",
-    kind: "SERIF",
-    source: "PRESET",
-    status: "ENABLED",
-    format: "WOFF2",
-    contentUrl: "/fonts/lxgw-wenkai-screen/font.css",
-    licenseNote: "SIL Open Font License 1.1 · LXGW WenKai Screen",
-  },
-  {
-    id: "zhuque-fangsong",
-    displayName: "朱雀仿宋",
-    familyName: "Zhuque Fangsong",
-    kind: "SERIF",
-    source: "PRESET",
-    status: "ENABLED",
-    format: "WOFF2",
-    contentUrl: "/fonts/zhuque-fangsong/zhuque-fangsong.css",
-    licenseNote: "SIL Open Font License 1.1 · TrionesType Zhuque Fangsong",
-  },
-  {
-    id: "noto-serif-sc",
-    displayName: "Noto 宋体",
-    familyName: "Noto Serif SC",
-    kind: "SERIF",
-    source: "PRESET",
-    status: "ENABLED",
-    format: "WOFF2",
-    contentUrl: "/fonts/noto-fonts.css",
-    licenseNote: "SIL Open Font License 1.1 · Google Noto Serif CJK",
-  },
-  {
-    id: "noto-sans-sc",
-    displayName: "Noto 黑体",
-    familyName: "Noto Sans SC",
-    kind: "SANS",
-    source: "PRESET",
-    status: "ENABLED",
-    format: "WOFF2",
-    contentUrl: "/fonts/noto-fonts.css",
-    licenseNote: "SIL Open Font License 1.1 · Google Noto Sans CJK",
-  },
-  {
-    id: "literata",
-    displayName: "Literata",
-    familyName: "Literata",
-    kind: "SERIF",
-    source: "PRESET",
-    status: "ENABLED",
-    format: "WOFF2",
-    contentUrl: "/fonts/latin/literata-latin-400-normal.woff2",
-    licenseNote: "SIL Open Font License 1.1 · Google Fonts Literata",
-  },
-  {
-    id: "eb-garamond",
-    displayName: "EB Garamond",
-    familyName: "EB Garamond",
-    kind: "SERIF",
-    source: "PRESET",
-    status: "ENABLED",
-    format: "WOFF2",
-    contentUrl: "/fonts/latin/eb-garamond-latin-400-normal.woff2",
-    licenseNote: "SIL Open Font License 1.1 · Octavio Pardo EB Garamond",
-  },
-  {
-    id: "inter",
-    displayName: "Inter",
-    familyName: "Inter",
-    kind: "SANS",
-    source: "PRESET",
-    status: "ENABLED",
-    format: "WOFF2",
-    contentUrl: "/fonts/latin/inter-latin-400-normal.woff2",
-    licenseNote: "SIL Open Font License 1.1 · Rasmus Andersson Inter",
-  },
-];
 
 const PRESET_FONT_NAME_KEYS = {
   "source-han-sans-sc": "settings.fonts.presetNames.sourceHanSansSc",

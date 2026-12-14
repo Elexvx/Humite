@@ -2,8 +2,6 @@ package com.elexvx.humite.catalog;
 
 import com.elexvx.humite.catalog.knowledge.KnowledgeRepository;
 import com.elexvx.humite.common.ApiException;
-import com.elexvx.humite.filemanagement.infrastructure.BookBibliographyReader;
-import com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,23 +23,23 @@ public class PublicBookMetadataService {
     private final DisplayCatalogService display;
     private final BookMetadataRepository metadata;
     private final BookRepository books;
-    private final KnowledgeTextGateway source;
+    private final CatalogBookTextPort source;
     private final KnowledgeRepository knowledge;
 
     public PublicBookMetadataService(DisplayCatalogService display, BookMetadataRepository metadata,
-                                     BookRepository books, KnowledgeTextGateway source) {
+                                     BookRepository books, CatalogBookTextPort source) {
         this(display, metadata, books, source, (KnowledgeRepository) null);
     }
 
     @Autowired
     public PublicBookMetadataService(DisplayCatalogService display, BookMetadataRepository metadata,
-                                     BookRepository books, KnowledgeTextGateway source,
+                                     BookRepository books, CatalogBookTextPort source,
                                      ObjectProvider<KnowledgeRepository> knowledgeProvider) {
         this(display, metadata, books, source, knowledgeProvider == null ? null : knowledgeProvider.getIfAvailable());
     }
 
     private PublicBookMetadataService(DisplayCatalogService display, BookMetadataRepository metadata,
-                                      BookRepository books, KnowledgeTextGateway source,
+                                      BookRepository books, CatalogBookTextPort source,
                                       KnowledgeRepository knowledge) {
         this.display = display;
         this.metadata = metadata;
@@ -52,7 +50,8 @@ public class PublicBookMetadataService {
 
     public PublicMetadata metadata(UUID bookId) {
         var publicBook = display.findPublic(bookId);
-        var value = metadata.find(bookId).orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found"));
+        var value = metadata.find(bookId)
+                .orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found"));
         var publicSources = new LinkedHashMap<String, String>();
         value.sources().forEach((field, origin) -> {
             if (field != null && origin != null && SOURCE_FIELDS.contains(field) && SOURCE_VALUES.contains(origin)) {
@@ -81,10 +80,10 @@ public class PublicBookMetadataService {
                 value.tableOfContents(), knowledgeTerms == null ? List.of() : knowledgeTerms);
     }
 
-    public BookBibliographyReader.Source bibliography(UUID bookId) throws Exception {
+    public BibliographySourceView bibliography(UUID bookId) throws Exception {
         display.findPublic(bookId);
-        var file = books.findPreferredFile(bookId).orElseThrow(() -> ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.catalog.book_file_unavailable"));
-        // The shared gateway enforces managed roots, read leases and before/after fingerprints.
+        var file = books.findPreferredFile(bookId)
+                .orElseThrow(() -> ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.catalog.book_file_unavailable"));
         return source.bibliography(file);
     }
 

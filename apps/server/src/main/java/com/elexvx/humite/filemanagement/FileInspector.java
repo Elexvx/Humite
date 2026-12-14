@@ -3,6 +3,10 @@ package com.elexvx.humite.filemanagement;
 import com.elexvx.humite.catalog.BookFormat;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.common.LocalizedMessageException;
+import com.elexvx.humite.filemanagement.formats.ComicArchiveDocument;
+import com.elexvx.humite.filemanagement.formats.FictionBookDocument;
+import com.elexvx.humite.filemanagement.formats.PalmMobiDocument;
+import com.elexvx.humite.filemanagement.formats.TextEncodingSupport;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -174,7 +178,7 @@ public class FileInspector {
     }
 
     private Inspection inspectMobi(Path path) throws IOException {
-        var parsed = com.elexvx.humite.ingestion.PalmMobiDocument.parse(path, false);
+        var parsed = PalmMobiDocument.parse(path, false);
         return new Inspection(parsed.valid(), parsed.encrypted(), parsed.drmProtected(), false);
     }
 
@@ -193,7 +197,7 @@ public class FileInspector {
 
     private Inspection inspectFb2(Path path) throws IOException {
         try {
-            com.elexvx.humite.ingestion.FictionBookDocument.parse(path, false);
+            FictionBookDocument.parse(path, false);
             return new Inspection(true, false, false, false);
         } catch (IOException exception) {
             return new Inspection(false, false, false, false);
@@ -201,12 +205,12 @@ public class FileInspector {
     }
 
     private Inspection inspectTxt(Path path) throws IOException {
-        return new Inspection(com.elexvx.humite.ingestion.TextEncodingSupport.isReadableText(path), false, false, false);
+        return new Inspection(TextEncodingSupport.isReadableText(path), false, false, false);
     }
 
     private Inspection inspectCbz(Path path) throws IOException {
         try {
-            var parsed = com.elexvx.humite.ingestion.ComicArchiveDocument.inspectAndExtract(path, false);
+            var parsed = ComicArchiveDocument.inspectAndExtract(path, false);
             return new Inspection(!parsed.imageEntries().isEmpty(), false, false, false);
         } catch (IOException exception) {
             return new Inspection(false, false, false, false);

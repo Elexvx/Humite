@@ -70,6 +70,7 @@ const errors = {
   sessionUserChanged: "登录用户已变化，进度保留待原用户登录后同步。",
   fingerprintAborted: "文件校验已中止",
   fingerprintFailed: "文件校验失败",
+  invalidBookIdentifier: "书号类型和编号必须同时填写",
   page: {
     ariaLabel: "错误页面",
     connectionFallbackReason: "暂时无法连接书库服务，请稍后重试。",

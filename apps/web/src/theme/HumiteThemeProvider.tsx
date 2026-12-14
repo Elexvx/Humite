@@ -10,7 +10,7 @@ import { ConfirmationProvider } from "../ui/confirmations";
 import { ConfigProvider } from "../ui/antd";
 import { CssBaseline, UiThemeProvider } from "../ui/primitives";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type PropsWithChildren } from "react";
-import type { ReaderTheme } from "../components/readers/reader-fonts";
+import type { ReaderTheme } from "../domain/types";
 import { humiteThemeOptions, createAntdTheme, createHumiteTheme } from "./theme";
 import { readLocalPreference, removeLocalPreference, saveLocalPreference } from "../utils/local-preferences";
 import { dayjsLocaleFor } from "../i18n/format";

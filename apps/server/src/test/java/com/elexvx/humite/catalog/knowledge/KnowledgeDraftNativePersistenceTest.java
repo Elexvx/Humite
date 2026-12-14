@@ -2,7 +2,6 @@ package com.elexvx.humite.catalog.knowledge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.elexvx.humite.ai.AiMetadataService;
 import com.elexvx.humite.catalog.BookFile;
 import com.elexvx.humite.catalog.BookFileStatus;
 import com.elexvx.humite.catalog.BookFormat;
@@ -54,7 +53,7 @@ class KnowledgeDraftNativePersistenceTest {
                     BookFile file = new BookFile(fileId, bookId, rootId, "测试作者/知识测试.epub", BookFormat.EPUB,
                             BookFileStatus.AVAILABLE, 100, OffsetDateTime.now(), fingerprint, false, false, false);
                     var repository = new KnowledgeRepository(db, new ObjectMapper());
-                    var points = List.of(new AiMetadataService.KnowledgePoint("认知偏差",
+                    var points = List.of(new KnowledgePoint("认知偏差",
                             "认知偏差会影响人们处理信息时的判断和决策。", "chapter:1"));
 
                     repository.saveSelected(file, points, 2, 9);

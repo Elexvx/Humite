@@ -48,7 +48,7 @@ class ArticleReadingAnnotationPermissionTest {
         var permissions = new RolePermissionService(db, users, mock(AuditService.class));
         Principal principal = () -> "member";
         var service = new ArticleService(db, users, (PublicWebFetcher) null, (PrivateContentStore) null,
-                (AiMetadataService) null, new ObjectMapper(), permissions);
+                new ObjectMapper(), permissions);
 
         assertThatThrownBy(() -> service.reading(ARTICLE_ID,
                 "{\"progress\":0.2,\"annotations\":[{\"id\":\"bookmark-1\"}]}", 1, principal))

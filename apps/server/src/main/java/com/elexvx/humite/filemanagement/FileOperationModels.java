@@ -1,5 +1,6 @@
 package com.elexvx.humite.filemanagement;
 
+import com.elexvx.humite.catalog.MetadataFileOperationPort;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
@@ -25,7 +26,8 @@ public final class FileOperationModels {
 
     public record VersionRestorePreviewRequest(@NotNull String expectedFingerprint) {}
 
-    public record FileConflict(String code, String message, String path) {}
+    public record FileConflict(String code, String message, String path)
+            implements MetadataFileOperationPort.ConflictView {}
 
     public record Preview(
             UUID previewToken,
@@ -36,7 +38,7 @@ public final class FileOperationModels {
             String expectedFingerprint,
             OffsetDateTime expiresAt,
             List<FileConflict> conflicts,
-            List<String> warnings) {}
+            List<String> warnings) implements MetadataFileOperationPort.PreviewView {}
 
     public record Operation(
             UUID id,
@@ -47,11 +49,10 @@ public final class FileOperationModels {
             OffsetDateTime createdAt,
             String stage,
             String errorCode,
-            String errorDetail) {}
+            String errorDetail) implements MetadataFileOperationPort.OperationView {}
 
     public record FileVersionList(List<FileVersionView> items) {}
 
     public record FileVersionView(UUID id, String sourcePath, String fingerprint, long sizeBytes, String reason,
                                   OffsetDateTime createdAt, OffsetDateTime expiresAt, OffsetDateTime restoredAt) {}
-
 }

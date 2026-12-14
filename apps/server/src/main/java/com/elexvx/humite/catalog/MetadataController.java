@@ -2,18 +2,13 @@ package com.elexvx.humite.catalog;
 
 import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.catalog.BookMetadataRepository.MetadataPatch;
+import com.elexvx.humite.catalog.MetadataFileOperationPort.ConflictView;
+import com.elexvx.humite.catalog.MetadataFileOperationPort.OperationView;
+import com.elexvx.humite.catalog.MetadataFileOperationPort.PreviewView;
+import com.elexvx.humite.catalog.MetadataFileOperationPort.SimpleConflict;
 import com.elexvx.humite.catalog.knowledge.KnowledgeDraft;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
-import com.elexvx.humite.filemanagement.BookTitleFilename;
-import com.elexvx.humite.filemanagement.FileOperationModels.ExecuteRequest;
-import com.elexvx.humite.filemanagement.FileOperationModels.FileConflict;
-import com.elexvx.humite.filemanagement.FileOperationModels.Operation;
-import com.elexvx.humite.filemanagement.FileOperationModels.Preview;
-import com.elexvx.humite.filemanagement.FileOperationModels.PreviewRequest;
-import com.elexvx.humite.filemanagement.FileOperationService;
-import com.elexvx.humite.filemanagement.FileOperationType;
-import com.elexvx.humite.filemanagement.PathPolicy;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -51,46 +46,47 @@ public class MetadataController {
     private final BookMetadataRepository metadata;
     private final MetadataEditingService editing;
     private final BookRepository books;
-    private final FileOperationService fileOperations;
+    private final MetadataFileOperationPort fileOperations;
     private final BookCoverService covers;
-    private final com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway source;
-    private final PathPolicy pathPolicy;
+    private final CatalogBookTextPort source;
     private final BookStatusService bookStatus;
     private final HumiteMessages messages;
     private final RolePermissionService permissions;
 
-    public MetadataController(BookMetadataRepository metadata, BookRepository books, FileOperationService fileOperations,
+    public MetadataController(BookMetadataRepository metadata, BookRepository books,
+                              MetadataFileOperationPort fileOperations,
                               BookCoverService covers, MetadataEditingService editing,
-                              com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway source) {
-        this(metadata, books, fileOperations, covers, editing, source, new PathPolicy(), null, null, null);
+                              CatalogBookTextPort source) {
+        this(metadata, books, fileOperations, covers, editing, source, (BookStatusService) null, null, null);
     }
 
     @Autowired
-    public MetadataController(BookMetadataRepository metadata, BookRepository books, FileOperationService fileOperations,
+    public MetadataController(BookMetadataRepository metadata, BookRepository books,
+                              MetadataFileOperationPort fileOperations,
                               BookCoverService covers, MetadataEditingService editing,
-                              com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway source,
-                              ObjectProvider<PathPolicy> pathPolicyProvider,
+                              CatalogBookTextPort source,
                               ObjectProvider<BookStatusService> bookStatusProvider,
                               ObjectProvider<HumiteMessages> messagesProvider,
                               ObjectProvider<RolePermissionService> permissionsProvider) {
         this(metadata, books, fileOperations, covers, editing, source,
-                pathPolicyProvider == null ? new PathPolicy() : pathPolicyProvider.getIfAvailable(PathPolicy::new),
                 bookStatusProvider == null ? null : bookStatusProvider.getIfAvailable(),
                 messagesProvider == null ? null : messagesProvider.getIfAvailable(),
                 permissionsProvider == null ? null : permissionsProvider.getIfAvailable());
     }
 
-    MetadataController(BookMetadataRepository metadata, BookRepository books, FileOperationService fileOperations,
+    MetadataController(BookMetadataRepository metadata, BookRepository books,
+                       MetadataFileOperationPort fileOperations,
                        BookCoverService covers, MetadataEditingService editing,
-                       com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway source,
-                       PathPolicy pathPolicy, BookStatusService bookStatus, HumiteMessages messages) {
-        this(metadata, books, fileOperations, covers, editing, source, pathPolicy, bookStatus, messages, null);
+                       CatalogBookTextPort source,
+                       BookStatusService bookStatus, HumiteMessages messages) {
+        this(metadata, books, fileOperations, covers, editing, source, bookStatus, messages, null);
     }
 
-    private MetadataController(BookMetadataRepository metadata, BookRepository books, FileOperationService fileOperations,
+    private MetadataController(BookMetadataRepository metadata, BookRepository books,
+                               MetadataFileOperationPort fileOperations,
                                BookCoverService covers, MetadataEditingService editing,
-                               com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway source,
-                               PathPolicy pathPolicy, BookStatusService bookStatus, HumiteMessages messages,
+                               CatalogBookTextPort source,
+                               BookStatusService bookStatus, HumiteMessages messages,
                                RolePermissionService permissions) {
         this.metadata = metadata;
         this.editing = editing;
@@ -98,7 +94,6 @@ public class MetadataController {
         this.books = books;
         this.fileOperations = fileOperations;
         this.covers = covers;
-        this.pathPolicy = pathPolicy == null ? new PathPolicy() : pathPolicy;
         this.bookStatus = bookStatus;
         this.messages = messages == null ? HumiteMessages.defaultInstance() : messages;
         this.permissions = permissions;
@@ -106,79 +101,28 @@ public class MetadataController {
 
     @GetMapping("/{id}/metadata")
     BookMetadataRepository.BookMetadata get(@PathVariable UUID id, Principal principal) {
-        var found = metadata.find(id).orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found"));
+        var found = metadata.find(id)
+                .orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found"));
         return withUserState(found, principal);
     }
 
     @GetMapping("/{id}/bibliography-source")
-    com.elexvx.humite.filemanagement.infrastructure.BookBibliographyReader.Source source(@PathVariable UUID id) throws Exception {
-        var file = books.findPreferredFile(id).orElseThrow(() -> ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.catalog.book_file_unavailable"));
+    BibliographySourceView source(@PathVariable UUID id) throws Exception {
+        var file = books.findPreferredFile(id)
+                .orElseThrow(() -> ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.catalog.book_file_unavailable"));
         return source.bibliography(file);
     }
 
     @PatchMapping("/{id}/metadata")
     MetadataResult update(@PathVariable UUID id, @Valid @RequestBody MetadataRequest input, Principal principal) {
         requireEditPermission(principal);
-        var current = metadata.find(id).orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found"));
+        var current = metadata.find(id)
+                .orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found"));
+        MetadataPatch patch = buildValidatedPatch(input);
         List<String> requested = input.manualFields() == null ? List.of() : Arrays.asList(input.manualFields());
-        boolean hasIdentifiersRequest = requested.contains("identifiers");
-        List<BookIdentifier> normalizedIdentifiers = hasIdentifiersRequest
-                ? BookIdentifier.normalize(input.identifiers())
-                : (input.identifiers() == null ? BookIdentifier.deriveFromIsbn(input.isbn()) : BookIdentifier.normalize(input.identifiers()));
-        String effectiveIsbn = hasIdentifiersRequest
-                ? BookIdentifier.extractIsbn(normalizedIdentifiers) : input.isbn();
-        Integer normalizedRating = BookIdentifier.normalizeRating(input.rating());
-        MetadataPatch patch = new MetadataPatch(input.title(), input.subtitle(), input.authors(), input.translators(),
-                input.language(), input.publisher(), input.publishedDate(), effectiveIsbn, normalizedIdentifiers,
-                normalizedRating, input.description(), input.series(), input.seriesIndex(), input.tags(),
-                input.subjectCodes(), input.manualFields(), input.authorBiography(), input.tableOfContents());
-        if (requested.contains("title") && (patch.title() == null || patch.title().isBlank())) {
-            throw ApiException.localizedBadRequest("INVALID_BOOK_TITLE", "error.metadata.title_required");
-        }
-        if (requested.contains("authors") && (patch.authors() == null || patch.authors().stream().noneMatch(a -> a != null && !a.isBlank()))) {
-            throw ApiException.localizedBadRequest("INVALID_BOOK_AUTHORS", "error.metadata.authors_required");
-        }
 
         boolean confirmConflicts = Boolean.TRUE.equals(input.confirmFileConflicts());
-        List<FileConflict> allConflicts = new ArrayList<>();
-        String newTitle = patch.title() == null ? null : patch.title().strip();
-        String targetTitle = requested.contains("title") && newTitle != null && !newTitle.isBlank()
-                ? newTitle : current.title();
-        if (targetTitle != null && !targetTitle.isBlank()) {
-            for (BookFile file : books.findActiveFiles(id)) {
-                String target = BookTitleFilename.inDirectory(file.relativePath(), targetTitle, file.format(), pathPolicy);
-                if (target.equals(file.relativePath())) continue;
-                if (file.status() != BookFileStatus.AVAILABLE) {
-                    allConflicts.add(new FileConflict("BOOK_FILE_UNAVAILABLE",
-                            messages.get("error.title_sync.file_unavailable"), file.relativePath()));
-                    continue;
-                }
-                String filename = target.substring(target.lastIndexOf('/') + 1);
-                String stem = filename.substring(0, filename.length() - file.format().name().length() - 1);
-                Preview renamePreview = fileOperations.previewTitleRename(file, stem, principal);
-                if (renamePreview != null && renamePreview.conflicts() != null) {
-                    allConflicts.addAll(renamePreview.conflicts());
-                }
-            }
-        }
-        if (input.writeBack()) {
-            Optional<BookFile> targetFileOpt = input.bookFileId() == null
-                    ? books.findPreferredFile(id) : books.findFile(input.bookFileId());
-            if (targetFileOpt.isEmpty() || targetFileOpt.get().status() != BookFileStatus.AVAILABLE) {
-                String conflictPath = targetFileOpt.map(BookFile::relativePath).orElse(id.toString());
-                allConflicts.add(new FileConflict("BOOK_FILE_UNAVAILABLE",
-                        messages.get("error.catalog.book_file_unavailable"), conflictPath));
-            } else {
-                BookFile file = targetFileOpt.get();
-                String expectedFingerprint = input.expectedFingerprint() == null
-                        ? file.fingerprint() : input.expectedFingerprint();
-                Preview wbPreview = fileOperations.preview(new PreviewRequest(file.id(), FileOperationType.WRITE_METADATA,
-                        null, null, expectedFingerprint, null, null), principal);
-                if (wbPreview != null && wbPreview.conflicts() != null) {
-                    allConflicts.addAll(wbPreview.conflicts());
-                }
-            }
-        }
+        List<ConflictView> allConflicts = collectPrecheckConflicts(id, current, patch, requested, input, principal);
         if (!allConflicts.isEmpty() && !confirmConflicts) {
             throw ApiException.localizedConflictWithProperties("FILE_OPERATION_CONFLICT",
                     Map.of("conflicts", List.copyOf(allConflicts)), "error.metadata.file_conflict");
@@ -190,8 +134,8 @@ public class MetadataController {
             editing.update(id, patch, input.publiclyVisible(), input.knowledgeDraft(), input.knowledgeTerms(), principal);
         }
 
-        Preview preview = null;
-        Operation operation = null;
+        PreviewView preview = null;
+        OperationView operation = null;
         if (input.writeBack()) {
             Optional<BookFile> targetFileOpt = input.bookFileId() == null
                     ? books.findPreferredFile(id) : books.findFile(input.bookFileId());
@@ -199,16 +143,90 @@ public class MetadataController {
                 BookFile file = targetFileOpt.get();
                 String expectedFingerprint = input.expectedFingerprint() == null
                         ? file.fingerprint() : input.expectedFingerprint();
-                preview = fileOperations.preview(new PreviewRequest(file.id(), FileOperationType.WRITE_METADATA,
-                        null, null, expectedFingerprint, null, null), principal);
+                preview = fileOperations.previewMetadataWriteback(file.id(), expectedFingerprint, principal);
                 if (preview != null && preview.conflicts().isEmpty()) {
-                    operation = fileOperations.executeWriteMetadataSync(
-                            new ExecuteRequest(preview.previewToken(), preview.expectedFingerprint()),
-                            "writeback-" + UUID.randomUUID(), principal);
+                    operation = fileOperations.executeMetadataWritebackSync(
+                            preview.previewToken(),
+                            preview.expectedFingerprint(),
+                            "writeback-" + UUID.randomUUID(),
+                            principal);
                 }
             }
         }
         return new MetadataResult(withUserState(metadata.find(id).orElseThrow(), principal), preview, operation);
+    }
+
+    private MetadataPatch buildValidatedPatch(MetadataRequest input) {
+        List<String> requested = input.manualFields() == null ? List.of() : Arrays.asList(input.manualFields());
+        boolean hasIdentifiersRequest = requested.contains("identifiers");
+        List<BookIdentifier> normalizedIdentifiers = hasIdentifiersRequest
+                ? BookIdentifier.normalize(input.identifiers())
+                : (input.identifiers() == null
+                        ? BookIdentifier.deriveFromIsbn(input.isbn())
+                        : BookIdentifier.normalize(input.identifiers()));
+        String effectiveIsbn = hasIdentifiersRequest
+                ? BookIdentifier.extractIsbn(normalizedIdentifiers) : input.isbn();
+        Integer normalizedRating = BookIdentifier.normalizeRating(input.rating());
+        MetadataPatch patch = new MetadataPatch(input.title(), input.subtitle(), input.authors(), input.translators(),
+                input.language(), input.publisher(), input.publishedDate(), effectiveIsbn, normalizedIdentifiers,
+                normalizedRating, input.description(), input.series(), input.seriesIndex(), input.tags(),
+                input.subjectCodes(), input.manualFields(), input.authorBiography(), input.tableOfContents());
+        if (requested.contains("title") && (patch.title() == null || patch.title().isBlank())) {
+            throw ApiException.localizedBadRequest("INVALID_BOOK_TITLE", "error.metadata.title_required");
+        }
+        if (requested.contains("authors")
+                && (patch.authors() == null || patch.authors().stream().noneMatch(a -> a != null && !a.isBlank()))) {
+            throw ApiException.localizedBadRequest("INVALID_BOOK_AUTHORS", "error.metadata.authors_required");
+        }
+        return patch;
+    }
+
+    private List<ConflictView> collectPrecheckConflicts(
+            UUID id,
+            BookMetadataRepository.BookMetadata current,
+            MetadataPatch patch,
+            List<String> requested,
+            MetadataRequest input,
+            Principal principal) {
+        List<ConflictView> allConflicts = new ArrayList<>();
+        String newTitle = patch.title() == null ? null : patch.title().strip();
+        String targetTitle = requested.contains("title") && newTitle != null && !newTitle.isBlank()
+                ? newTitle : current.title();
+        if (targetTitle != null && !targetTitle.isBlank()) {
+            for (BookFile file : books.findActiveFiles(id)) {
+                String target = CatalogTitlePathPolicy.inDirectory(file.relativePath(), targetTitle, file.format());
+                if (target.equals(file.relativePath())) continue;
+                if (file.status() != BookFileStatus.AVAILABLE) {
+                    allConflicts.add(new SimpleConflict("BOOK_FILE_UNAVAILABLE",
+                            messages.get("error.title_sync.file_unavailable"), file.relativePath()));
+                    continue;
+                }
+                String filename = target.substring(target.lastIndexOf('/') + 1);
+                String stem = filename.substring(0, filename.length() - file.format().name().length() - 1);
+                PreviewView renamePreview = fileOperations.previewTitleRename(file, stem, principal);
+                if (renamePreview != null && renamePreview.conflicts() != null) {
+                    allConflicts.addAll(renamePreview.conflicts());
+                }
+            }
+        }
+        if (input.writeBack()) {
+            Optional<BookFile> targetFileOpt = input.bookFileId() == null
+                    ? books.findPreferredFile(id) : books.findFile(input.bookFileId());
+            if (targetFileOpt.isEmpty() || targetFileOpt.get().status() != BookFileStatus.AVAILABLE) {
+                String conflictPath = targetFileOpt.map(BookFile::relativePath).orElse(id.toString());
+                allConflicts.add(new SimpleConflict("BOOK_FILE_UNAVAILABLE",
+                        messages.get("error.catalog.book_file_unavailable"), conflictPath));
+            } else {
+                BookFile file = targetFileOpt.get();
+                String expectedFingerprint = input.expectedFingerprint() == null
+                        ? file.fingerprint() : input.expectedFingerprint();
+                PreviewView wbPreview = fileOperations.previewMetadataWriteback(file.id(), expectedFingerprint, principal);
+                if (wbPreview != null && wbPreview.conflicts() != null) {
+                    allConflicts.addAll(wbPreview.conflicts());
+                }
+            }
+        }
+        return allConflicts;
     }
 
     private BookMetadataRepository.BookMetadata withUserState(BookMetadataRepository.BookMetadata found, Principal principal) {
@@ -316,8 +334,11 @@ public class MetadataController {
             }
         }
     }
-    public record MetadataResult(BookMetadataRepository.BookMetadata metadata, Preview writeBackPreview, Operation writeBackOperation) {
-        public MetadataResult(BookMetadataRepository.BookMetadata metadata, Preview writeBackPreview) {
+
+    public record MetadataResult(BookMetadataRepository.BookMetadata metadata,
+                                 PreviewView writeBackPreview,
+                                 OperationView writeBackOperation) {
+        public MetadataResult(BookMetadataRepository.BookMetadata metadata, PreviewView writeBackPreview) {
             this(metadata, writeBackPreview, null);
         }
     }

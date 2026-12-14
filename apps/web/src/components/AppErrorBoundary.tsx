@@ -2,7 +2,7 @@ import { Component, type ReactNode } from "react";
 import { Button } from "../ui/buttons";
 import { ApiRequestError } from "../api/errors";
 import { useI18n } from "../i18n/I18nContext";
-import { HttpErrorPage, pageFailure, type PageFailure } from "../pages/HttpErrorPage";
+import { HttpErrorPage, pageFailure, type PageFailure } from "./HttpErrorView";
 
 const chunkReloadKey = "humite:chunk-reload-at";
 const chunkReloadWindowMs = 60_000;

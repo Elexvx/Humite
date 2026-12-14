@@ -1,5 +1,6 @@
 package com.elexvx.humite.filemanagement;
 
+import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.filemanagement.FileOperationModels.ExecuteRequest;
@@ -8,8 +9,12 @@ import com.elexvx.humite.filemanagement.FileOperationModels.Operation;
 import com.elexvx.humite.filemanagement.FileOperationModels.Preview;
 import com.elexvx.humite.filemanagement.FileOperationModels.PreviewRequest;
 import com.elexvx.humite.filemanagement.FileOperationModels.VersionRestorePreviewRequest;
+import com.elexvx.humite.users.HumiteUser;
+import com.elexvx.humite.users.UserRepository;
 import jakarta.validation.Valid;
 import java.security.Principal;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,22 +38,31 @@ public class FileOperationController {
     private final FileOperationService service;
     private final FileOperationRepository operations;
     private final HumiteMessages messages;
+    private final RolePermissionService permissions;
+    private final UserRepository users;
 
     public FileOperationController(FileOperationService service, FileOperationRepository operations) {
-        this(service, operations, (HumiteMessages) null);
+        this(service, operations, (HumiteMessages) null, null, null);
     }
 
     @Autowired
     public FileOperationController(FileOperationService service, FileOperationRepository operations,
-                                   ObjectProvider<HumiteMessages> messagesProvider) {
-        this(service, operations, messagesProvider == null ? null : messagesProvider.getIfAvailable());
+                                   ObjectProvider<HumiteMessages> messagesProvider,
+                                   ObjectProvider<RolePermissionService> permissionsProvider,
+                                   ObjectProvider<UserRepository> usersProvider) {
+        this(service, operations,
+                messagesProvider == null ? null : messagesProvider.getIfAvailable(),
+                permissionsProvider == null ? null : permissionsProvider.getIfAvailable(),
+                usersProvider == null ? null : usersProvider.getIfAvailable());
     }
 
-    private FileOperationController(FileOperationService service, FileOperationRepository operations,
-                                    HumiteMessages messages) {
+    FileOperationController(FileOperationService service, FileOperationRepository operations,
+                            HumiteMessages messages, RolePermissionService permissions, UserRepository users) {
         this.service = service;
         this.operations = operations;
         this.messages = messages == null ? HumiteMessages.defaultInstance() : messages;
+        this.permissions = permissions;
+        this.users = users;
     }
 
     @PostMapping("/preview")
@@ -90,8 +104,26 @@ public class FileOperationController {
     }
 
     @GetMapping("/{id}")
-    Operation get(@PathVariable UUID id) {
-        return operations.find(id)
+    Operation get(@PathVariable UUID id, Principal principal) {
+        Operation operation = operations.find(id)
                 .orElseThrow(() -> ApiException.localizedNotFound("OPERATION_NOT_FOUND", "error.file_op.operation_not_found"));
+        authorizeOperationView(id, principal);
+        return operation;
+    }
+
+    private void authorizeOperationView(UUID id, Principal principal) {
+        if (permissions == null) return;
+        Set<String> grants = permissions.snapshot(principal).grants();
+        if (grants.contains("settings.operations.view")) {
+            return;
+        }
+        if (principal != null && users != null) {
+            Optional<UUID> requesterId = operations.findRequesterId(id);
+            Optional<HumiteUser> actor = users.findByUsername(principal.getName());
+            if (requesterId.isPresent() && actor.isPresent() && requesterId.get().equals(actor.get().id())) {
+                return;
+            }
+        }
+        throw ApiException.localizedForbidden("PERMISSION_DENIED", "error.file_operations.forbidden");
     }
 }

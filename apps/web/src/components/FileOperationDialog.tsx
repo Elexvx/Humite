@@ -17,6 +17,7 @@ import { TextField } from "@/ui/forms";
 import { Typography } from "@/ui/primitives";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { api, ApiRequestError } from "../api/client";
+import { stripBookFormatExtension } from "../domain/book-formats";
 import type { Book, FileOperation, FileOperationPreview, FileOperationType } from "../domain/types";
 import { useI18n } from "../i18n/I18nContext";
 import { tokens } from "../theme/tokens";
@@ -45,7 +46,8 @@ export function FileOperationDialog({ book, type: requestedType, onClose, onComp
   const renameName = targetPath.trim();
   const extension = book ? `.${book.format.toLowerCase()}` : "";
   const renameStem = extension && renameName.toLowerCase().endsWith(extension) ? renameName.slice(0, -extension.length) : renameName;
-  const sourceStem = book?.relativePath.split("/").at(-1)?.replace(/\.(epub|pdf)$/iu, "");
+  const sourceFilename = book?.relativePath.split("/").at(-1);
+  const sourceStem = sourceFilename ? stripBookFormatExtension(sourceFilename) : undefined;
   const renameInvalid = !renameStem || (/[\\/:*?"<>|]/u.test(renameName) || [...renameName].some(character => character.charCodeAt(0) < 32)) || /^\.+$/u.test(renameStem);
   const renameUnchanged = Boolean(book && renameStem === sourceStem);
   const renameReady = !renameInvalid && !renameUnchanged;

@@ -102,7 +102,7 @@ class ArticleCoverSaveTest {
         when(owner.canManageFiles()).thenReturn(true);
         var users = mock(UserRepository.class);
         when(users.findByUsername("owner")).thenReturn(Optional.of(owner));
-        return new ArticleService(database, users, null, files, (AiMetadataService) null, null);
+        return new ArticleService(database, users, null, files, null);
     }
 
     private static ArticleService.Draft draft(String html, String coverUrl) {

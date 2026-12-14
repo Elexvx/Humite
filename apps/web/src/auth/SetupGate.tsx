@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, useLocation } from "react-router-dom";
 import { AppLoading } from "../components/AppLoading";
 import { useI18n } from "../i18n/I18nContext";
-import { RequestErrorPage } from "../pages/HttpErrorPage";
+import { RequestErrorPage } from "../components/HttpErrorView";
 import { setupStatusQueryOptions } from "./setup-status";
 
 /** Keeps every SPA route behind the server-confirmed first-run check. */

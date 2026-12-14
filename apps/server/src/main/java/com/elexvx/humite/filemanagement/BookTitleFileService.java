@@ -1,5 +1,6 @@
 package com.elexvx.humite.filemanagement;
 
+import com.elexvx.humite.catalog.BookTitleSyncPort;
 import com.elexvx.humite.catalog.BookFileStatus;
 import com.elexvx.humite.catalog.BookRepository;
 import com.elexvx.humite.common.ApiException;
@@ -12,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Keeps physical names and bibliography in the caller's metadata transaction. */
 @Service
-public class BookTitleFileService {
+public class BookTitleFileService implements BookTitleSyncPort {
     private final BookRepository books;
     private final FileOperationService files;
     private final FileOperationRepository operations;
@@ -24,11 +25,13 @@ public class BookTitleFileService {
         this.books = books; this.files = files; this.operations = operations; this.executor = executor; this.paths = paths;
     }
 
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void synchronize(UUID bookId, String title, Principal principal) {
         synchronize(bookId, title, principal, false);
     }
 
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void synchronize(UUID bookId, String title, Principal principal, boolean skipRenameOnConflict) {
         for (var file : books.findActiveFiles(bookId)) {

@@ -1,14 +1,13 @@
 package com.elexvx.humite.catalog.knowledge;
 
-import com.elexvx.humite.ai.AiMetadataService;
 import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.catalog.BookFile;
 import com.elexvx.humite.catalog.BookFileStatus;
 import com.elexvx.humite.catalog.BookRepository;
+import com.elexvx.humite.catalog.CatalogBookTextPort;
+import com.elexvx.humite.catalog.SampledBookTextView;
 import com.elexvx.humite.catalog.terms.MetadataTermService;
 import com.elexvx.humite.common.ApiException;
-import com.elexvx.humite.filemanagement.infrastructure.BookTextSampler;
-import com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
@@ -21,14 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class KnowledgeDraftService {
     private final BookRepository books;
     private final KnowledgeRepository knowledge;
-    private final KnowledgeTextGateway text;
-    private final AiMetadataService ai;
+    private final CatalogBookTextPort text;
+    private final KnowledgeAiPort ai;
     private final RolePermissionService permissions;
     private final MetadataTermService terms;
 
     @Autowired
-    public KnowledgeDraftService(BookRepository books, KnowledgeRepository knowledge, KnowledgeTextGateway text,
-                                 AiMetadataService ai, RolePermissionService permissions, MetadataTermService terms) {
+    public KnowledgeDraftService(BookRepository books, KnowledgeRepository knowledge, CatalogBookTextPort text,
+                                 KnowledgeAiPort ai, RolePermissionService permissions, MetadataTermService terms) {
         this.books = books;
         this.knowledge = knowledge;
         this.text = text;
@@ -37,8 +36,8 @@ public class KnowledgeDraftService {
         this.terms = terms;
     }
 
-    public KnowledgeDraftService(BookRepository books, KnowledgeRepository knowledge, KnowledgeTextGateway text,
-                                 AiMetadataService ai, RolePermissionService permissions) {
+    public KnowledgeDraftService(BookRepository books, KnowledgeRepository knowledge, CatalogBookTextPort text,
+                                 KnowledgeAiPort ai, RolePermissionService permissions) {
         this(books, knowledge, text, ai, permissions, null);
     }
 
@@ -69,7 +68,7 @@ public class KnowledgeDraftService {
 
     private void saveBookDraft(UUID bookId, KnowledgeDraft draft, Principal principal) {
         BookFile before = currentFile(bookId);
-        List<AiMetadataService.KnowledgePoint> points;
+        List<KnowledgePoint> points;
         int sampled = 0;
         int total = 0;
         if (draft == null) throw ApiException.localizedBadRequest("INVALID_KNOWLEDGE_DRAFT", "error.knowledge.invalid_draft");
@@ -78,7 +77,7 @@ public class KnowledgeDraftService {
         if (draft.points().isEmpty()) {
             points = List.of();
         } else {
-            BookTextSampler.Sample sample = sample(before);
+            SampledBookTextView sample = sample(before);
             points = validateSelection(draft, before.fingerprint(), sample);
             sampled = sample.passages().size();
             total = Math.max(sample.totalSections(), sampled);
@@ -93,14 +92,14 @@ public class KnowledgeDraftService {
     /** Persists completed evidence points and their reusable vocabulary names atomically. */
     @Transactional(rollbackFor = Exception.class)
     public void completeGenerated(UUID bookId, UUID operation, String provider, int sampledSections, int totalSections,
-                                  List<AiMetadataService.KnowledgePoint> points) throws Exception {
+                                  List<KnowledgePoint> points) throws Exception {
         knowledge.complete(bookId, operation, provider, sampledSections, totalSections, points);
         if (terms != null) terms.registerKnowledgePoints(points);
     }
 
     /** Uploads use the same validation rules while their authorized caller owns access to the staging file. */
-    public List<AiMetadataService.KnowledgePoint> validateUpload(KnowledgeDraft draft, String expectedFingerprint,
-                                                                   BookTextSampler.Sample sample) {
+    public List<KnowledgePoint> validateUpload(KnowledgeDraft draft, String expectedFingerprint,
+                                               SampledBookTextView sample) {
         if (draft == null) return null;
         if (draft.points() == null) throw ApiException.localizedBadRequest("INVALID_KNOWLEDGE_POINTS", "error.knowledge.invalid_points");
         requireFingerprint(draft.fingerprint(), expectedFingerprint);
@@ -111,8 +110,8 @@ public class KnowledgeDraftService {
         return verifyPoints(draft.points(), sample);
     }
 
-    private List<AiMetadataService.KnowledgePoint> validateSelection(KnowledgeDraft draft, String fingerprint,
-                                                                       BookTextSampler.Sample sample) {
+    private List<KnowledgePoint> validateSelection(KnowledgeDraft draft, String fingerprint,
+                                                   SampledBookTextView sample) {
         requireFingerprint(draft.fingerprint(), fingerprint);
         if (sample.passages().isEmpty()) {
             throw ApiException.localizedConflict("KNOWLEDGE_SOURCE_CHANGED", "error.knowledge.evidence_unavailable");
@@ -120,14 +119,13 @@ public class KnowledgeDraftService {
         return verifyPoints(draft.points(), sample);
     }
 
-    private List<AiMetadataService.KnowledgePoint> verifyPoints(List<AiMetadataService.KnowledgePoint> points,
-                                                                  BookTextSampler.Sample sample) {
+    private List<KnowledgePoint> verifyPoints(List<KnowledgePoint> points, SampledBookTextView sample) {
         var passages = sample.passages().stream()
-                .map(passage -> new AiMetadataService.KnowledgePassage(passage.locator(), passage.text())).toList();
+                .map(passage -> new KnowledgePassage(passage.locator(), passage.text())).toList();
         return ai.verifyKnowledgeSelection(points, passages);
     }
 
-    private BookTextSampler.Sample sample(BookFile file) {
+    private SampledBookTextView sample(BookFile file) {
         try {
             return text.sample(file);
         } catch (ApiException exception) {

@@ -18,7 +18,7 @@ import { ArrowForwardRounded } from "@/ui/icons";
 import { Box, Stack, Typography } from "@/ui/primitives";
 import { BookCardPresentation } from "./BookCardPresentation";
 import { BookCatalogEmptyState } from "./BookCatalogEmptyState";
-import { CatalogSection } from "./CatalogSection";
+import { CatalogSection, DISCOVER_SECTION_STACK_SX } from "./CatalogSection";
 import { articleGridSx, bookGridSx } from "./bookGrid";
 
 const INLINE_ITEMS_LIMIT = 6;
@@ -222,7 +222,7 @@ export function DiscoverRecommendationsTab({
             : t("catalog.discover.recommendations.emptyFiltered")}
         />
       ) : (
-        <Stack sx={{ gap: { xs: "28px", md: `${tokens.spacing[12]}px` } }}>
+        <Stack sx={DISCOVER_SECTION_STACK_SX}>
           {visibleShelves.map((shelf) => {
             const title = resolveRecommendationShelfTitle(shelf, locale);
             const expanded = expandedShelfIds.has(shelf.id);

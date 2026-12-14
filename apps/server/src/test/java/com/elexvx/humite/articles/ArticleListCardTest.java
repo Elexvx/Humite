@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.elexvx.humite.ai.AiMetadataService;
 import com.elexvx.humite.filemanagement.infrastructure.PrivateContentStore;
 import com.elexvx.humite.users.HumiteUser;
 import com.elexvx.humite.users.UserRepository;
@@ -20,22 +19,19 @@ import org.junit.jupiter.api.Test;
 
 class ArticleListCardTest {
     @Test
-    void listReturnsSafeCardMetadataAndKeepsTheExistingVisibilityFilter() {
+    void listSelectsPrecomputedExcerptWithoutLoadingFullHtmlToastColumn() {
         UUID ownerId = UUID.randomUUID();
         UUID articleId = UUID.randomUUID();
         UUID explicitCoverAssetId = UUID.randomUUID();
-        UUID unlinkedAssetId = UUID.randomUUID();
         UUID firstLinkedAssetId = UUID.randomUUID();
-        UUID laterLinkedAssetId = UUID.randomUUID();
         String articleText = "摘".repeat(199) + "😀" + "尾";
-        String html = "<p>" + articleText + "</p><script>脚本泄漏</script><style>样式泄漏</style>"
-                + "<img src='https://evil.test/remote.png'>"
-                + "<img src='/api/v1/articles/assets/" + unlinkedAssetId + "'>"
-                + "<img src='/api/v1/articles/assets/" + firstLinkedAssetId + "'>"
-                + "<img src='/api/v1/articles/assets/" + laterLinkedAssetId + "'>";
+        String html = "<p>" + articleText + "</p><script>脚本泄漏</script><style>样式泄漏</style>";
+        String precomputedExcerpt = ArticleService.articleExcerpt(html);
 
         var database = DSL.using(new MockConnection(context -> {
-            assertThat(context.sql()).contains("a.visibility='PUBLIC'", "a.owner_id=?", "or ?", "limit 500");
+            assertThat(context.sql())
+                    .contains("a.excerpt", "a.visibility='PUBLIC'", "a.owner_id=?", "or ?", "limit 500")
+                    .doesNotContain("a.html");
             assertThat(context.bindings()).containsExactly(ownerId, false);
 
             var dsl = DSL.using(SQLDialect.POSTGRES);
@@ -49,12 +45,12 @@ class ArticleListCardTest {
             var createdAtField = DSL.field("created_at", OffsetDateTime.class);
             var updatedAtField = DSL.field("updated_at", OffsetDateTime.class);
             var ownerField = DSL.field("owner_id", UUID.class);
+            var excerptField = DSL.field("excerpt", String.class);
             var coverAssetField = DSL.field("cover_asset_id", UUID.class);
-            var htmlField = DSL.field("html", String.class);
             var result = dsl.newResult(idField, titleField, authorField, sourceUrlField, publishedAtField,
-                    visibilityField, tagsField, createdAtField, updatedAtField, ownerField, htmlField, coverAssetField);
+                    visibilityField, tagsField, createdAtField, updatedAtField, ownerField, excerptField, coverAssetField);
             var row = dsl.newRecord(idField, titleField, authorField, sourceUrlField, publishedAtField,
-                    visibilityField, tagsField, createdAtField, updatedAtField, ownerField, htmlField, coverAssetField);
+                    visibilityField, tagsField, createdAtField, updatedAtField, ownerField, excerptField, coverAssetField);
             row.set(idField, articleId);
             row.set(titleField, "列表文章");
             row.set(authorField, "作者");
@@ -65,7 +61,7 @@ class ArticleListCardTest {
             row.set(createdAtField, OffsetDateTime.parse("2026-10-20T00:00:00Z"));
             row.set(updatedAtField, OffsetDateTime.parse("2026-10-20T00:00:00Z"));
             row.set(ownerField, ownerId);
-            row.set(htmlField, html);
+            row.set(excerptField, precomputedExcerpt);
             row.set(coverAssetField, explicitCoverAssetId);
             result.add(row);
             return new MockResult[] {new MockResult(1, result)};
@@ -76,8 +72,7 @@ class ArticleListCardTest {
         when(reader.canManageFiles()).thenReturn(false);
         var users = mock(UserRepository.class);
         when(users.findByUsername("reader")).thenReturn(Optional.of(reader));
-        ArticleService service = new ArticleService(database, users, null, (PrivateContentStore) null,
-                (AiMetadataService) null, null);
+        ArticleService service = new ArticleService(database, users, null, (PrivateContentStore) null, null);
 
         var cards = service.list((Principal) () -> "reader");
 

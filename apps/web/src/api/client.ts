@@ -3,8 +3,9 @@ import { compareLocaleText, toLocaleLower } from "../i18n/format";
 import { normalizeAppLocale } from "../i18n/locale-resolution";
 import { translate } from "../i18n/messages";
 import { DEFAULT_LOCALE } from "../i18n/types";
+import { stripBookFormatExtension } from "../domain/book-formats";
 import { matchesThema } from "../domain/thema-filter";
-import { pendingPosition, persistPosition, replayPositions, trackSessionSave } from "../auth/session-save";
+import { pendingPosition, persistPosition, replayPositions, trackSessionSave } from "./session-save";
 import { randomId } from "../utils/random-id";
 import { uploadBinary, uploadBinaryPayload } from "./binary-upload";
 import { getDemoBooks, getDemoRecycleBin, getDemoUsers } from "../data/demo";
@@ -93,6 +94,7 @@ import type {
   ManagedUser,
   Annotation,
   AnnotationBookPage,
+  AnnotationFeed,
   ReadingPosition,
   ReadingOverview,
   ReaderFont,
@@ -110,8 +112,8 @@ import type {
   UpgradeJobView,
   UserRole,
 } from "../domain/types";
+import { PRESET_READER_FONTS } from "../domain/preset-reader-fonts";
 import { isTwoFactorLoginChallenge } from "../domain/types";
-import { PRESET_READER_FONTS } from "../components/readers/reader-fonts";
 
 export type { AdvancedSettings, BookUploadLimits, SiteSettings } from "../domain/types";
 export { DEFAULT_ADVANCED_SETTINGS, DEFAULT_SITE_SETTINGS } from "./demo-localization";
@@ -171,6 +173,7 @@ interface DemoReadingPost {
   kind: "BOOK" | "ARTICLE";
   sourceId: string;
   sourceTitle: string;
+  sourceCoverUrl?: string | null;
   userId: string;
   authorName: string;
   title: string;
@@ -231,6 +234,11 @@ async function handleDemoReadingPostRequest(path: string, init: RequestInit): Pr
     const rawBook = books.find((book) => book.id === sourceId);
     return rawBook ? localizeDemoBook(rawBook, locale).title : fallback;
   };
+  const resolveSourceCoverUrl = (kind: "BOOK" | "ARTICLE", sourceId: string): string | null => {
+    if (kind !== "BOOK") return null;
+    const rawBook = books.find((book) => book.id === sourceId);
+    return rawBook?.coverUrl || null;
+  };
 
   if (url.pathname === "/reading-posts" && method === "GET") {
     const kind = url.searchParams.get("kind") ?? "ALL";
@@ -239,12 +247,21 @@ async function handleDemoReadingPostRequest(path: string, init: RequestInit): Pr
       if (kind !== "BOOK") throw new ApiRequestError(translate(locale, "errors.demoReadingPostFilterUnsupported"), 400, "UNSUPPORTED_POST_FILTER");
       const items = demoReadingPosts
         .filter((post) => post.kind === "BOOK" && post.sourceId === sourceId && (post.userId === user.id || post.visibility === "LIBRARY"))
-        .map((post) => ({ ...post, sourceTitle: resolveSourceTitle("BOOK", post.sourceId, post.sourceTitle) }));
+        .map((post) => ({
+          ...post,
+          sourceTitle: resolveSourceTitle("BOOK", post.sourceId, post.sourceTitle),
+          sourceCoverUrl: resolveSourceCoverUrl("BOOK", post.sourceId),
+        }));
       return { items, nextCursor: null };
     }
     const items = demoReadingPosts
       .filter((post) => post.userId === user.id && (kind === "ALL" || post.kind === kind))
-      .map((post) => ({ ...post, markdown: null, sourceTitle: resolveSourceTitle(post.kind, post.sourceId, post.sourceTitle) }));
+      .map((post) => ({
+        ...post,
+        markdown: null,
+        sourceTitle: resolveSourceTitle(post.kind, post.sourceId, post.sourceTitle),
+        sourceCoverUrl: resolveSourceCoverUrl(post.kind, post.sourceId),
+      }));
     return { items, nextCursor: null };
   }
 
@@ -1735,7 +1752,7 @@ export const api = {
         type: "FILE_OPERATION" as const,
         action: operation.type,
         status: operation.status,
-        title: originalFilename?.replace(/\.(epub|pdf)$/i, "") || unknownTitle,
+        title: (originalFilename ? stripBookFormatExtension(originalFilename) : "") || unknownTitle,
         originalFilename,
         createdAt: operation.createdAt,
         updatedAt: operation.createdAt,
@@ -2177,6 +2194,31 @@ export const api = {
       };
     }).filter((item) => !query || toLocaleLower(`${item.bookTitle} ${item.bookAuthor}`, locale).includes(query));
     return { items };
+  },
+
+  async getAnnotationFeed(input: { q?: string; bookLimit?: number } = {}): Promise<AnnotationFeed> {
+    if (!demoMode) {
+      const params = new URLSearchParams();
+      if (input.q?.trim()) params.set("q", input.q.trim());
+      if (input.bookLimit !== undefined) params.set("bookLimit", String(input.bookLimit));
+      const suffix = params.size ? `?${params.toString()}` : "";
+      return request<AnnotationFeed>(`/annotations/feed${suffix}`);
+    }
+    const page = await api.listAnnotationBooks({ q: input.q, limit: input.bookLimit ?? 48 });
+    const groups = await Promise.all(
+      page.items.map(async (book) =>
+        (await api.listAnnotations(book.bookId)).map((item) => ({
+          ...item,
+          bookTitle: item.bookTitle ?? book.bookTitle,
+          bookAuthor: item.bookAuthor ?? book.bookAuthor,
+        })),
+      ),
+    );
+    return {
+      books: page.items,
+      items: groups.flat(),
+      nextBookCursor: page.nextCursor ?? null,
+    };
   },
 
   async downloadAnnotationExport(bookId: string, format: "DOCX" | "XLSX"): Promise<string> {

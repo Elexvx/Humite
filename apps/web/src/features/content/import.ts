@@ -8,7 +8,7 @@ import type { AppLocale } from "../../i18n/types";
 export function safeHtml(html: string, locale: AppLocale = getActiveLocale()) {
   const sanitized=DOMPurify.sanitize(html, {
     FORBID_TAGS:["style","iframe","form","input","button","textarea","select","option","video","audio","svg","object","embed","link","meta","base","picture","source"],
-    FORBID_ATTR:["srcset"],ADD_ATTR:["style","data-src"],ALLOW_DATA_ATTR:false,
+    FORBID_ATTR:["srcset"],ADD_ATTR:["style","data-src","data-task-state"],ALLOW_DATA_ATTR:false,
   });
   const doc=new DOMParser().parseFromString(sanitized,"text/html");
   for(const element of doc.querySelectorAll('[style]')){
@@ -44,20 +44,29 @@ export async function importArticle(file: File, locale: AppLocale = getActiveLoc
     );
     if (sources.length !== 1)
       throw new Error(translate(locale, "content.import.zipSingleBodyRequired"));
-    let total = 0;
+    let declaredTotal = 0;
+    let actualTotal = 0;
     const data = new Map<string, Uint8Array>();
     for (const entry of entries) {
-      const size = (
+      const declaredSize = (
         entry as unknown as { _data?: { uncompressedSize?: number } }
       )._data?.uncompressedSize;
       if (
-        size === undefined ||
-        size > 25 * 1024 * 1024 ||
-        total + size > 40 * 1024 * 1024
-      )
+        declaredSize !== undefined &&
+        (declaredSize > 25 * 1024 * 1024 || declaredTotal + declaredSize > 40 * 1024 * 1024)
+      ) {
         throw new Error(translate(locale, "content.import.zipSizeExceeded"));
-      total += size;
-      data.set(entry.name, await entry.async("uint8array"));
+      }
+      if (declaredSize !== undefined) declaredTotal += declaredSize;
+      const bytes = await entry.async("uint8array");
+      if (
+        bytes.byteLength > 25 * 1024 * 1024 ||
+        actualTotal + bytes.byteLength > 40 * 1024 * 1024
+      ) {
+        throw new Error(translate(locale, "content.import.zipSizeExceeded"));
+      }
+      actualTotal += bytes.byteLength;
+      data.set(entry.name, bytes);
     }
     const source = sources[0];
     const text = new TextDecoder().decode(data.get(source.name));

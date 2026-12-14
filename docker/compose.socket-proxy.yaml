@@ -1,6 +1,15 @@
-# Optional minimal-privilege self-update overlay using an isolated Docker Socket Proxy sidecar.
-# The main app container never mounts /var/run/docker.sock directly and only communicates over
-# an internal network to scoped container/image upgrade endpoints (EXEC/VOLUMES/SECRETS blocked).
+# Optional scoped self-update overlay using an isolated Docker Socket Proxy sidecar.
+#
+# SECURITY BOUNDARY NOTICE (STRIDE Elevation-of-Privilege):
+# Although EXEC, VOLUMES, NETWORKS, SECRETS, SWARM, and SYSTEM endpoints are blocked below,
+# enabling `CONTAINERS=1` together with `POST=1` necessarily permits `POST /containers/create`
+# so Humite's self-update runner can recreate the `app` and `worker` containers with new images.
+# Any principal able to invoke `/containers/create` on a Docker daemon holds host-equivalent
+# privilege over mounts accessible to the daemon. Only enable this overlay on single-tenant or
+# trusted-operator hosts where the Humite `OWNER` account is already a host administrator;
+# multi-tenant or untrusted environments should disable in-app socket upgrades (`HUMITE_UPDATES_UPGRADE_MODE=manual`)
+# and manage container rollouts externally (e.g. Watchtower, Portainer, or CI/CD).
+#
 # Usage:
 #   bash docker/deploy.sh --self-update-proxy
 # Manual usage:

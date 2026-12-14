@@ -157,6 +157,16 @@ const reader = {
     chapterEnd: "End of chapter",
     devPreviewQuote: "The river surface darkened first",
   },
+  documentText: {
+    sectionTitle: "Section {title}",
+    drmProtectedNotice: "This {format} book is DRM-protected and cannot be decrypted online. Download the original file to read it in an authorized reader.",
+    downloadFallbackNotice: "{format} files can be stored, organized, and exported cleanly in Humite. Download the original file to read it with a dedicated viewer.",
+    downloadOriginal: "Download Original File",
+    prevPage: "Previous",
+    nextPage: "Next",
+    prevSection: "Prev Section",
+    nextSection: "Next Section",
+  },
 } satisfies DeepMessageSchema<typeof zhReader>;
 
 export default reader;

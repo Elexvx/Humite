@@ -1,8 +1,13 @@
 package com.elexvx.humite.filemanagement.infrastructure;
 
 import com.elexvx.humite.catalog.BookFormat;
+import com.elexvx.humite.catalog.SampledBookTextView;
+import com.elexvx.humite.catalog.SampledPassageView;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.filemanagement.FileInspector;
+import com.elexvx.humite.filemanagement.formats.FictionBookDocument;
+import com.elexvx.humite.filemanagement.formats.PalmMobiDocument;
+import com.elexvx.humite.filemanagement.formats.TextEncodingSupport;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -45,9 +50,9 @@ public class BookTextSampler {
         return switch (format) {
             case PDF -> pdf(path);
             case EPUB -> epub(path);
-            case MOBI, AZW, AZW3 -> plainTextSample(com.elexvx.humite.ingestion.PalmMobiDocument.parse(path, true).plainText());
-            case FB2 -> plainTextSample(com.elexvx.humite.ingestion.FictionBookDocument.parse(path, true).plainText());
-            case TXT -> plainTextSample(com.elexvx.humite.ingestion.TextEncodingSupport.readString(path));
+            case MOBI, AZW, AZW3 -> plainTextSample(PalmMobiDocument.parse(path, true).plainText());
+            case FB2 -> plainTextSample(FictionBookDocument.parse(path, true).plainText());
+            case TXT -> plainTextSample(TextEncodingSupport.readString(path));
             case KFX, CBZ, DJVU -> new Sample(List.of(), 0);
         };
     }
@@ -161,6 +166,6 @@ public class BookTextSampler {
 
     public static String normalize(String text) { return text.replaceAll("\\s+", " ").strip(); }
     private String limit(String text) { return text.substring(0, Math.min(text.length(), SECTION_CHARACTERS)); }
-    public record Passage(String locator, String text) {}
-    public record Sample(List<Passage> passages, int totalSections) {}
+    public record Passage(String locator, String text) implements SampledPassageView {}
+    public record Sample(List<Passage> passages, int totalSections) implements SampledBookTextView {}
 }

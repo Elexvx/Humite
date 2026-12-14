@@ -1,6 +1,5 @@
 package com.elexvx.humite.catalog.knowledge;
 
-import com.elexvx.humite.ai.AiMetadataService.KnowledgePoint;
 import com.elexvx.humite.catalog.BookFile;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
@@ -43,6 +42,12 @@ public class KnowledgeRepository {
 
     public List<KnowledgeBook> listPublic() {
         return queryKnowledge(true);
+    }
+
+    public boolean isPublicBook(UUID bookId) {
+        return dsl.fetchOptional(
+                "select 1 from display_catalog_entries where catalog_id = 1 and book_id = ?", bookId)
+                .isPresent();
     }
 
     private List<KnowledgeBook> queryKnowledge(boolean publicOnly) {

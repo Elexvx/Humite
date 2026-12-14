@@ -17,6 +17,8 @@ import com.elexvx.humite.catalog.BookFileStatus;
 import com.elexvx.humite.catalog.BookFormat;
 import com.elexvx.humite.catalog.BookRepository;
 import com.elexvx.humite.catalog.knowledge.KnowledgeDraft;
+import com.elexvx.humite.catalog.knowledge.KnowledgePoint;
+import com.elexvx.humite.catalog.knowledge.KnowledgeResult;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.filemanagement.infrastructure.BookTextSampler;
 import com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway;
@@ -46,8 +48,8 @@ class AiBookKnowledgeServiceTest {
             BookFileStatus.AVAILABLE, 100, OffsetDateTime.now(), "sha256:book", false, false, false);
     private final BookTextSampler.Sample sample = new BookTextSampler.Sample(
             List.of(new BookTextSampler.Passage("chapter:1", BODY)), 6);
-    private final List<AiMetadataService.KnowledgePoint> points = List.of(
-            new AiMetadataService.KnowledgePoint("认知偏差", BODY, "chapter:1"));
+    private final List<KnowledgePoint> points = List.of(
+            new KnowledgePoint("认知偏差", BODY, "chapter:1"));
 
     private AiBookSourceSupport.SourceRequest input(AiBookClassificationService.Source source, boolean consent) {
         return new AiBookSourceSupport.SourceRequest(source, ID, consent);
@@ -64,7 +66,7 @@ class AiBookKnowledgeServiceTest {
         when(books.findPreferredFile(ID)).thenReturn(Optional.of(file));
         when(text.sample(file)).thenReturn(sample, sample);
         when(ai.hasAvailableProvider(null)).thenReturn(true);
-        when(ai.extractKnowledge(anyList())).thenReturn(new AiMetadataService.KnowledgeResult("provider", points));
+        when(ai.extractKnowledge(anyList())).thenReturn(new KnowledgeResult("provider", points));
 
         KnowledgeDraft result = service.generate(input(AiBookClassificationService.Source.BOOK, true), MEMBER);
 
@@ -114,7 +116,7 @@ class AiBookKnowledgeServiceTest {
         when(text.sample(file)).thenReturn(sample);
         when(text.sample(changed)).thenReturn(sample);
         when(ai.hasAvailableProvider(null)).thenReturn(true);
-        when(ai.extractKnowledge(anyList())).thenReturn(new AiMetadataService.KnowledgeResult("provider", points));
+        when(ai.extractKnowledge(anyList())).thenReturn(new KnowledgeResult("provider", points));
 
         assertThatThrownBy(() -> service.generate(input(AiBookClassificationService.Source.BOOK, true), MEMBER))
                 .isInstanceOf(ApiException.class).hasMessageContaining("正文已更新");
@@ -129,7 +131,7 @@ class AiBookKnowledgeServiceTest {
         when(uploads.get(ID, MEMBER)).thenReturn(upload);
         when(uploads.sampleText(ID, MEMBER)).thenReturn(sample, sample);
         when(ai.hasAvailableProvider(null)).thenReturn(true);
-        when(ai.extractKnowledge(anyList())).thenReturn(new AiMetadataService.KnowledgeResult("provider", points));
+        when(ai.extractKnowledge(anyList())).thenReturn(new KnowledgeResult("provider", points));
 
         KnowledgeDraft result = service.generate(input(AiBookClassificationService.Source.UPLOAD, true), MEMBER);
 
@@ -149,7 +151,7 @@ class AiBookKnowledgeServiceTest {
         when(uploads.get(ID, MEMBER)).thenReturn(upload, upload, changed, changed);
         when(uploads.sampleText(ID, MEMBER)).thenReturn(sample, sample);
         when(ai.hasAvailableProvider(null)).thenReturn(true);
-        when(ai.extractKnowledge(anyList())).thenReturn(new AiMetadataService.KnowledgeResult("provider", points));
+        when(ai.extractKnowledge(anyList())).thenReturn(new KnowledgeResult("provider", points));
 
         assertThatThrownBy(() -> service.generate(input(AiBookClassificationService.Source.UPLOAD, true), MEMBER))
                 .isInstanceOf(ApiException.class).hasMessageContaining("正文已更新");

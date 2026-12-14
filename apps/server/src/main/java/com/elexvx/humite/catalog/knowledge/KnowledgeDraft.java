@@ -1,6 +1,5 @@
 package com.elexvx.humite.catalog.knowledge;
 
-import com.elexvx.humite.ai.AiMetadataService.KnowledgePoint;
 import java.util.List;
 
 /** Source-grounded knowledge point candidates returned for an explicit editing decision. */

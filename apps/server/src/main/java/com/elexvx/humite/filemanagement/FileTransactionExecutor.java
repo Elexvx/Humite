@@ -4,14 +4,14 @@ import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.catalog.BookFile;
 import com.elexvx.humite.catalog.BookFileStatus;
 import com.elexvx.humite.catalog.BookRepository;
+import com.elexvx.humite.catalog.LibraryRootLookupPort;
+import com.elexvx.humite.catalog.LibraryRootView;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteLocaleFilter;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.common.RequestLocaleResolver;
 import com.elexvx.humite.config.HumiteProperties;
 import com.elexvx.humite.filemanagement.FileOperationRepository.ExecutionRecord;
-import com.elexvx.humite.ingestion.LibraryRoot;
-import com.elexvx.humite.ingestion.LibraryRootRepository;
 import com.elexvx.humite.users.SiteSettingsService;
 import com.elexvx.humite.users.UserRepository;
 import java.io.IOException;
@@ -25,6 +25,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,15 +36,17 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import tools.jackson.databind.ObjectMapper;
 
 // 文件与数据库无法共享事务；各操作显式恢复路径并记录失败或回滚状态。
 // Files and database rows cannot share a transaction; operations explicitly compensate paths and record failure/rollback status.
 @Service
 public class FileTransactionExecutor {
     private static final Logger log = LoggerFactory.getLogger(FileTransactionExecutor.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
     private final FileOperationRepository operations;
     private final BookRepository books;
-    private final LibraryRootRepository roots;
+    private final LibraryRootLookupPort<? extends LibraryRootView> roots;
     private final RecycleBinRepository recycleBin;
     private final FileVersionRepository versions;
     private final FileLeaseRepository leases;
@@ -58,7 +61,8 @@ public class FileTransactionExecutor {
     private final SiteSettingsService siteSettings;
     private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
 
-    public FileTransactionExecutor(FileOperationRepository operations, BookRepository books, LibraryRootRepository roots,
+    public FileTransactionExecutor(FileOperationRepository operations, BookRepository books,
+                                   LibraryRootLookupPort<? extends LibraryRootView> roots,
                                    RecycleBinRepository recycleBin, FileVersionRepository versions,
                                    FileLeaseRepository leases, FileFingerprints fingerprints, FileInspector inspector,
                                    MetadataWriteService metadataWriter, AuditService audit, HumiteProperties properties,
@@ -68,7 +72,8 @@ public class FileTransactionExecutor {
     }
 
     @Autowired
-    public FileTransactionExecutor(FileOperationRepository operations, BookRepository books, LibraryRootRepository roots,
+    public FileTransactionExecutor(FileOperationRepository operations, BookRepository books,
+                                   LibraryRootLookupPort<? extends LibraryRootView> roots,
                                    RecycleBinRepository recycleBin, FileVersionRepository versions,
                                    FileLeaseRepository leases, FileFingerprints fingerprints, FileInspector inspector,
                                    MetadataWriteService metadataWriter, AuditService audit, HumiteProperties properties,
@@ -82,7 +87,8 @@ public class FileTransactionExecutor {
                 siteSettingsProvider == null ? null : siteSettingsProvider.getIfAvailable());
     }
 
-    private FileTransactionExecutor(FileOperationRepository operations, BookRepository books, LibraryRootRepository roots,
+    private FileTransactionExecutor(FileOperationRepository operations, BookRepository books,
+                                    LibraryRootLookupPort<? extends LibraryRootView> roots,
                                     RecycleBinRepository recycleBin, FileVersionRepository versions,
                                     FileLeaseRepository leases, FileFingerprints fingerprints, FileInspector inspector,
                                     MetadataWriteService metadataWriter, AuditService audit, HumiteProperties properties,
@@ -158,9 +164,10 @@ public class FileTransactionExecutor {
                         ? BookFileStatus.TRASHED : BookFileStatus.AVAILABLE;
                 books.updateFileStatus(file.id(), fallback);
             }
+            String auditPayload = JSON.writeValueAsString(Map.of("code", code));
             audit.record(operation.requestedBy(), operation.type().name(), "BOOK_FILE",
                     file == null ? null : file.id().toString(), operation.sourcePath(), operation.targetPath(),
-                    operation.expectedFingerprint(), null, rolledBack ? "ROLLED_BACK" : "FAILED", "{\"code\":\"" + code + "\"}");
+                    operation.expectedFingerprint(), null, rolledBack ? "ROLLED_BACK" : "FAILED", auditPayload);
             if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
                 org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
                         new org.springframework.transaction.support.TransactionSynchronization() {
@@ -170,7 +177,7 @@ public class FileTransactionExecutor {
                                     audit.recordIndependent(operation.requestedBy(), operation.type().name(), "BOOK_FILE",
                                             bookFileIdString(operation.bookFileId()), operation.sourcePath(), operation.targetPath(),
                                             operation.expectedFingerprint(), null, rolledBack ? "ROLLED_BACK" : "FAILED",
-                                            "{\"code\":\"" + code + "\"}");
+                                            auditPayload);
                                 } catch (Exception auditFailure) {
                                     log.error("Unable to persist rolled-back operation failure operationId={}", operation.id(), auditFailure);
                                 }
@@ -197,8 +204,8 @@ public class FileTransactionExecutor {
     }
 
     private String move(ExecutionRecord operation, BookFile file) throws IOException {
-        LibraryRoot sourceRoot = root(operation.sourceRootId());
-        LibraryRoot targetRoot = root(operation.targetRootId());
+        LibraryRootView sourceRoot = root(operation.sourceRootId());
+        LibraryRootView targetRoot = root(operation.targetRootId());
         pathPolicy.requireNoSymbolicLinks(rootPath(sourceRoot), file.relativePath());
         Path source = pathPolicy.resolveExisting(rootPath(sourceRoot), file.relativePath());
         verifyFingerprint(source, operation.expectedFingerprint());
@@ -229,8 +236,7 @@ public class FileTransactionExecutor {
         }
     }
 
-    /** Metadata saves may execute a rename inside a larger DB transaction. Restore the file if that transaction fails. */
-    private void restoreRenameOnTransactionRollback(ExecutionRecord operation, LibraryRoot root, String original,
+    private void restoreRenameOnTransactionRollback(ExecutionRecord operation, LibraryRootView root, String original,
                                                      String renamed, String fingerprint) {
         if (operation.type() != FileOperationType.RENAME
                 || !org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) return;
@@ -262,9 +268,7 @@ public class FileTransactionExecutor {
                 });
     }
 
-    // 先复制刷盘并校验内容与可解析性，再落位目标并回收源文件。
-    // Copy, flush and verify content/readability before placing the destination and trashing the source.
-    private String crossRootMove(ExecutionRecord operation, BookFile file, LibraryRoot sourceRoot, LibraryRoot targetRoot,
+    private String crossRootMove(ExecutionRecord operation, BookFile file, LibraryRootView sourceRoot, LibraryRootView targetRoot,
                                  Path source, Path target, String targetRelative) throws IOException {
         operations.updateStage(operation.id(), "CHECKING_SPACE");
         long required = Files.size(source) + 64L * 1024 * 1024;
@@ -320,7 +324,7 @@ public class FileTransactionExecutor {
     }
 
     private String trash(ExecutionRecord operation, BookFile file) throws IOException {
-        LibraryRoot root = root(operation.sourceRootId());
+        LibraryRootView root = root(operation.sourceRootId());
         Path source = pathPolicy.resolveExisting(rootPath(root), file.relativePath());
         verifyFingerprint(source, operation.expectedFingerprint());
         String trashRelative = ".humite-trash/" + operation.id() + "/" + source.getFileName();
@@ -350,7 +354,7 @@ public class FileTransactionExecutor {
         var entry = recycleBin.find(operation.recycleBinEntryId())
                 .orElseThrow(() -> new OperationFailure("RECYCLE_ENTRY_MISSING", "file_op.error.recycle_entry_missing"));
         if (!entry.active()) throw new OperationFailure("RECYCLE_ENTRY_INACTIVE", "file_op.error.recycle_entry_inactive");
-        LibraryRoot root = root(entry.libraryRootId());
+        LibraryRootView root = root(entry.libraryRootId());
         Path source = internal(rootPath(root), entry.trashPath());
         Path target = pathPolicy.resolveTarget(rootPath(root), entry.originalPath());
         verifyFingerprint(source, entry.fingerprint());
@@ -382,7 +386,7 @@ public class FileTransactionExecutor {
                 || !InternalPaths.startsWith(version.versionPath(), expectedVersionPrefix)) {
             throw new OperationFailure("VERSION_MISMATCH", "file_op.error.version_mismatch");
         }
-        LibraryRoot root = root(version.libraryRootId());
+        LibraryRootView root = root(version.libraryRootId());
         pathPolicy.requireNoSymbolicLinks(rootPath(root), file.relativePath());
         Path current = pathPolicy.resolveExisting(rootPath(root), file.relativePath());
         verifyFingerprint(current, operation.expectedFingerprint());
@@ -431,7 +435,7 @@ public class FileTransactionExecutor {
         var entry = recycleBin.find(operation.recycleBinEntryId())
                 .orElseThrow(() -> new OperationFailure("RECYCLE_ENTRY_MISSING", "file_op.error.recycle_entry_missing"));
         if (!entry.active()) throw new OperationFailure("RECYCLE_ENTRY_INACTIVE", "file_op.error.recycle_entry_inactive");
-        LibraryRoot root = root(entry.libraryRootId());
+        LibraryRootView root = root(entry.libraryRootId());
         Path source = internal(rootPath(root), entry.trashPath());
         verifyFingerprint(source, entry.fingerprint());
         Files.delete(source);
@@ -441,7 +445,7 @@ public class FileTransactionExecutor {
     }
 
     private String writeMetadata(ExecutionRecord operation, BookFile file) throws IOException {
-        LibraryRoot root = root(file.libraryRootId());
+        LibraryRootView root = root(file.libraryRootId());
         pathPolicy.requireNoSymbolicLinks(rootPath(root), file.relativePath());
         Path source = pathPolicy.resolveExisting(rootPath(root), file.relativePath());
         verifyFingerprint(source, operation.expectedFingerprint());
@@ -458,8 +462,6 @@ public class FileTransactionExecutor {
         }
     }
 
-    // 写租约需等待读租约释放；等待有截止时间，避免无限阻塞任务。
-    // Write-lease acquisition waits for readers with a deadline so tasks cannot wait indefinitely.
     private FileLeaseRepository.Lease waitForWriteLease(UUID fileId, UUID operationId) {
         long deadline = System.nanoTime() + properties.fileLeaseTimeout().toNanos();
         while (System.nanoTime() < deadline) {
@@ -506,14 +508,11 @@ public class FileTransactionExecutor {
         }
     }
 
-    // 这里使用普通 Files.move；不要仅凭阶段名 ATOMIC_MOVE 宣称原子移动保证。
-    // This uses plain Files.move; an ATOMIC_MOVE stage label alone does not guarantee an atomic move.
     private void moveWithoutOverwrite(Path source, Path target) throws IOException {
         if (!pathPolicy.isCaseOnlyRename(source, target)) {
             Files.move(source, target);
             return;
         }
-        // macOS may treat a direct case-only move as a no-op; use a unique intermediate name.
         Path temporary = source.resolveSibling(".humite-rename-" + UUID.randomUUID() + ".tmp");
         Files.move(source, temporary);
         try {
@@ -524,11 +523,11 @@ public class FileTransactionExecutor {
         }
     }
 
-    private LibraryRoot root(UUID id) {
+    private LibraryRootView root(UUID id) {
         return roots.findById(id).orElseThrow(() -> new OperationFailure("ROOT_MISSING", "file_op.error.root_missing"));
     }
 
-    private Path rootPath(LibraryRoot root) {
+    private Path rootPath(LibraryRootView root) {
         return Path.of(root.canonicalPath() == null ? root.configuredPath() : root.canonicalPath());
     }
 

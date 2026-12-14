@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { RequestErrorPage } from "./HttpErrorPage";
 // Article content and its private reading state use the shared reader surface.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -222,74 +223,46 @@ export function ArticleReaderPage() {
   const { user } = useAuth();
   const userId = user?.id;
   const { articleId = "" } = useParams();
-  const [loaded, setLoaded] = useState<LoadedArticle | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [retrying, setRetrying] = useState(false);
-  const [retrySeq, setRetrySeq] = useState(0);
-  const lastScopeRef = useRef<string | null>(null);
-  const hasLoadedRef = useRef(false);
-  const hasErrorRef = useRef(false);
-  const lastRetryRef = useRef(0);
-  const scopeKey = `${articleId}:${userId ?? "anonymous"}`;
-
+  const bundleQuery = useQuery({
+    queryKey: ["article-reader-bundle", articleId, userId ?? "anonymous"],
+    queryFn: async (): Promise<LoadedArticle> => {
+      const reading = userId
+        ? articles.reading(articleId)
+        : Promise.resolve({ state: "{}", revision: 0 });
+      const [article, readingState] = await Promise.all([articles.get(articleId), reading]);
+      const parsed = parseReadingState(readingState.state);
+      return {
+        article,
+        state: parsed.state,
+        revision: readingState.revision,
+        warningKey: parsed.warningKey,
+      };
+    },
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  const refetchBundle = bundleQuery.refetch;
+  const lastLocaleRef = useRef(locale);
   useEffect(() => {
-    const scopeChanged = lastScopeRef.current !== scopeKey;
-    const retryRequested = lastRetryRef.current !== retrySeq;
-    lastScopeRef.current = scopeKey;
-    lastRetryRef.current = retrySeq;
-    if (scopeChanged) {
-      hasLoadedRef.current = false;
-      hasErrorRef.current = false;
-      setLoaded(null);
-      setError(null);
-    } else if (hasLoadedRef.current && !retryRequested) {
-      return;
+    if (lastLocaleRef.current === locale) return;
+    lastLocaleRef.current = locale;
+    if (bundleQuery.isError) {
+      void refetchBundle();
     }
+  }, [bundleQuery.isError, locale, refetchBundle]);
 
-    let active = true;
-    setRetrying(retryRequested || hasErrorRef.current);
-    const reading = userId
-      ? articles.reading(articleId)
-      : Promise.resolve({ state: "{}", revision: 0 });
-    void Promise.all([articles.get(articleId), reading])
-      .then(([article, readingState]) => {
-        if (!active) return;
-        const parsed = parseReadingState(readingState.state);
-        hasLoadedRef.current = true;
-        hasErrorRef.current = false;
-        setError(null);
-        setLoaded({
-          article,
-          state: parsed.state,
-          revision: readingState.revision,
-          warningKey: parsed.warningKey,
-        });
-      })
-      .catch((loadError: unknown) => {
-        if (!active) return;
-        hasLoadedRef.current = false;
-        hasErrorRef.current = true;
-        setError(loadError);
-      })
-      .finally(() => {
-        if (active) setRetrying(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [articleId, locale, retrySeq, scopeKey, userId]);
-
-  if (error) {
+  if (bundleQuery.isError) {
     return (
       <RequestErrorPage
-        error={error}
-        retrying={retrying}
-        onRetry={() => setRetrySeq((seq) => seq + 1)}
+        error={bundleQuery.error}
+        retrying={bundleQuery.isFetching}
+        onRetry={() => void refetchBundle()}
         back={<PageBackAction to="/articles">{t("content.reader.backToArticles")}</PageBackAction>}
       />
     );
   }
-  if (!loaded) {
+  if (!bundleQuery.data) {
     return (
       <PageContainer>
         <PageBackAction to="/articles">{t("content.reader.backToArticles")}</PageBackAction>
@@ -299,8 +272,8 @@ export function ArticleReaderPage() {
   }
   return (
     <ArticleReading
-      key={`${loaded.article.id}:${userId ?? "anonymous"}`}
-      {...loaded}
+      key={`${bundleQuery.data.article.id}:${userId ?? "anonymous"}`}
+      {...bundleQuery.data}
     />
   );
 }

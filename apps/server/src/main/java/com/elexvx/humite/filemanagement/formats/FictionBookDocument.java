@@ -1,4 +1,4 @@
-package com.elexvx.humite.ingestion;
+package com.elexvx.humite.filemanagement.formats;
 
 import com.elexvx.humite.filemanagement.FileInspector;
 import java.io.ByteArrayInputStream;

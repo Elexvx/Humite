@@ -37,8 +37,8 @@ class KnowledgeDraftServiceTest {
     private final KnowledgeDraftService service = new KnowledgeDraftService(books, knowledge, text, ai, permissions);
     private final BookFile file = new BookFile(UUID.randomUUID(), BOOK_ID, UUID.randomUUID(), "book.epub", BookFormat.EPUB,
             BookFileStatus.AVAILABLE, 100, OffsetDateTime.now(), "sha256:book", false, false, false);
-    private final AiMetadataService.KnowledgePoint point =
-            new AiMetadataService.KnowledgePoint("认知偏差", BODY, "chapter:1");
+    private final KnowledgePoint point =
+            new KnowledgePoint("认知偏差", BODY, "chapter:1");
     private final BookTextSampler.Sample sample = new BookTextSampler.Sample(
             List.of(new BookTextSampler.Passage("chapter:1", BODY)), 8);
 
@@ -78,7 +78,7 @@ class KnowledgeDraftServiceTest {
         bookExists();
         when(text.sample(file)).thenReturn(sample);
         when(ai.verifyKnowledgeSelection(List.of(point), List.of(
-                new AiMetadataService.KnowledgePassage("chapter:1", BODY)))).thenReturn(List.of(point));
+                new KnowledgePassage("chapter:1", BODY)))).thenReturn(List.of(point));
 
         service.saveBook(BOOK_ID, new KnowledgeDraft(List.of(point), file.fingerprint(), 900, 900, "spoofed-provider"), MEMBER);
 
@@ -95,7 +95,7 @@ class KnowledgeDraftServiceTest {
                 .isInstanceOf(ApiException.class).hasMessageContaining("变化");
 
         org.mockito.Mockito.when(ai.verifyKnowledgeSelection(List.of(point), List.of(
-                new AiMetadataService.KnowledgePassage("chapter:1", BODY))))
+                new KnowledgePassage("chapter:1", BODY))))
                 .thenThrow(ApiException.badRequest("INVALID_KNOWLEDGE_EVIDENCE", "引文与正文不匹配。"));
         assertThatThrownBy(() -> service.saveBook(BOOK_ID,
                 new KnowledgeDraft(List.of(point), file.fingerprint(), 1, 1, null), MEMBER))

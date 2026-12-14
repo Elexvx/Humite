@@ -77,7 +77,7 @@ public final class BookPlacementPath {
         map.put("推理", "FF");
         map.put("文学", "DN");
         map.put("散文", "DN");
-        历史Keys(map);
+        addHistorySubjectKeys(map);
         map.put("传记", "DN");
         map.put("biography", "DN");
         map.put("计算机", "UB");
@@ -113,7 +113,7 @@ public final class BookPlacementPath {
         return Map.copyOf(map);
     }
 
-    private static void 历史Keys(Map<String, String> map) {
+    private static void addHistorySubjectKeys(Map<String, String> map) {
         map.put("历史", "NH");
         map.put("history", "NH");
         map.put("考古", "NK");

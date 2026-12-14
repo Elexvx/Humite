@@ -88,7 +88,7 @@ class ArticleSaveAndControllerHardeningTest {
             @Override protected void doCommit(DefaultTransactionStatus status) { events.add("TX_COMMIT"); }
             @Override protected void doRollback(DefaultTransactionStatus status) { events.add("TX_ROLLBACK"); }
         };
-        var service = new ArticleService(db, users, null, files, (AiMetadataService) null, null) {
+        var service = new ArticleService(db, users, null, files, null) {
             @Override public String clean(String html, String base, Principal principal) {
                 events.add("CLEAN");
                 return super.clean(html, base, principal);

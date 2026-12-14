@@ -239,6 +239,17 @@ public class BookRepository {
                         (existing, replacement) -> replacement));
     }
 
+    public java.util.Map<UUID, String> coverUrls(List<UUID> bookIds) {
+        if (bookIds == null || bookIds.isEmpty()) return java.util.Map.of();
+        List<UUID> distinct = bookIds.stream().distinct().toList();
+        return dsl.fetch("select id, updated_at from books where id = any(?::uuid[])",
+                        (Object) distinct.toArray(UUID[]::new)).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        row -> row.get("id", UUID.class),
+                        row -> coverUrl(row.get("id", UUID.class), row.get("updated_at", OffsetDateTime.class)),
+                        (existing, replacement) -> replacement));
+    }
+
     public record BookReference(UUID id, String title) {}
 
     public Optional<CoverLocation> findCover(UUID bookId) {

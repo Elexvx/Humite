@@ -3,9 +3,9 @@ package com.elexvx.humite.filemanagement;
 import com.elexvx.humite.catalog.BookFile;
 import com.elexvx.humite.catalog.BookFormat;
 import com.elexvx.humite.catalog.BookMetadataRepository;
+import com.elexvx.humite.catalog.LibraryRootView;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.config.HumiteProperties;
-import com.elexvx.humite.ingestion.LibraryRoot;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
@@ -65,9 +65,7 @@ public class MetadataWriteService {
         this.advancedSettings = advancedSettings;
     }
 
-    // 写临时文件、验证可读并刷盘后才替换原文件；调用方数据库更新失败时仍可恢复快照。
-    // Replace the original only after validating and flushing the temporary file; callers can restore the snapshot if catalog updates fail.
-    public WriteResult write(UUID operationId, BookFile file, LibraryRoot root, Path source, UUID actorId) throws IOException {
+    public WriteResult write(UUID operationId, BookFile file, LibraryRootView root, Path source, UUID actorId) throws IOException {
         var inspection = inspector.inspect(source, file.format());
         if (!inspection.parseable() || inspection.encrypted() || inspection.drmProtected() || inspection.digitallySigned()) {
             throw new IOException(messages.get("error.metadata_write.protected"));
@@ -96,7 +94,6 @@ public class MetadataWriteService {
             if (!originalFingerprint.equals(file.fingerprint()) || !fingerprints.sha256(canonicalSource).equals(originalFingerprint)) {
                 throw new IOException(messages.get("error.metadata_write.source_changed"));
             }
-            // A duplicate operation must never replace or remove the prior managed version.
             Files.move(snapshot, archive);
             snapshotReserved = false;
             archiveCreated = true;
@@ -137,7 +134,7 @@ public class MetadataWriteService {
         }
     }
 
-    public void restoreOriginal(UUID operationId, BookFile file, LibraryRoot root, Path source, WriteResult result)
+    public void restoreOriginal(UUID operationId, BookFile file, LibraryRootView root, Path source, WriteResult result)
             throws IOException {
         Path rootPath = Path.of(root.canonicalPath() == null ? root.configuredPath() : root.canonicalPath()).toRealPath();
         restoreSnapshot(operationId, file, rootPath, source, result.versionPath(), result.originalFingerprint());

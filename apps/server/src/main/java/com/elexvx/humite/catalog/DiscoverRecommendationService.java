@@ -8,7 +8,6 @@ import static com.elexvx.humite.catalog.DiscoverRecommendationModels.Recommendat
 import static com.elexvx.humite.catalog.DiscoverRecommendationModels.RecommendationShelf;
 import static com.elexvx.humite.catalog.DiscoverRecommendationModels.ShelfCategory;
 
-import com.elexvx.humite.ai.AiMetadataService;
 import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
@@ -91,7 +90,7 @@ public class DiscoverRecommendationService {
     private final DiscoverRecommendationRepository repository;
     private final UserRepository users;
     private final RolePermissionService permissions;
-    private final AiMetadataService ai;
+    private final CatalogAiCurationPort ai;
     private final HumiteMessages messages;
     private final Map<String, CachedAiShelves> aiCache = new ConcurrentHashMap<>();
 
@@ -99,7 +98,7 @@ public class DiscoverRecommendationService {
             DiscoverRecommendationRepository repository,
             UserRepository users,
             RolePermissionService permissions,
-            AiMetadataService ai,
+            CatalogAiCurationPort ai,
             HumiteMessages messages) {
         this.repository = repository;
         this.users = users;
@@ -113,7 +112,7 @@ public class DiscoverRecommendationService {
             DiscoverRecommendationRepository repository,
             UserRepository users,
             ObjectProvider<RolePermissionService> permissionsProvider,
-            ObjectProvider<AiMetadataService> aiProvider,
+            ObjectProvider<CatalogAiCurationPort> aiProvider,
             ObjectProvider<HumiteMessages> messagesProvider) {
         this(
                 repository,
@@ -180,7 +179,7 @@ public class DiscoverRecommendationService {
 
         Locale locale = messages.currentLocale();
         Map<String, Object> promptInput = buildAiPromptInput(books, articles);
-        AiMetadataService.StructuredResult result = ai.generateStructured(aiPrompt(locale), promptInput);
+        CatalogAiCurationPort.StructuredOutputView result = ai.generateStructured(aiPrompt(locale), promptInput);
         List<RecommendationShelf> aiShelves = parseAiShelves(result.value(), books, articles, locale);
         if (aiShelves.isEmpty()) {
             throw ApiException.localizedBadRequest("AI_RESULT_INVALID", "error.ai.result_incomplete");

@@ -775,6 +775,17 @@ paths:
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200': { description: Sessions revoked }
+  /users/{id}:
+    delete:
+      tags: [Users]
+      operationId: deleteUser
+      summary: 删除受管用户并撤销其活跃会话（禁止删除 OWNER 或自身账户）
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: User deleted and active sessions revoked }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /books:
     get:
       tags: [Catalog]
@@ -896,6 +907,42 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BookCategoriesRequest' } } } }
       responses:
         '200': { description: Updated category assignments, content: { application/json: { schema: { $ref: '#/components/schemas/CategoryList' } } } }
+  /discover/recommendations:
+    get:
+      tags: [Catalog]
+      security: []
+      operationId: listDiscoverRecommendations
+      summary: 获取按当前读者可见范围整理的发现专题推荐
+      responses:
+        '200': { description: Rule-based or cached AI recommendation shelves, content: { application/json: { schema: { $ref: '#/components/schemas/RecommendationFeed' } } } }
+  /discover/recommendations/{shelfId}:
+    get:
+      tags: [Catalog]
+      security: []
+      operationId: getDiscoverRecommendationShelf
+      parameters:
+        - { name: shelfId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 160 } }
+      responses:
+        '200': { description: Single recommendation shelf detail, content: { application/json: { schema: { $ref: '#/components/schemas/RecommendationShelf' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /discover/recommendations/ai:
+    post:
+      tags: [Catalog, AI]
+      operationId: generateAiDiscoverRecommendations
+      summary: 在用户显式授权后触发 AI 智能专题策划
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                consent: { type: boolean, default: false }
+      responses:
+        '200': { description: AI-curated recommendation shelves, content: { application/json: { schema: { $ref: '#/components/schemas/RecommendationFeed' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /article-collections:
     get:
       tags: [ArticleCollections]
@@ -1139,8 +1186,46 @@ paths:
         - { $ref: '#/components/parameters/Id' }
         - { name: Range, in: header, schema: { type: string }, example: bytes=0-1048575 }
       responses:
-        '200': { description: Public read-only EPUB or PDF, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '200': { description: Public read-only book stream, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
         '206': { description: Partial public content, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+  /display-books/{id}/download:
+    get:
+      tags: [Display catalog]
+      security: []
+      operationId: downloadDisplayBook
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: Range, in: header, schema: { type: string }, example: bytes=0-1048575 }
+      responses:
+        '200': { description: Public display book attachment download, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '206': { description: Partial public attachment content, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /display-books/{id}/readable-text:
+    get:
+      tags: [Display catalog]
+      security: []
+      operationId: getDisplayBookReadableText
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Extracted readable chapters or comic page metadata for non-EPUB/PDF formats, content: { application/json: { schema: { $ref: '#/components/schemas/ReadableBookContent' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /display-books/{id}/pages/{index}:
+    get:
+      tags: [Display catalog]
+      security: []
+      operationId: getDisplayBookComicPage
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: index, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: Comic archive image page for public display book
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
   /display-books/{id}/excerpt:
     get:
       tags: [Display catalog]
@@ -1165,7 +1250,7 @@ paths:
         - { $ref: '#/components/parameters/Id' }
         - { name: Range, in: header, schema: { type: string }, example: bytes=0-1048575 }
       responses:
-        '200': { description: Complete EPUB or PDF, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '200': { description: Complete book stream, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
         '206': { description: Partial content, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
   /books/{id}/download:
     get:
@@ -1175,8 +1260,32 @@ paths:
         - { $ref: '#/components/parameters/Id' }
         - { name: Range, in: header, schema: { type: string }, example: bytes=0-1048575 }
       responses:
-        '200': { description: Complete EPUB or PDF attachment, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '200': { description: Complete book file attachment, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
         '206': { description: Partial attachment content, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+  /books/{id}/readable-text:
+    get:
+      tags: [Reading]
+      operationId: getBookReadableText
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Extracted readable chapters or comic page metadata for non-EPUB/PDF formats, content: { application/json: { schema: { $ref: '#/components/schemas/ReadableBookContent' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /books/{id}/pages/{index}:
+    get:
+      tags: [Reading]
+      operationId: getBookComicPage
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: index, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: Comic archive image page
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
   /books/{id}/excerpt:
     get:
       tags: [Reading]
@@ -1388,25 +1497,38 @@ paths:
       operationId: getBookCover
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '200': { description: Current application cover, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '200':
+          description: Current application cover
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
     put:
       tags: [Catalog]
       operationId: replaceBookCover
       parameters: [{ $ref: '#/components/parameters/Id' }]
-      requestBody: { required: true, content: { image/jpeg: { schema: { type: string, format: binary } }, image/png: { schema: { type: string, format: binary } }, image/webp: { schema: { type: string, format: binary } } } }
+      requestBody:
+        required: true
+        content:
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/png: { schema: { type: string, format: binary } }
+          image/webp: { schema: { type: string, format: binary } }
+          application/octet-stream: { schema: { type: string, format: binary } }
       responses:
-        '200': { description: Custom cover normalized and activated, content: { application/json: { schema: { $ref: '#/components/schemas/BookMetadata' } } } }
+        '200': { description: Custom cover normalized and activated (empty response body) }
     delete:
       tags: [Catalog]
       operationId: restoreBookCover
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
-        '200': { description: Custom cover retired and generated or extracted cover restored, content: { application/json: { schema: { $ref: '#/components/schemas/BookMetadata' } } } }
+        '200': { description: Custom cover retired and generated or extracted cover restored (empty response body) }
   /annotations:
     get:
       tags: [Annotations]
       operationId: listAnnotations
-      parameters: [{ name: bookId, in: query, schema: { type: string, format: uuid } }]
+      parameters:
+        - { name: bookId, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string } }
       responses:
         '200': { description: Current user's annotations, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Annotation' } } } } } } }
     post:
@@ -1427,6 +1549,20 @@ paths:
         '200':
           description: Books containing the current user's private annotations
           content: { application/json: { schema: { $ref: '#/components/schemas/AnnotationBookPage' } } }
+  /annotations/feed:
+    get:
+      tags: [Annotations]
+      operationId: getAnnotationFeed
+      summary: 单次批量返回当前用户的书籍批注汇总与批注条目，消除前端 N+1 请求
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: bookLimit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 48 } }
+      responses:
+        '200':
+          description: Aggregated book summaries and annotation items for the current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnnotationFeed' }
   /annotations/books/{bookId}/export/{format}:
     get:
       tags: [Annotations]
@@ -1578,6 +1714,70 @@ paths:
                     canWrite: { type: boolean }
                     freeBytes: { type: [integer, 'null'], format: int64 }
                     lastScanAt: { type: [string, 'null'], format: date-time }
+  /library-transfer/summary:
+    get:
+      tags: [File operations]
+      operationId: getLibraryTransferSummary
+      parameters:
+        - { name: format, in: query, schema: { $ref: '#/components/schemas/BookFormat' } }
+        - { name: subjectCode, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Exportable book counts grouped by format and Thema category, content: { application/json: { schema: { $ref: '#/components/schemas/LibraryTransferSummary' } } } }
+  /library-transfer/jobs:
+    get:
+      tags: [File operations]
+      operationId: listLibraryTransferJobs
+      responses:
+        '200': { description: Recent batch import/export transfer jobs, content: { application/json: { schema: { $ref: '#/components/schemas/LibraryTransferJobList' } } } }
+  /library-transfer/export:
+    get:
+      tags: [File operations]
+      operationId: exportLibraryArchive
+      parameters:
+        - { name: layout, in: query, schema: { type: string, enum: [CATEGORY_TITLE, CATEGORY_FORMAT_TITLE, AUTHOR_TITLE], default: CATEGORY_TITLE } }
+        - { name: includeManifest, in: query, schema: { type: boolean, default: true } }
+        - { name: format, in: query, schema: { $ref: '#/components/schemas/BookFormat' } }
+        - { name: subjectCode, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Streamed ZIP archive of library books and optional humite-manifest.json
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            application/zip: { schema: { type: string, format: binary } }
+  /library-transfer/import:
+    post:
+      tags: [File operations]
+      operationId: importLibraryArchive
+      parameters:
+        - { name: libraryRootId, in: query, schema: { type: string, format: uuid } }
+        - { name: publishToDisplay, in: query, schema: { type: boolean, default: true } }
+        - { name: filename, in: query, schema: { type: string } }
+        - { name: X-Humite-Filename, in: header, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/zip: { schema: { type: string, format: binary } }
+          application/x-zip-compressed: { schema: { type: string, format: binary } }
+          application/octet-stream: { schema: { type: string, format: binary } }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { description: Completed batch archive import job summary, content: { application/json: { schema: { $ref: '#/components/schemas/LibraryTransferJob' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+  /library-transfer/scan:
+    post:
+      tags: [File operations]
+      operationId: triggerLibraryScan
+      summary: 触发受控书库目录扫描（跨进程通过 PostgreSQL 会话级咨询锁协调互斥）
+      responses:
+        '200': { description: Library scan summary, content: { application/json: { schema: { $ref: '#/components/schemas/LibraryScanSummary' } } } }
   /book-uploads:
     get:
       tags: [Book uploads]
@@ -1838,7 +2038,14 @@ paths:
       tags: [Articles]
       operationId: getArticleAsset
       responses:
-        '200': { description: Sanitized PNG image asset, content: { image/png: { schema: { type: string, format: binary } } } }
+        '200':
+          description: Sanitized article image asset returned with its detected image MIME type
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/avif: { schema: { type: string, format: binary } }
         '404': { $ref: '#/components/responses/Problem' }
   /reading-posts:
     get:
@@ -2312,7 +2519,7 @@ components:
         currentPassword: { type: string, description: Required unless the current session has already verified the active temporary password. }
         newPassword: { type: string, minLength: 1, maxLength: 64 }
     CreateUserRequest: { type: object, required: [username, displayName, role], properties: { username: { type: string }, displayName: { type: string }, role: { type: string, enum: [ADMIN, MEMBER] } } }
-    BookFormat: { type: string, enum: [EPUB, PDF] }
+    BookFormat: { type: string, enum: [EPUB, PDF, MOBI, AZW, AZW3, KFX, FB2, TXT, CBZ, DJVU] }
     BookFileStatus: { type: string, enum: [AVAILABLE, OPERATING, TRASHED, MISSING, DELETED] }
     LibraryRootStatus: { type: string, enum: [ONLINE, READ_ONLY, OFFLINE] }
     LibraryRoot:
@@ -3125,6 +3332,7 @@ components:
         kind: { $ref: '#/components/schemas/ReadingPostKind' }
         sourceId: { type: string, format: uuid }
         sourceTitle: { type: [string, 'null'] }
+        sourceCoverUrl: { type: [string, 'null'] }
         userId: { type: string, format: uuid }
         authorName: { type: string }
         title: { type: string }
@@ -3280,3 +3488,117 @@ components:
             traceId: { type: string }
             reasonCode: { type: [string, 'null'] }
             manualSteps: { type: array, items: { $ref: '#/components/schemas/ManualUpgradeStep' } }
+    AnnotationFeed:
+      type: object
+      required: [books, items]
+      properties:
+        books: { type: array, items: { $ref: '#/components/schemas/AnnotationBookSummary' } }
+        items: { type: array, items: { $ref: '#/components/schemas/Annotation' } }
+        nextBookCursor: { type: [string, 'null'] }
+    ReadableChapter:
+      type: object
+      required: [title, text]
+      properties:
+        title: { type: string }
+        text: { type: string }
+    ReadableBookContent:
+      type: object
+      required: [title, format, readable, drmProtected, pageCount, chapters]
+      properties:
+        title: { type: string }
+        format: { $ref: '#/components/schemas/BookFormat' }
+        readable: { type: boolean }
+        drmProtected: { type: boolean }
+        pageCount: { type: integer, minimum: 0 }
+        chapters: { type: array, items: { $ref: '#/components/schemas/ReadableChapter' } }
+    RecommendationItem:
+      type: object
+      required: [id, kind, title, available, tags, subjectCodes]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [BOOK, ARTICLE] }
+        title: { type: string }
+        author: { type: [string, 'null'] }
+        description: { type: [string, 'null'] }
+        coverUrl: { type: [string, 'null'] }
+        format: { oneOf: [{ $ref: '#/components/schemas/BookFormat' }, { type: 'null' }] }
+        available: { type: boolean }
+        reason: { type: [string, 'null'] }
+        tags: { type: array, items: { type: string } }
+        subjectCodes: { type: array, items: { type: string } }
+        progress: { type: [number, 'null'] }
+        rating: { type: [integer, 'null'] }
+        addedAt: { type: [string, 'null'], format: date-time }
+    RecommendationShelf:
+      type: object
+      required: [id, title, category, sourceMode, bookCount, articleCount, items]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        subtitle: { type: [string, 'null'] }
+        category: { type: string, enum: [PERSONAL, SUBJECT, TAG, SERIES, FRESH, ARTICLE, AI] }
+        badgeLabel: { type: [string, 'null'] }
+        subjectCode: { type: [string, 'null'] }
+        sourceMode: { type: string }
+        bookCount: { type: integer, minimum: 0 }
+        articleCount: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: '#/components/schemas/RecommendationItem' } }
+    RecommendationFeed:
+      type: object
+      required: [mode, generatedAt, aiAvailable, totalShelves, totalBooks, totalArticles, shelves]
+      properties:
+        mode: { type: string }
+        generatedAt: { type: string, format: date-time }
+        aiAvailable: { type: boolean }
+        totalShelves: { type: integer, minimum: 0 }
+        totalBooks: { type: integer, minimum: 0 }
+        totalArticles: { type: integer, minimum: 0 }
+        shelves: { type: array, items: { $ref: '#/components/schemas/RecommendationShelf' } }
+    LibraryTransferSummary:
+      type: object
+      required: [totalBooks, byFormat, byCategory]
+      properties:
+        totalBooks: { type: integer, minimum: 0 }
+        byFormat: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        byCategory: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+    LibraryTransferItemResult:
+      type: object
+      required: [entryName, status]
+      properties:
+        entryName: { type: string }
+        status: { type: string }
+        title: { type: [string, 'null'] }
+        author: { type: [string, 'null'] }
+        format: { type: [string, 'null'] }
+        targetPath: { type: [string, 'null'] }
+        bookId: { type: [string, 'null'], format: uuid }
+        detail: { type: [string, 'null'] }
+    LibraryTransferJob:
+      type: object
+      required: [id, kind, status, sourceName, layout, totalItems, importedCount, duplicateCount, failedCount, items, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string }
+        status: { type: string }
+        sourceName: { type: string }
+        layout: { type: string }
+        totalItems: { type: integer, minimum: 0 }
+        importedCount: { type: integer, minimum: 0 }
+        duplicateCount: { type: integer, minimum: 0 }
+        failedCount: { type: integer, minimum: 0 }
+        errorMessage: { type: [string, 'null'] }
+        items: { type: array, items: { $ref: '#/components/schemas/LibraryTransferItemResult' } }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+    LibraryTransferJobList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/LibraryTransferJob' } }
+    LibraryScanSummary:
+      type: object
+      required: [seen, changed, failed]
+      properties:
+        seen: { type: integer, minimum: 0 }
+        changed: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }

@@ -3,6 +3,8 @@ package com.elexvx.humite.ai;
 import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.catalog.BookRepository;
 import com.elexvx.humite.catalog.knowledge.KnowledgeDraft;
+import com.elexvx.humite.catalog.knowledge.KnowledgePassage;
+import com.elexvx.humite.catalog.knowledge.KnowledgeResult;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.filemanagement.infrastructure.KnowledgeTextGateway;
@@ -53,8 +55,8 @@ public class AiBookKnowledgeService {
                 throw ApiException.localizedBadRequest("AI_SOURCE_EMPTY", "error.ai.source_empty");
             }
             var passages = source.sample().passages().stream()
-                    .map(passage -> new AiMetadataService.KnowledgePassage(passage.locator(), passage.text())).toList();
-            AiMetadataService.KnowledgeResult generated = ai.extractKnowledge(passages);
+                    .map(passage -> new KnowledgePassage(passage.locator(), passage.text())).toList();
+            KnowledgeResult generated = ai.extractKnowledge(passages);
 
             sources.authorize(input.source(), principal);
             AiBookSourceSupport.LoadedSource current = load(input, principal);

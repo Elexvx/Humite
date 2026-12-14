@@ -173,9 +173,13 @@ public class DisplayCatalogRepository {
         if (current.size() != orderedBookIds.size() || !new HashSet<>(current).equals(new HashSet<>(orderedBookIds))) {
             throw ApiException.localizedConflict("DISPLAY_CATALOG_CHANGED", "error.display_catalog.changed");
         }
-        for (int index = 0; index < orderedBookIds.size(); index++) {
-            dsl.execute("update display_catalog_entries set sort_order = ?, updated_at = now() where catalog_id = 1 and book_id = ?",
-                    index + 1L, orderedBookIds.get(index));
+        if (!orderedBookIds.isEmpty()) {
+            dsl.execute("""
+                    update display_catalog_entries e
+                       set sort_order = ord.pos, updated_at = now()
+                      from unnest(?::uuid[]) with ordinality as ord(book_id, pos)
+                     where e.catalog_id = 1 and e.book_id = ord.book_id
+                    """, (Object) orderedBookIds.toArray(UUID[]::new));
         }
         bumpRevision();
         return list(null, null, null, null, null, 100);

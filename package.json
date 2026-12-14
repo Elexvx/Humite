@@ -1,6 +1,6 @@
 {
   "name": "humite",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "private": true,
   "packageManager": "pnpm@10.33.0",
   "engines": {
@@ -16,6 +16,7 @@
     "test": "pnpm --filter @humite/web test",
     "lint": "pnpm --filter @humite/web lint",
     "typecheck": "pnpm --filter @humite/web typecheck",
+    "arch:check": "node scripts/check-frontend-architecture.mjs",
     "generate:client": "./apps/server/mvnw -f apps/server/pom.xml -Pgenerate-client generate-sources",
     "start:local": "bash scripts/start-local.sh",
     "stop:local": "bash scripts/stop-local.sh",

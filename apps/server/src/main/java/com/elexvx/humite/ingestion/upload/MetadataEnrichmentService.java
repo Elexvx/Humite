@@ -2,7 +2,6 @@ package com.elexvx.humite.ingestion.upload;
 
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.*;
 
-import com.elexvx.humite.ai.AiMetadataService;
 import com.elexvx.humite.catalog.BookIdentifier;
 import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteMessages;
@@ -51,9 +50,14 @@ public class MetadataEnrichmentService {
     private static final int AI_CANDIDATE_PRIORITY_LIMIT = 3;
     private static final int MAX_METADATA_RESPONSE_BYTES = 2 * 1024 * 1024;
     private static final Set<String> METADATA_API_HOSTS = Set.of("openlibrary.org");
+    private record EmptyAiMatchResult(
+            List<MetadataCandidate> candidates,
+            List<String> attemptedProviders,
+            List<String> errors) implements UploadAiMetadataPort.MatchResultView {}
+
     private final BookUploadRepository uploads;
     private final HumiteProperties properties;
-    private final AiMetadataService ai;
+    private final UploadAiMetadataPort ai;
     private final ObjectMapper json;
     private final MetadataProviderSettingsService providerSettings;
     private final WikidataMetadataProvider wikidata;
@@ -65,11 +69,11 @@ public class MetadataEnrichmentService {
     private long lastRequestAtNanos;
     private boolean hasLastRequest;
 
-    public MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, AiMetadataService ai, ObjectMapper json) {
+    public MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, UploadAiMetadataPort ai, ObjectMapper json) {
         this(uploads, properties, ai, json, null, null);
     }
 
-    public MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, AiMetadataService ai,
+    public MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, UploadAiMetadataPort ai,
                                      ObjectMapper json, MetadataProviderSettingsService providerSettings,
                                      WikidataMetadataProvider wikidata) {
         this(uploads, properties, ai, json, providerSettings, wikidata,
@@ -78,7 +82,7 @@ public class MetadataEnrichmentService {
     }
 
     @Autowired
-    public MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, AiMetadataService ai,
+    public MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, UploadAiMetadataPort ai,
                                      ObjectMapper json, MetadataProviderSettingsService providerSettings,
                                      WikidataMetadataProvider wikidata, ObjectProvider<HumiteMessages> messagesProvider) {
         this(uploads, properties, ai, json, providerSettings, wikidata,
@@ -86,14 +90,14 @@ public class MetadataEnrichmentService {
                 Duration.ofSeconds(1), null, messagesProvider == null ? null : messagesProvider.getIfAvailable());
     }
 
-    MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, AiMetadataService ai,
+    MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, UploadAiMetadataPort ai,
                               ObjectMapper json, MetadataProviderSettingsService providerSettings,
                               WikidataMetadataProvider wikidata, HttpClient http, Duration requestInterval,
                               JsonTransport transport) {
         this(uploads, properties, ai, json, providerSettings, wikidata, http, requestInterval, transport, null);
     }
 
-    MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, AiMetadataService ai,
+    MetadataEnrichmentService(BookUploadRepository uploads, HumiteProperties properties, UploadAiMetadataPort ai,
                               ObjectMapper json, MetadataProviderSettingsService providerSettings,
                               WikidataMetadataProvider wikidata, HttpClient http, Duration requestInterval,
                               JsonTransport transport, HumiteMessages messages) {
@@ -152,18 +156,18 @@ public class MetadataEnrichmentService {
         }
 
         List<MetadataCandidate> uniqueSources = distinctCandidates(sourceCandidates);
-        AiMetadataService.MatchResult aiResult;
+        UploadAiMetadataPort.MatchResultView aiResult;
         if (Thread.currentThread().isInterrupted()) {
-            aiResult = new AiMetadataService.MatchResult(List.of(), List.of(), List.of());
+            aiResult = new EmptyAiMatchResult(List.of(), List.of(), List.of());
             errors.add(messages.get(locale, "ingestion.enrichment.ai_interrupted"));
         } else {
             try {
                 aiResult = ai == null
-                        ? new AiMetadataService.MatchResult(List.of(), List.of(), List.of(messages.get(locale, "ingestion.enrichment.ai_unavailable")))
+                        ? new EmptyAiMatchResult(List.of(), List.of(), List.of(messages.get(locale, "ingestion.enrichment.ai_unavailable")))
                         : ai.match(draft, balancedProviderCandidates(uniqueSources, 15), providerId, refresh);
                 errors.addAll(aiResult.errors());
             } catch (Exception exception) {
-                aiResult = new AiMetadataService.MatchResult(List.of(), List.of(), List.of());
+                aiResult = new EmptyAiMatchResult(List.of(), List.of(), List.of());
                 errors.add(messages.get(locale, "ingestion.enrichment.ai_error", providerError(exception, locale)));
             }
         }

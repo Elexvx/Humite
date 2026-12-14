@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
@@ -40,6 +42,7 @@ public class LibraryRootWatchService {
 
     private final LibraryRootRepository roots;
     private final LibraryScanCoordinator scanner;
+    private final boolean watchEnabled;
     private final Map<WatchKey, WatchRegistration> registrations = new ConcurrentHashMap<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private WatchService watchService;
@@ -50,13 +53,22 @@ public class LibraryRootWatchService {
     private record WatchRegistration(Path rootPath, Path directory) {}
 
     public LibraryRootWatchService(LibraryRootRepository roots, LibraryScanCoordinator scanner) {
+        this(roots, scanner, true);
+    }
+
+    @Autowired
+    public LibraryRootWatchService(
+            LibraryRootRepository roots,
+            LibraryScanCoordinator scanner,
+            @Value("${humite.scan.watch-enabled:true}") boolean watchEnabled) {
         this.roots = roots;
         this.scanner = scanner;
+        this.watchEnabled = watchEnabled;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        if (!running.compareAndSet(false, true)) {
+        if (!watchEnabled || !running.compareAndSet(false, true)) {
             return;
         }
         try {

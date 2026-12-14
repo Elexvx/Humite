@@ -1,4 +1,4 @@
-import { isNewerSemVer, parseSemVer } from "../features/updates/semver";
+import { isNewerSemVer, parseSemVer } from "../utils/semver";
 import { getActiveLocale } from "../i18n/active-locale";
 import { translate } from "../i18n/messages";
 import { randomId } from "../utils/random-id";

@@ -1,8 +1,8 @@
 package com.elexvx.humite.catalog.terms;
 
-import com.elexvx.humite.ai.AiMetadataService.KnowledgePoint;
 import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.catalog.BookMetadataRepository;
+import com.elexvx.humite.catalog.knowledge.KnowledgePoint;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
 import java.security.Principal;

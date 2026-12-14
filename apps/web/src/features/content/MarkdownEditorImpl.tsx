@@ -14,7 +14,7 @@ import TaskList from "@tiptap/extension-task-list";
 import { Button } from "../../ui/buttons";
 import { useI18n } from "../../i18n/I18nContext";
 import { safeHtml } from "./import";
-import type { MarkdownEditorProps } from "./MarkdownEditor";
+import type { MarkdownEditorProps } from "./markdown-editor-types";
 import "./markdown-editor.css";
 
 const ARTICLE_IMAGE = /^\/api\/v1\/articles\/assets\/[0-9a-f-]{36}$/iu;
@@ -35,7 +35,7 @@ function markdownImageExtension(
     renderHTML({ node }) {
       const src = String(node.attrs.src ?? "");
       const alt = String(node.attrs.alt ?? "");
-      if (mode === "article" && ARTICLE_IMAGE.test(src)) return ["img", { src, alt, title: node.attrs.title ?? "" }];
+      if (mode === "article" && ARTICLE_IMAGE.test(src)) return ["img", { src, alt: alt || imageFallback, title: node.attrs.title ?? "" }];
       return ["span", { [MANAGED_IMAGE]: src, contenteditable: "false", "aria-label": alt || imageFallback, title: node.attrs.title ?? "" }, alt || imageBracketFallback];
     },
   });

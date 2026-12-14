@@ -59,13 +59,24 @@ describe('real authentication transport', () => {
     await expect(api.login('owner', 'example')).rejects.toThrow('用户名或密码不正确。');
   });
   it('refreshes a rejected CSRF token once and clears it after login', async () => {
-    fetchMock.mockResolvedValueOnce(json({ token: 'old' })).mockResolvedValueOnce(json({}, 403))
+    fetchMock.mockResolvedValueOnce(json({ token: 'old' })).mockResolvedValueOnce(json({ code: 'CSRF_INVALID' }, 403))
       .mockResolvedValueOnce(json({ token: 'new' })).mockResolvedValueOnce(json(session))
       .mockResolvedValueOnce(json({ token: 'logout' })).mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(api.login('owner', 'example')).resolves.toEqual(session);
     await api.logout();
     expect(fetchMock.mock.calls[3][1].headers['X-XSRF-TOKEN']).toBe('new');
     expect(fetchMock.mock.calls[5][1].headers['X-XSRF-TOKEN']).toBe('logout');
+  });
+  it('does not retry mutating requests on non-CSRF business 403 responses', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ token: 'valid-csrf' }))
+      .mockResolvedValueOnce(json({ code: 'FORBIDDEN', detail: '当前角色无权执行此操作。' }, 403));
+    await expect(api.saveSessionPolicy(60)).rejects.toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+      message: '当前角色无权执行此操作。',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
   it('sends only the new password for a verified temporary login', async () => {
     fetchMock.mockResolvedValueOnce(json({ token: 'change-password' })).mockResolvedValueOnce(json(session));

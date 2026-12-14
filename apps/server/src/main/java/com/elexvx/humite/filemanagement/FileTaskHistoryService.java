@@ -2,7 +2,6 @@ package com.elexvx.humite.filemanagement;
 
 import com.elexvx.humite.filemanagement.FileTaskHistoryModels.Entry;
 import com.elexvx.humite.filemanagement.FileTaskHistoryModels.Page;
-import com.elexvx.humite.ingestion.upload.BookUploadTaskHistoryModels.UploadSummary;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,10 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class FileTaskHistoryService {
     private static final int CHUNK = 100;
     private final FileOperationTaskHistoryGateway operations;
-    private final com.elexvx.humite.ingestion.upload.BookUploadTaskHistoryGateway uploads;
+    private final UploadTaskHistoryPort<? extends UploadHistoryEntryView> uploads;
 
     public FileTaskHistoryService(FileOperationTaskHistoryGateway operations,
-                                  com.elexvx.humite.ingestion.upload.BookUploadTaskHistoryGateway uploads) {
+                                  UploadTaskHistoryPort<? extends UploadHistoryEntryView> uploads) {
         this.operations = operations;
         this.uploads = uploads;
     }
@@ -32,10 +31,11 @@ public class FileTaskHistoryService {
         long wanted = Math.min(total, skip + pageSize);
         var result = new ArrayList<Entry>(pageSize);
         var fileCursor = new Cursor<Entry>(operations::page, wanted);
-        var uploadCursor = new Cursor<UploadSummary>(uploads::page, wanted);
+        var uploadCursor = new Cursor<UploadHistoryEntryView>(
+                (limit, offset) -> List.copyOf(uploads.page(limit, offset)), wanted);
         for (long index = 0; index < wanted; index++) {
             Entry file = fileCursor.peek();
-            UploadSummary upload = uploadCursor.peek();
+            UploadHistoryEntryView upload = uploadCursor.peek();
             if (file == null && upload == null) break;
             if (upload == null || (file != null && compare(file.createdAt(), file.type(), file.id(),
                     upload.createdAt(), "BOOK_UPLOAD", upload.id()) >= 0)) {
@@ -52,7 +52,7 @@ public class FileTaskHistoryService {
     }
 
     private static int compare(OffsetDateTime at, String atype, UUID aid, OffsetDateTime bt, String btype, UUID bid) {
-        int time = at.compareTo(bt); // positive means left row sorts first (newer first)
+        int time = at.compareTo(bt);
         if (time != 0) return time;
         int type = atype.compareTo(btype);
         return type != 0 ? type : aid.toString().compareTo(bid.toString());

@@ -13,11 +13,13 @@ import org.jooq.JSONB;
 import org.jooq.Record;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 @Repository
 // 持久化预览、幂等绑定及任务日志；领取任务使用数据库锁避免重复消费同一队列项。
 // Persists previews, idempotency bindings and job journals; database locking coordinates queue claims.
 public class FileOperationRepository {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private final DSLContext dsl;
     private final HumiteProperties properties;
 
@@ -39,7 +41,8 @@ public class FileOperationRepository {
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::timestamptz)
                 """, token, actorId, type.name(), bookFileId, recycleBinEntryId, fileVersionId, sourceRootId,
                 targetRootId, sourcePath, targetPath,
-                expectedFingerprint, requiredBytes, conflictsJson(conflicts), stringsJson(warnings), expiresAt);
+                expectedFingerprint, requiredBytes, toJson(conflicts == null ? List.of() : conflicts),
+                toJson(warnings == null ? List.of() : warnings), expiresAt);
         return new Preview(token, type, sourcePath, targetPath, requiredBytes, expectedFingerprint, expiresAt, conflicts, warnings);
     }
 
@@ -111,6 +114,11 @@ public class FileOperationRepository {
 
     public Optional<Operation> find(UUID id) {
         return dsl.fetchOptional("select * from file_operations where id = ?", id).map(this::mapOperation);
+    }
+
+    public Optional<UUID> findRequesterId(UUID id) {
+        return dsl.fetchOptional("select requested_by from file_operations where id = ?", id)
+                .map(record -> record.get("requested_by", UUID.class));
     }
 
     public List<Operation> list(int requestedLimit) {
@@ -189,17 +197,8 @@ public class FileOperationRepository {
                 record.get("expected_fingerprint", String.class));
     }
 
-    private String conflictsJson(List<FileConflict> conflicts) {
-        return "[" + conflicts.stream().map(value -> "{\"code\":\"" + escape(value.code()) + "\",\"message\":\"" + escape(value.message()) + "\",\"path\":\"" + escape(value.path()) + "\"}").reduce((a, b) -> a + "," + b).orElse("") + "]";
-    }
-
-    private String stringsJson(List<String> values) {
-        return "[" + values.stream().map(value -> "\"" + escape(value) + "\"").reduce((a, b) -> a + "," + b).orElse("") + "]";
-    }
-
-    private String escape(String value) {
-        if (value == null) return "";
-        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+    private static String toJson(Object value) {
+        return JSON.writeValueAsString(value);
     }
 
     public record PreviewRecord(UUID token, UUID requestedBy, FileOperationType type, UUID bookFileId,

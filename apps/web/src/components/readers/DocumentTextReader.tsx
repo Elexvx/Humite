@@ -39,7 +39,7 @@ export function DocumentTextReader({
   onPosition,
   onSelect,
 }: DocumentTextReaderProps) {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   const [sectionIndex, setSectionIndex] = useState(0);
   const [comicPageIndex, setComicPageIndex] = useState(0);
 
@@ -75,7 +75,7 @@ export function DocumentTextReader({
       onPosition?.(locator, progress);
     } else if (totalSections > 0) {
       const toc: TocItem[] = data.chapters.map((chapter, index) => ({
-        label: locale === "en" ? `Section ${chapter.title}` : `第 ${chapter.title} 节`,
+        label: t("reader.documentText.sectionTitle", { title: chapter.title }),
         href: `text:section=${index + 1}`,
         depth: 0,
       }));
@@ -84,7 +84,7 @@ export function DocumentTextReader({
       onNavigation?.(toc);
       onPosition?.(locator, progress);
     }
-  }, [comicPageIndex, data, format, locale, onNavigation, onPosition, sectionIndex, totalComicPages, totalSections]);
+  }, [comicPageIndex, data, format, onNavigation, onPosition, sectionIndex, t, totalComicPages, totalSections]);
 
   if (query.isPending) {
     return (
@@ -98,17 +98,13 @@ export function DocumentTextReader({
 
   if (query.isError || !data || !data.readable) {
     const message = data?.drmProtected
-      ? (locale === "en"
-        ? `This ${format} book is DRM-protected and cannot be decrypted online. Download the original file to read it in an authorized reader.`
-        : `这本 ${format} 书籍带有 DRM 加密保护，无法直接在网页解密阅读，可下载原文件后使用对应阅读器打开。`)
-      : (locale === "en"
-        ? `${format} files can be stored, organized, and exported cleanly in Humite. Download the original file to read it with a dedicated viewer.`
-        : `系统已完整收录并整理好这本 ${format} 格式原书，点击下方按钮即可下载原文件进行阅读。`);
+      ? t("reader.documentText.drmProtectedNotice", { format })
+      : t("reader.documentText.downloadFallbackNotice", { format });
     return (
       <Stack spacing={2} sx={{ height: "100%", alignItems: "center", justifyContent: "center", px: 3, textAlign: "center" }}>
         <Alert severity="info" sx={{ maxWidth: 520 }}>{message}</Alert>
         <Button variant="contained" component="a" href={downloadHref} download>
-          {locale === "en" ? "Download Original File" : "下载原书文件"}
+          {t("reader.documentText.downloadOriginal")}
         </Button>
       </Stack>
     );
@@ -132,7 +128,7 @@ export function DocumentTextReader({
             disabled={comicPageIndex <= 0}
             onClick={() => setComicPageIndex((i) => Math.max(0, i - 1))}
           >
-            {locale === "en" ? "Previous" : "上一页"}
+            {t("reader.documentText.prevPage")}
           </Button>
           <Typography variant="body2" sx={{ color: theme.muted }}>
             {comicPageIndex + 1} / {totalComicPages}
@@ -143,7 +139,7 @@ export function DocumentTextReader({
             disabled={comicPageIndex >= totalComicPages - 1}
             onClick={() => setComicPageIndex((i) => Math.min(totalComicPages - 1, i + 1))}
           >
-            {locale === "en" ? "Next" : "下一页"}
+            {t("reader.documentText.nextPage")}
           </Button>
         </Stack>
       </Stack>
@@ -186,7 +182,7 @@ export function DocumentTextReader({
             disabled={sectionIndex <= 0}
             onClick={() => setSectionIndex((i) => Math.max(0, i - 1))}
           >
-            {locale === "en" ? "Prev Section" : "上一节"}
+            {t("reader.documentText.prevSection")}
           </Button>
           <Typography variant="body2" sx={{ color: theme.muted }}>
             {sectionIndex + 1} / {totalSections}
@@ -198,7 +194,7 @@ export function DocumentTextReader({
             disabled={sectionIndex >= totalSections - 1}
             onClick={() => setSectionIndex((i) => Math.min(totalSections - 1, i + 1))}
           >
-            {locale === "en" ? "Next Section" : "下一节"}
+            {t("reader.documentText.nextSection")}
           </Button>
         </Stack>
       )}

@@ -5,8 +5,8 @@ import { Navigate, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { isTwoFactorLoginChallenge, type SessionUser, type UserRole } from "../domain/types";
-import { AccessDeniedPage } from "../pages/AccessDeniedPage";
-import { HttpErrorPage, pageFailure, type PageFailure } from "../pages/HttpErrorPage";
+import { AccessDeniedPage } from "../components/AccessDeniedView";
+import { HttpErrorPage, pageFailure, type PageFailure } from "../components/HttpErrorView";
 import { AppLoading } from "../components/AppLoading";
 import { setupStatusQueryKey } from "./setup-status";
 import { AuthContext, useAuth, type AuthContextValue } from "./use-auth";
@@ -143,10 +143,26 @@ export function AuthProvider({ children }: PropsWithChildren) {
         timer=window.setTimeout(()=>void exit(),state.revocationRequested?0:Math.max(0,Math.min(remaining-10000,2_147_483_647)));
       } catch { /* 暂时网络失败保留持久进度，后续继续重试。 */ /* Transient network failures retain durable progress and retry. */ }
     };
+    const checkIfVisible = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void check();
+    };
+    const onVisibilityChange = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        void check();
+      }
+    };
     void check();
-    const interval=window.setInterval(()=>void check(),10000);
-    window.addEventListener("focus",check);
-    return ()=>{stopped=true;window.clearInterval(interval);window.clearTimeout(timer);window.removeEventListener("focus",check);};
+    const interval = window.setInterval(checkIfVisible, 10000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stopped = true;
+      window.clearInterval(interval);
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   },[user,persist]);
 
   const value = useMemo<AuthContextValue>(() => ({

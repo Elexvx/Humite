@@ -1,7 +1,8 @@
 package com.elexvx.humite.users;
 
 import com.elexvx.humite.common.ApiException;
-import com.elexvx.humite.filemanagement.infrastructure.PrivateContentStore;
+import com.elexvx.humite.common.AuthenticatedLocaleLookup;
+import com.elexvx.humite.common.UserStorageCleanupEvent;
 import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -22,34 +24,54 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 // 用户模块查询与命令网关；对外返回领域对象，保留 SQL 记录映射在模块内。
 // User-module query/command gateway; returns domain objects and keeps SQL record mapping internal.
 @Repository
-public class UserRepository {
+public class UserRepository implements AuthenticatedLocaleLookup {
     private static final Logger log = LoggerFactory.getLogger(UserRepository.class);
     private static final String UPDATE_PASSWORD = """
             update app_users set password_hash = ?, must_change_password = false,
               password_changed_at = now(), updated_at = now() where id = ?
             """;
     private final DSLContext dsl;
-    private final PrivateContentStore files;
+    private final PrivateStorageCleanupPort storageCleanup;
+    private final ApplicationEventPublisher eventPublisher;
 
     public UserRepository(DSLContext dsl) {
-        this(dsl, (PrivateContentStore) null);
+        this(dsl, (PrivateStorageCleanupPort) null, null);
+    }
+
+    public UserRepository(DSLContext dsl, ObjectProvider<? extends PrivateStorageCleanupPort> storageCleanupProvider) {
+        this(
+                dsl,
+                storageCleanupProvider == null ? null : storageCleanupProvider.getIfAvailable(),
+                null);
     }
 
     @Autowired
-    public UserRepository(DSLContext dsl, ObjectProvider<PrivateContentStore> filesProvider) {
-        this(dsl, filesProvider == null ? null : filesProvider.getIfAvailable());
+    public UserRepository(
+            DSLContext dsl,
+            ObjectProvider<? extends PrivateStorageCleanupPort> storageCleanupProvider,
+            ObjectProvider<ApplicationEventPublisher> eventPublisherProvider) {
+        this(
+                dsl,
+                storageCleanupProvider == null ? null : storageCleanupProvider.getIfAvailable(),
+                eventPublisherProvider == null ? null : eventPublisherProvider.getIfAvailable());
     }
 
-    private UserRepository(DSLContext dsl, PrivateContentStore files) {
+    private UserRepository(
+            DSLContext dsl,
+            PrivateStorageCleanupPort storageCleanup,
+            ApplicationEventPublisher eventPublisher) {
         this.dsl = dsl;
-        this.files = files;
+        this.storageCleanup = storageCleanup;
+        this.eventPublisher = eventPublisher;
     }
 
     public HumiteUser updateProfile(UUID id, String username, String displayName) {
         try {
             dsl.execute("update app_users set username = ?, display_name = ?, updated_at = now() where id = ?", username, displayName, id);
         } catch (org.jooq.exception.DataAccessException error) {
-            if ("23505".equals(error.sqlState())) throw ApiException.localizedConflict("USERNAME_EXISTS", "error.user.username_exists");
+            if ("23505".equals(error.sqlState())) {
+                throw ApiException.localizedConflict("USERNAME_EXISTS", "error.user.username_exists");
+            }
             throw error;
         }
         return findById(id).orElseThrow();
@@ -70,6 +92,7 @@ public class UserRepository {
         return dsl.fetchCount(dsl.selectFrom("app_users"));
     }
 
+    @Override
     public Optional<HumiteUser> findByUsername(String username) {
         return dsl.fetchOptional("select * from app_users where lower(username) = lower(?)", username).map(this::map);
     }
@@ -105,7 +128,9 @@ public class UserRepository {
         // 事务级锁把“检查空库”和“创建站点所有者”串行化，避免并发初始化。
         // A transaction-scoped lock serializes the empty-user check and owner creation across concurrent setup requests.
         dsl.execute("select pg_advisory_xact_lock(hashtext('humite-owner-initialization'))");
-        if (count() > 0) return Optional.empty();
+        if (count() > 0) {
+            return Optional.empty();
+        }
         return Optional.of(create(username, displayName, hash, UserRole.OWNER, false));
     }
 
@@ -149,12 +174,15 @@ public class UserRepository {
     }
 
     public HumiteUser changeRole(UUID id, UserRole expected, UserRole role) {
-        if (role == UserRole.OWNER || expected == UserRole.OWNER) throw ApiException.localizedForbidden("OWNER_ROLE_FIXED", "error.user.owner_role_fixed");
+        if (role == UserRole.OWNER || expected == UserRole.OWNER) {
+            throw ApiException.localizedForbidden("OWNER_ROLE_FIXED", "error.user.owner_role_fixed");
+        }
         if (role == UserRole.GUEST || expected == UserRole.GUEST) {
             throw ApiException.localizedBadRequest("INVALID_USER_ROLE", "error.user.guest_role_not_assignable");
         }
-        if (dsl.execute("update app_users set role = ?, updated_at = now() where id = ? and role = ? and role <> 'OWNER'", role.name(), id, expected.name()) != 1)
+        if (dsl.execute("update app_users set role = ?, updated_at = now() where id = ? and role = ? and role <> 'OWNER'", role.name(), id, expected.name()) != 1) {
             throw ApiException.localizedConflict("USER_ROLE_CONFLICT", "error.user.role_conflict");
+        }
         return findById(id).orElseThrow();
     }
 
@@ -170,8 +198,10 @@ public class UserRepository {
         if (dsl.execute("delete from app_users where id = ? and role <> 'OWNER'", targetId) != 1) {
             throw ApiException.localizedNotFound("USER_NOT_FOUND", "error.user.not_found");
         }
-        if (files != null) {
-            boolean shouldMoveAssets = transferArticles && movedAssets > 0;
+        boolean shouldMoveAssets = transferArticles && movedAssets > 0;
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new UserStorageCleanupEvent(targetId, replacementOwnerId, shouldMoveAssets));
+        } else if (storageCleanup != null) {
             runAfterCommit(() -> cleanupPrivateStorage(targetId, replacementOwnerId, shouldMoveAssets));
         }
     }
@@ -191,13 +221,13 @@ public class UserRepository {
 
     private void cleanupPrivateStorage(UUID targetId, UUID replacementOwnerId, boolean moveArticleAssets) {
         try {
-            files.deleteOwnerDirectory("vault", targetId);
+            storageCleanup.deleteOwnerDirectory("vault", targetId);
         } catch (IOException exception) {
             log.warn("Failed to delete vault directory for removed user={}: {}", targetId, exception.getMessage());
         }
         if (moveArticleAssets) {
             try {
-                files.moveOwnerDirectory("articles", targetId, replacementOwnerId);
+                storageCleanup.moveOwnerDirectory("articles", targetId, replacementOwnerId);
             } catch (IOException exception) {
                 log.warn("Failed to transfer article assets directory from user={} to owner={}: {}",
                         targetId, replacementOwnerId, exception.getMessage());

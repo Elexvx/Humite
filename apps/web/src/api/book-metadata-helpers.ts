@@ -1,4 +1,6 @@
 import type { BookIdentifier } from "../domain/types";
+import { getActiveLocale } from "../i18n/active-locale";
+import { translate } from "../i18n/messages";
 import { ApiRequestError } from "./errors";
 
 const MAX_IDENTIFIERS = 30;
@@ -12,7 +14,11 @@ export function normalizeBookIdentifiers(identifiers?: BookIdentifier[]): BookId
     const value = entry.value.trim();
     if (!type && !value) continue;
     if (Boolean(type) !== Boolean(value)) {
-      throw new ApiRequestError("书号类型和编号必须同时填写", 400, "INVALID_BOOK_IDENTIFIER");
+      throw new ApiRequestError(
+        translate(getActiveLocale(), "errors.invalidBookIdentifier"),
+        400,
+        "INVALID_BOOK_IDENTIFIER",
+      );
     }
     const key = `${type}\u0000${value}`;
     if (!seen.has(key)) {

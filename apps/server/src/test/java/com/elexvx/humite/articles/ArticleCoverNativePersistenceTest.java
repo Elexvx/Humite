@@ -61,7 +61,7 @@ class ArticleCoverNativePersistenceTest {
                     when(users.findByUsername("cover-owner")).thenReturn(Optional.of(owner));
                     var files=mock(PrivateContentStore.class);
                     when(files.resource(anyString(),any(UUID.class),any(UUID.class))).thenReturn(new ByteArrayResource(new byte[]{1}));
-                    var service=new ArticleService(db,users,mock(PublicWebFetcher.class),files,null,null);
+                    var service=new ArticleService(db,users,mock(PublicWebFetcher.class),files,null);
                     Principal principal=()->"cover-owner";
                     String body="<p>独立正文</p><img src='/api/v1/articles/assets/"+bodyAsset+"' alt='正文插图'>";
                     var png=new ByteArrayOutputStream();

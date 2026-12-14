@@ -68,7 +68,7 @@ class ArticleI18nTest {
         when(fetcher.get(eq(urlTwo), eq(ArticleService.MAX_CAPTURE_HTML_BYTES)))
                 .thenThrow(ApiException.localizedBadRequest("FETCH_TIMEOUT", "error.article.fetch_timeout"));
 
-        ArticleService service = new ArticleService(emptyDatabase(), ownerRepository(), fetcher, null, null, new JsonMapper()) {
+        ArticleService service = new ArticleService(emptyDatabase(), ownerRepository(), fetcher, null, new JsonMapper()) {
             @Override
             public Map<String, Object> save(UUID id, Draft input, Principal principal) {
                 return Map.of("id", UUID.randomUUID().toString(), "title", input.title());
@@ -154,7 +154,7 @@ class ArticleI18nTest {
         PublicWebFetcher fetcher = mock(PublicWebFetcher.class);
         when(fetcher.get(eq("https://cdn.example.test/fail.png"), anyInt()))
                 .thenThrow(new IllegalStateException("offline"));
-        ArticleService service = new ArticleService(emptyDatabase(), ownerRepository(), fetcher, null, null, new JsonMapper()) {
+        ArticleService service = new ArticleService(emptyDatabase(), ownerRepository(), fetcher, null, new JsonMapper()) {
             @Override
             public UUID asset(byte[] bytes, Principal principal) throws IOException {
                 return UUID.fromString("00000000-0000-4000-8000-000000000099");

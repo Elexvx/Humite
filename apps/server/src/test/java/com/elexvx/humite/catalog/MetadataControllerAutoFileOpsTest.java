@@ -178,7 +178,7 @@ class MetadataControllerAutoFileOpsTest {
     @Test
     void patchReturns409WithConflictsOnWritebackProtectedBeforeMutatingDb() throws Exception {
         UUID token = UUID.randomUUID();
-        when(fileOperations.preview(any(PreviewRequest.class), any()))
+        when(fileOperations.previewMetadataWriteback(eq(FILE_ID), eq("sha256:abc"), any()))
                 .thenReturn(new Preview(token, FileOperationType.WRITE_METADATA, "root/Author/Old Title.pdf",
                         null, 0, "sha256:abc", OffsetDateTime.now().plusMinutes(5),
                         List.of(new FileConflict("WRITEBACK_PROTECTED", "Protected file", "root/Author/Old Title.pdf")),
@@ -200,7 +200,7 @@ class MetadataControllerAutoFileOpsTest {
                 .andExpect(jsonPath("$.conflicts[0].code").value("WRITEBACK_PROTECTED"));
 
         verify(editing, never()).update(any(), any(), any(), any(), any(), any());
-        verify(fileOperations, never()).executeWriteMetadataSync(any(), anyString(), any());
+        verify(fileOperations, never()).executeMetadataWritebackSync(any(), anyString(), anyString(), any());
     }
 
     @Test
@@ -211,7 +211,7 @@ class MetadataControllerAutoFileOpsTest {
                         "root/Author/New Title.pdf", 0, "sha256:abc", OffsetDateTime.now().plusMinutes(5),
                         List.of(new FileConflict("TARGET_EXISTS", "Target already exists", "root/Author/New Title.pdf")),
                         List.of()));
-        when(fileOperations.preview(any(PreviewRequest.class), any()))
+        when(fileOperations.previewMetadataWriteback(eq(FILE_ID), eq("sha256:abc"), any()))
                 .thenReturn(new Preview(wbToken, FileOperationType.WRITE_METADATA, "root/Author/Old Title.pdf",
                         null, 0, "sha256:abc", OffsetDateTime.now().plusMinutes(5),
                         List.of(new FileConflict("WRITEBACK_PROTECTED", "Protected", "root/Author/Old Title.pdf")),
@@ -246,7 +246,7 @@ class MetadataControllerAutoFileOpsTest {
                 new BookIdentifier("DOI", "10.1000/182"));
         assertThat(captured.isbn()).isEqualTo("9787302123456");
         assertThat(captured.rating()).isNull();
-        verify(fileOperations, never()).executeWriteMetadataSync(any(), anyString(), any());
+        verify(fileOperations, never()).executeMetadataWritebackSync(any(), anyString(), anyString(), any());
     }
 
     @Test
@@ -257,11 +257,11 @@ class MetadataControllerAutoFileOpsTest {
                 .thenReturn(new Preview(UUID.randomUUID(), FileOperationType.RENAME, "root/Author/Old Title.pdf",
                         "root/Author/Clean Title.pdf", 0, "sha256:abc", OffsetDateTime.now().plusMinutes(5),
                         List.of(), List.of()));
-        when(fileOperations.preview(any(PreviewRequest.class), any()))
+        when(fileOperations.previewMetadataWriteback(eq(FILE_ID), eq("sha256:abc"), any()))
                 .thenReturn(new Preview(wbToken, FileOperationType.WRITE_METADATA, "root/Author/Clean Title.pdf",
                         null, 0, "sha256:abc", OffsetDateTime.now().plusMinutes(5),
                         List.of(), List.of()));
-        when(fileOperations.executeWriteMetadataSync(eq(new ExecuteRequest(wbToken, "sha256:abc")), anyString(), any()))
+        when(fileOperations.executeMetadataWritebackSync(eq(wbToken), eq("sha256:abc"), anyString(), any()))
                 .thenReturn(new Operation(opId, FileOperationType.WRITE_METADATA, FileOperationStatus.SUCCEEDED,
                         "root/Author/Clean Title.pdf", null, OffsetDateTime.now(), "COMPLETE", null, null));
 
@@ -282,7 +282,7 @@ class MetadataControllerAutoFileOpsTest {
                 .andExpect(jsonPath("$.writeBackOperation.status").value("SUCCEEDED"));
 
         verify(editing).update(eq(BOOK_ID), any(), eq((Boolean) null), any(), any(), any());
-        verify(fileOperations).executeWriteMetadataSync(eq(new ExecuteRequest(wbToken, "sha256:abc")), anyString(), any());
+        verify(fileOperations).executeMetadataWritebackSync(eq(wbToken), eq("sha256:abc"), anyString(), any());
     }
 
     @Test
@@ -494,11 +494,11 @@ class MetadataControllerAutoFileOpsTest {
 
         UUID wbToken = UUID.randomUUID();
         UUID opId = UUID.randomUUID();
-        when(fileOperations.preview(any(PreviewRequest.class), any()))
+        when(fileOperations.previewMetadataWriteback(eq(FILE_ID), eq("sha256:abc"), any()))
                 .thenReturn(new Preview(wbToken, FileOperationType.WRITE_METADATA, "root/Author/New Title.pdf",
                         null, 0, "sha256:abc", OffsetDateTime.now().plusMinutes(5),
                         List.of(), List.of()));
-        when(fileOperations.executeWriteMetadataSync(eq(new ExecuteRequest(wbToken, "sha256:abc")), anyString(), any()))
+        when(fileOperations.executeMetadataWritebackSync(eq(wbToken), eq("sha256:abc"), anyString(), any()))
                 .thenReturn(new Operation(opId, FileOperationType.WRITE_METADATA, FileOperationStatus.SUCCEEDED,
                         "root/Author/New Title.pdf", null, OffsetDateTime.now(), "COMPLETE", null, null));
 
@@ -538,7 +538,7 @@ class MetadataControllerAutoFileOpsTest {
                 .andExpect(jsonPath("$.writeBackOperation.status").value("SUCCEEDED"));
 
         verify(editing).update(eq(BOOK_ID), any(), eq((Boolean) null), any(), any(), any(), eq(true));
-        verify(fileOperations).executeWriteMetadataSync(eq(new ExecuteRequest(wbToken, "sha256:abc")), anyString(), any());
+        verify(fileOperations).executeMetadataWritebackSync(eq(wbToken), eq("sha256:abc"), anyString(), any());
     }
 
     @Test

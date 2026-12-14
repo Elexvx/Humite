@@ -57,6 +57,7 @@ export type CoverSource = "EMBEDDED" | "PDF_FIRST_PAGE" | "OPEN_LIBRARY" | "CUST
 export type ReaderFontSource = "PRESET" | "CUSTOM";
 export type ReaderFontKind = "SERIF" | "SANS";
 export type ReaderFontStatus = "ENABLED" | "DISABLED";
+export type ReaderTheme = "PAPER" | "WHITE" | "NIGHT";
 export type BooklistKind = "OFFICIAL" | "PERSONAL";
 export type BooklistVisibility = "PRIVATE" | "MEMBERS" | "PUBLIC";
 export type AppLocale = "zh-CN" | "en";
@@ -550,6 +551,12 @@ export interface AnnotationBookSummary {
 export interface AnnotationBookPage {
   items: AnnotationBookSummary[];
   nextCursor?: string;
+}
+
+export interface AnnotationFeed {
+  books: AnnotationBookSummary[];
+  items: Annotation[];
+  nextBookCursor?: string | null;
 }
 
 export interface ReadingPosition {

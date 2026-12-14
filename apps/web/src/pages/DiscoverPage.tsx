@@ -8,7 +8,7 @@ import { AddToBooklistDialog } from "../components/AddToBooklistDialog";
 import { BookCatalogEmptyState } from "../components/BookCatalogEmptyState";
 import { BooklistFormDialog } from "../components/BooklistFormDialog";
 import { ArticleCollectionGrid, BooklistSection } from "../components/CatalogDiscoveryCards";
-import { CatalogSection } from "../components/CatalogSection";
+import { CatalogSection, DISCOVER_SECTION_STACK_SX } from "../components/CatalogSection";
 import { DiscoverRecommendationsTab } from "../components/DiscoverRecommendations";
 import { PageContainer, PageHeader } from "../components/PageHeader";
 import type { BrowseBook } from "../domain/types";
@@ -180,7 +180,7 @@ export function DiscoverPage() {
         items={tabs.map((tab) => ({ key: tab.key, label: tab.label }))}
       />
 
-      <Stack sx={{ gap: { xs: "28px", md: `${tokens.spacing[16]}px` } }}>
+      <Stack sx={DISCOVER_SECTION_STACK_SX}>
         {showRecommendations ? (
           <DiscoverRecommendationsTab
             feed={recommendationsQuery.data}
@@ -203,7 +203,7 @@ export function DiscoverPage() {
               {t("catalog.discover.booklistsLoadError")}
             </Alert>
           ) : (
-            <Stack sx={{ gap: { xs: "28px", md: `${tokens.spacing[16]}px` } }}>
+            <Stack sx={DISCOVER_SECTION_STACK_SX}>
               {user ? <BooklistSection title={t("catalog.discover.myBooklists")} items={mineBooklists} emptyTitle={emptyCopy.booklists} /> : null}
               {user ? <BooklistSection title={t("catalog.discover.familyBooklists")} items={familyBooklists} emptyTitle={t("catalog.discover.familyBooklistsEmpty")} /> : null}
               <BooklistSection title={t("catalog.discover.publicBooklists")} items={publicBooklists} emptyTitle={t("catalog.discover.publicBooklistsEmpty")} />
@@ -221,7 +221,7 @@ export function DiscoverPage() {
               {t("catalog.discover.collectionsLoadError")}
             </Alert>
           ) : (
-            <Stack sx={{ gap: { xs: "24px", md: `${tokens.spacing[10]}px` } }}>
+            <Stack sx={DISCOVER_SECTION_STACK_SX}>
               <CatalogSection title={t("catalog.discover.myPrivateCollections")}>
                 {mineCollections.length ? (
                   <ArticleCollectionGrid items={mineCollections} returnTo={returnTo} />

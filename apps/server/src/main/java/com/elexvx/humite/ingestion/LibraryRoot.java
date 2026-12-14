@@ -2,6 +2,7 @@
 // Root snapshots retain configured/canonical paths and probed capabilities; timestamps expose staleness, so execution still validates.
 package com.elexvx.humite.ingestion;
 
+import com.elexvx.humite.catalog.LibraryRootView;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -17,6 +18,11 @@ public record LibraryRoot(
         boolean canStage,
         Long freeBytes,
         OffsetDateTime lastCapabilityCheckAt,
-        OffsetDateTime lastScanAt) {
+        OffsetDateTime lastScanAt) implements LibraryRootView {
     public enum RootStatus { ONLINE, READ_ONLY, OFFLINE }
+
+    @Override
+    public boolean isOnline() {
+        return status == RootStatus.ONLINE;
+    }
 }

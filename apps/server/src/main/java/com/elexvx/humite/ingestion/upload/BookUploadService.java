@@ -2,11 +2,10 @@ package com.elexvx.humite.ingestion.upload;
 
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.*;
 
-import com.elexvx.humite.ai.AiMetadataService;
-import com.elexvx.humite.ai.AiSettingsService;
 import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.catalog.BookFormat;
 import com.elexvx.humite.catalog.BookIdentifier;
+import com.elexvx.humite.catalog.CoverImageNormalizer;
 import com.elexvx.humite.catalog.DisplayCatalogService;
 import com.elexvx.humite.catalog.knowledge.KnowledgeDraft;
 import com.elexvx.humite.catalog.knowledge.KnowledgeDraftService;
@@ -27,11 +26,7 @@ import com.elexvx.humite.ingestion.LibraryRoot;
 import com.elexvx.humite.ingestion.LibraryRootRepository;
 import com.elexvx.humite.users.UserRepository;
 import tools.jackson.databind.ObjectMapper;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -80,8 +75,8 @@ public class BookUploadService {
     private final BookUploadRepository uploads;
     private final BookUploadProcessor processor;
     private final MetadataEnrichmentService enrichment;
-    private final AiMetadataService ai;
-    private final AiSettingsService aiSettings;
+    private final UploadAiMetadataPort ai;
+    private final UploadAiSettingsPort aiSettings;
     private final LibraryRootRepository roots;
     private final CatalogIngestionRepository catalog;
     private final DisplayCatalogService displayCatalog;
@@ -99,7 +94,7 @@ public class BookUploadService {
     private com.elexvx.humite.users.AdvancedSettingsService advancedSettings;
 
     public BookUploadService(BookUploadRepository uploads, BookUploadProcessor processor,
-                             MetadataEnrichmentService enrichment, AiMetadataService ai, AiSettingsService aiSettings, LibraryRootRepository roots,
+                             MetadataEnrichmentService enrichment, UploadAiMetadataPort ai, UploadAiSettingsPort aiSettings, LibraryRootRepository roots,
                              CatalogIngestionRepository catalog, UserRepository users, FileInspector inspector,
                              FileFingerprints fingerprints, PathPolicy paths, HumiteProperties properties,
                              AuditService audit, ObjectMapper json, DisplayCatalogService displayCatalog,
@@ -110,7 +105,7 @@ public class BookUploadService {
 
     @Autowired
     public BookUploadService(BookUploadRepository uploads, BookUploadProcessor processor,
-                             MetadataEnrichmentService enrichment, AiMetadataService ai, AiSettingsService aiSettings, LibraryRootRepository roots,
+                             MetadataEnrichmentService enrichment, UploadAiMetadataPort ai, UploadAiSettingsPort aiSettings, LibraryRootRepository roots,
                              CatalogIngestionRepository catalog, UserRepository users, FileInspector inspector,
                              FileFingerprints fingerprints, PathPolicy paths, HumiteProperties properties,
                              AuditService audit, ObjectMapper json, DisplayCatalogService displayCatalog,
@@ -122,7 +117,7 @@ public class BookUploadService {
     }
 
     public BookUploadService(BookUploadRepository uploads, BookUploadProcessor processor,
-                             MetadataEnrichmentService enrichment, AiMetadataService ai, AiSettingsService aiSettings, LibraryRootRepository roots,
+                             MetadataEnrichmentService enrichment, UploadAiMetadataPort ai, UploadAiSettingsPort aiSettings, LibraryRootRepository roots,
                              CatalogIngestionRepository catalog, UserRepository users, FileInspector inspector,
                              FileFingerprints fingerprints, PathPolicy paths, HumiteProperties properties,
                              AuditService audit, ObjectMapper json, DisplayCatalogService displayCatalog) {
@@ -131,7 +126,7 @@ public class BookUploadService {
     }
 
     BookUploadService(BookUploadRepository uploads, BookUploadProcessor processor,
-                      MetadataEnrichmentService enrichment, AiMetadataService ai, AiSettingsService aiSettings, LibraryRootRepository roots,
+                      MetadataEnrichmentService enrichment, UploadAiMetadataPort ai, UploadAiSettingsPort aiSettings, LibraryRootRepository roots,
                       CatalogIngestionRepository catalog, UserRepository users, FileInspector inspector,
                       FileFingerprints fingerprints, PathPolicy paths, HumiteProperties properties,
                       AuditService audit, ObjectMapper json, DisplayCatalogService displayCatalog,
@@ -142,7 +137,7 @@ public class BookUploadService {
     }
 
     BookUploadService(BookUploadRepository uploads, BookUploadProcessor processor,
-                      MetadataEnrichmentService enrichment, AiMetadataService ai, AiSettingsService aiSettings, LibraryRootRepository roots,
+                      MetadataEnrichmentService enrichment, UploadAiMetadataPort ai, UploadAiSettingsPort aiSettings, LibraryRootRepository roots,
                       CatalogIngestionRepository catalog, UserRepository users, FileInspector inspector,
                       FileFingerprints fingerprints, PathPolicy paths, HumiteProperties properties,
                       AuditService audit, ObjectMapper json, DisplayCatalogService displayCatalog,
@@ -616,7 +611,7 @@ public class BookUploadService {
                 coverMoved = true;
                 BufferedImage image;
                 try (ImageInputStream stream = ImageIO.createImageInputStream(assetTarget.toFile())) {
-                    image = readBoundedCoverImage(stream);
+                    image = CoverImageNormalizer.readBoundedImage(stream);
                 }
                 String coverSourceName = upload.selectedCoverSource() == null ? "CUSTOM" : upload.selectedCoverSource().name();
                 asset = new CatalogIngestionRepository.CoverAssetInput(relative(rootPath, assetTarget), coverFingerprint,
@@ -739,48 +734,15 @@ public class BookUploadService {
         if (bytes == null || bytes.length == 0 || bytes.length > maxCoverSizeBytes()) {
             throw ApiException.localized(HttpStatus.CONTENT_TOO_LARGE, "COVER_SIZE_LIMIT", "error.cover.size_limit");
         }
-        try (ImageInputStream stream = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
-            BufferedImage source = readBoundedCoverImage(stream);
-            double targetRatio = 2.0 / 3.0;
-            int cropWidth = source.getWidth();
-            int cropHeight = source.getHeight();
-            if ((double) cropWidth / cropHeight > targetRatio) cropWidth = (int) Math.round(cropHeight * targetRatio);
-            else cropHeight = (int) Math.round(cropWidth / targetRatio);
-            int x = (source.getWidth() - cropWidth) / 2;
-            int y = (source.getHeight() - cropHeight) / 2;
-            BufferedImage target = new BufferedImage(800, 1200, BufferedImage.TYPE_INT_RGB);
-            Graphics2D graphics = target.createGraphics();
-            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            graphics.drawImage(source, 0, 0, 800, 1200, x, y, x + cropWidth, y + cropHeight, null);
-            graphics.dispose();
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            ImageIO.write(target, "JPEG", output);
-            return output.toByteArray();
-        } catch (ApiException exception) {
-            throw exception;
+        try {
+            return CoverImageNormalizer.normalizeStandardCoverJpeg(bytes);
+        } catch (CoverImageNormalizer.CoverValidationException exception) {
+            String key = exception.reason() == CoverImageNormalizer.FailureReason.UNSUPPORTED_OR_TOO_LARGE
+                    ? "error.cover.unsupported_or_too_large"
+                    : "error.cover.processing_failed";
+            throw ApiException.localizedBadRequest("INVALID_COVER", key);
         } catch (Exception exception) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_COVER", safeMessage(exception));
-        }
-    }
-
-    private BufferedImage readBoundedCoverImage(ImageInputStream stream) throws IOException {
-        if (stream == null) throw new IllegalArgumentException(messages.get("error.cover.unsupported_or_too_large"));
-        var readers = ImageIO.getImageReaders(stream);
-        if (!readers.hasNext()) throw new IllegalArgumentException(messages.get("error.cover.unsupported_or_too_large"));
-        var reader = readers.next();
-        try {
-            reader.setInput(stream);
-            int width = reader.getWidth(0);
-            int height = reader.getHeight(0);
-            if (width <= 0 || height <= 0 || width > 12_000 || height > 12_000
-                    || (long) width * height > 80_000_000L) {
-                throw new IllegalArgumentException(messages.get("error.cover.unsupported_or_too_large"));
-            }
-            BufferedImage image = reader.read(0);
-            if (image == null) throw new IllegalArgumentException(messages.get("error.cover.unsupported_or_too_large"));
-            return image;
-        } finally {
-            reader.dispose();
         }
     }
 

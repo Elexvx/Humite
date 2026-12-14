@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
-import catalog from "../../../server/src/main/resources/role-permissions.json";
+import catalog from "../shared/contracts/role-permissions.json";
 import { api, request } from "../api/client";
 import { useAuth } from "./AuthContext";
+import { getSettingsGroups, normalizeSettingsHash } from "../domain/settings-navigation";
 import type { UserRole } from "../domain/types";
 import { getActiveLocale } from "../i18n/active-locale";
 import { useI18n } from "../i18n/I18nContext";
 import { translate } from "../i18n/messages";
-import { AccessDeniedPage } from "../pages/AccessDeniedPage";
+import { AccessDeniedPage } from "../components/AccessDeniedView";
+import { HttpErrorPage, pageFailure } from "../components/HttpErrorView";
 import { Button } from "../ui/buttons";
 import { CircularProgress } from "../ui/feedback";
-import { HttpErrorPage, pageFailure } from "../pages/HttpErrorPage";
-import { getSettingsGroups, normalizeSettingsHash } from "../pages/settings-navigation";
 
 export interface PermissionDefinition {
   code: string;
@@ -301,8 +301,21 @@ export function PermissionBoundary({ children }: PropsWithChildren) {
   const recovering = failure !== null;
   useEffect(() => {
     if (api.isDemo) return;
-    const timer = window.setInterval(() => { void client.invalidateQueries({ queryKey: ["role-permissions-current"] }); }, recovering ? 5_000 : 10_000);
-    return () => window.clearInterval(timer);
+    const invalidateIfVisible = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void client.invalidateQueries({ queryKey: ["role-permissions-current"] });
+    };
+    const onVisibilityChange = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        void client.invalidateQueries({ queryKey: ["role-permissions-current"] });
+      }
+    };
+    const timer = window.setInterval(invalidateIfVisible, recovering ? 5_000 : 10_000);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [client, recovering]);
   const previous = useRef<string | undefined>(undefined);
   const signature = [...access.grants].sort().join("|");

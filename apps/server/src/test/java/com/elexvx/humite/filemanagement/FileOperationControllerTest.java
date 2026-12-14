@@ -146,4 +146,17 @@ class FileOperationControllerTest {
                 .andExpect(jsonPath("$.code").value("OPERATION_NOT_FOUND"));
         verifyNoInteractions(service);
     }
+
+    @Test
+    void memberCannotInspectAnotherUsersFileOperationWithoutOperationsViewGrant() throws Exception {
+        UUID id = UUID.randomUUID();
+        var op = new Operation(id, FileOperationType.RENAME, FileOperationStatus.SUCCEEDED,
+                "root/private-a.epub", "root/private-b.epub", OffsetDateTime.now(), "COMPLETE", null, null);
+        when(operations.find(id)).thenReturn(Optional.of(op));
+        when(operations.findRequesterId(id)).thenReturn(Optional.of(UUID.randomUUID()));
+
+        mvc.perform(get("/api/v1/file-operations/{id}", id).with(user("member").roles("MEMBER")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
+    }
 }

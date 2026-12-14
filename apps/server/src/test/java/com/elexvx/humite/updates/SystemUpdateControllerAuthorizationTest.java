@@ -263,17 +263,17 @@ class SystemUpdateControllerAuthorizationTest {
         mvc.perform(put("/api/v1/system-updates/settings").with(user("owner").roles("OWNER"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"channel\":\"STABLE\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         mvc.perform(post("/api/v1/system-updates/check").with(user("owner").roles("OWNER")))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         mvc.perform(post("/api/v1/system-updates/dismiss").with(user("owner").roles("OWNER"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"tagName\":\"v1.2.0\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
         mvc.perform(post("/api/v1/system-updates/upgrade").with(user("owner").roles("OWNER")))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
     }
 
     @Test

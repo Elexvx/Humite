@@ -1,6 +1,8 @@
 package com.elexvx.humite.articles;
 
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.PublicNetworkAddressValidator;
+import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,11 +14,12 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
+import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
-import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ConnectionRequestTimeoutException;
 import org.apache.hc.core5.net.InetAddressUtils;
@@ -46,69 +49,93 @@ public class PublicWebFetcher {
     }
 
     private final ClientFactory clientFactory;
+    private final CloseableHttpClient sharedClient;
 
     public PublicWebFetcher() {
-        this(PublicWebFetcher::createClient);
+        this.clientFactory = null;
+        this.sharedClient = createClient();
     }
 
     PublicWebFetcher(ClientFactory clientFactory) {
         this.clientFactory = clientFactory;
+        this.sharedClient = null;
+    }
+
+    @PreDestroy
+    void closeSharedClient() {
+        if (sharedClient != null) {
+            try {
+                sharedClient.close();
+            } catch (IOException ignored) {
+                // Best-effort cleanup during context shutdown.
+            }
+        }
     }
 
     private static CloseableHttpClient createClient() {
         return HttpClients.custom()
-            .disableRedirectHandling()
-            .disableAutomaticRetries()
-            .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
-                .setDnsResolver(new PublicArticleDnsResolver())
-                .setDefaultConnectionConfig(org.apache.hc.client5.http.config.ConnectionConfig.custom()
-                    .setConnectTimeout(Timeout.ofSeconds(CONNECTION_TIMEOUT_SECONDS))
-                    .build())
-                .build())
-            .setDefaultRequestConfig(RequestConfig.custom()
-                .setConnectionRequestTimeout(Timeout.ofSeconds(CONNECTION_TIMEOUT_SECONDS))
-                .setResponseTimeout(Timeout.ofSeconds(RESPONSE_TIMEOUT_SECONDS))
-                .build())
-            .build();
+                .disableRedirectHandling()
+                .disableAutomaticRetries()
+                .setConnectionManager(PoolingHttpClientConnectionManagerBuilder.create()
+                        .setDnsResolver(new PublicArticleDnsResolver())
+                        .setMaxConnTotal(32)
+                        .setMaxConnPerRoute(8)
+                        .setDefaultConnectionConfig(ConnectionConfig.custom()
+                                .setConnectTimeout(Timeout.ofSeconds(CONNECTION_TIMEOUT_SECONDS))
+                                .build())
+                        .build())
+                .setDefaultRequestConfig(RequestConfig.custom()
+                        .setConnectionRequestTimeout(Timeout.ofSeconds(CONNECTION_TIMEOUT_SECONDS))
+                        .setResponseTimeout(Timeout.ofSeconds(RESPONSE_TIMEOUT_SECONDS))
+                        .build())
+                .build();
     }
 
     public static void validateAddress(InetAddress address) throws UnknownHostException {
-        byte[] b = address.getAddress();
-        if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
-                || address.isSiteLocalAddress() || address.isMulticastAddress()
-                || (b.length == 16 && ((b[0] & 0xfe) == 0xfc || b[0] == 0 || (b[0] & 255) == 0x20 && (b[1] & 255) == 1 && b[2] == 0))
-                || (b.length == 4 && ((b[0] & 255) == 0 || (b[0] & 255) >= 224
-                    || (b[0] & 255) == 100 && (b[1] & 255) >= 64 && (b[1] & 255) <= 127
-                    || (b[0] & 255) == 198 && ((b[1] & 255) == 18 || (b[1] & 255) == 19))))
-            throw new UnknownHostException("Only public addresses are allowed");
+        PublicNetworkAddressValidator.validatePublicAddress(address);
     }
 
     // 每次跳转重新校验 HTTPS 地址；DNS 结果由连接器校验，响应体按上限流式读取。
     // Revalidate every HTTPS redirect, validate DNS answers in the connection manager, and stream within the byte limit.
     public Download get(String input, int limit) {
-        if (limit < 0) throw ApiException.localizedBadRequest("FETCH_INVALID_LIMIT", "error.article.fetch_invalid_limit");
-        String current = input;
-        URI uri = requirePublicHttpsUri(current);
-        try (var client = clientFactory.create()) {
-            for (int redirectCount = 0; ; redirectCount++) {
-                String requestUrl = current;
-                URI requestUri = uri;
-                var request = new HttpGet(requestUri);
-                request.setHeader("User-Agent", "Mozilla/5.0 Humite/1.0");
-
-                Download result = client.execute(request,
-                    response -> handleResponse(response, requestUri, requestUrl, limit));
-                if (result.bytes() != null) return result;
-                if (redirectCount >= MAX_REDIRECTS) {
-                    throw ApiException.localizedBadRequest("FETCH_TOO_MANY_REDIRECTS", TOO_MANY_REDIRECTS_KEY);
-                }
-                current = result.url();
-                uri = requirePublicHttpsUri(current);
+        if (limit < 0) {
+            throw ApiException.localizedBadRequest("FETCH_INVALID_LIMIT", "error.article.fetch_invalid_limit");
+        }
+        URI uri = requirePublicHttpsUri(input);
+        try {
+            if (sharedClient != null) {
+                return executeRedirects(sharedClient, input, uri, limit);
+            }
+            try (var client = clientFactory.create()) {
+                return executeRedirects(client, input, uri, limit);
             }
         } catch (ApiException failure) {
             throw failure;
         } catch (Exception failure) {
             throw mapFailure(failure);
+        }
+    }
+
+    private static Download executeRedirects(CloseableHttpClient client, String initialUrl, URI initialUri, int limit)
+            throws IOException {
+        String current = initialUrl;
+        URI uri = initialUri;
+        for (int redirectCount = 0; ; redirectCount++) {
+            String requestUrl = current;
+            URI requestUri = uri;
+            var request = new HttpGet(requestUri);
+            request.setHeader("User-Agent", "Mozilla/5.0 Humite/1.0");
+
+            Download result = client.execute(
+                    request, response -> handleResponse(response, requestUri, requestUrl, limit));
+            if (result.bytes() != null) {
+                return result;
+            }
+            if (redirectCount >= MAX_REDIRECTS) {
+                throw ApiException.localizedBadRequest("FETCH_TOO_MANY_REDIRECTS", TOO_MANY_REDIRECTS_KEY);
+            }
+            current = result.url();
+            uri = requirePublicHttpsUri(current);
         }
     }
 
@@ -145,12 +172,18 @@ public class PublicWebFetcher {
         int total = 0;
         while (total < limit) {
             int read = stream.read(buffer, 0, Math.min(buffer.length, limit - total));
-            if (read < 0) return output.toByteArray();
-            if (read == 0) continue;
+            if (read < 0) {
+                return output.toByteArray();
+            }
+            if (read == 0) {
+                continue;
+            }
             output.write(buffer, 0, read);
             total += read;
         }
-        if (stream.read() != -1) throw new ResourceTooLargeException();
+        if (stream.read() != -1) {
+            throw new ResourceTooLargeException();
+        }
         return output.toByteArray();
     }
 
@@ -160,8 +193,10 @@ public class PublicWebFetcher {
         }
         try {
             URI uri = URI.create(value);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
-                    || uri.getPort() != -1 && uri.getPort() != 443) {
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getHost() == null
+                    || uri.getUserInfo() != null
+                    || (uri.getPort() != -1 && uri.getPort() != 443)) {
                 throw ApiException.localizedBadRequest("FETCH_URL_INVALID", URL_INVALID_KEY);
             }
             validateLiteralHost(uri.getHost());
@@ -208,7 +243,8 @@ public class PublicWebFetcher {
         if (hasCause(failure, UnknownHostException.class)) {
             return ApiException.localizedBadRequest("FETCH_DNS_FAILED", DNS_FAILED_KEY);
         }
-        if (hasCause(failure, SocketTimeoutException.class) || hasCause(failure, TimeoutException.class)
+        if (hasCause(failure, SocketTimeoutException.class)
+                || hasCause(failure, TimeoutException.class)
                 || hasCause(failure, ConnectionRequestTimeoutException.class)) {
             return ApiException.localizedBadRequest("FETCH_TIMEOUT", TIMEOUT_KEY);
         }
@@ -218,7 +254,9 @@ public class PublicWebFetcher {
     private static boolean hasCause(Throwable failure, Class<? extends Throwable> type) {
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable current = failure; current != null && seen.add(current); current = current.getCause()) {
-            if (type.isInstance(current)) return true;
+            if (type.isInstance(current)) {
+                return true;
+            }
         }
         return false;
     }

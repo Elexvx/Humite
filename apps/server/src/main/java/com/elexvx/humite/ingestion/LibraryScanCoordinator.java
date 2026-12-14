@@ -3,33 +3,41 @@ package com.elexvx.humite.ingestion;
 import com.elexvx.humite.catalog.BookFormat;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.config.HumiteProperties;
-import com.elexvx.humite.filemanagement.infrastructure.PrivateContentStore;
 import com.elexvx.humite.filemanagement.FileFingerprints;
 import com.elexvx.humite.filemanagement.FileInspector;
+import com.elexvx.humite.filemanagement.infrastructure.PrivateContentStore;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.text.Normalizer;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jooq.DSLContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-// 扫描读取 EPUB/PDF 并更新目录；内部暂存、回收及资源目录不进入常规扫描。
-// Scanning reads EPUB/PDF files and updates the catalog; internal staging, trash and asset directories are excluded.
+// 扫描读取电子书并更新目录；内部暂存、回收及资源目录不进入常规扫描；跨进程通过 PostgreSQL 会话级咨询锁协调互斥。
+// Scanning reads book files and updates the catalog; internal directories are excluded and cross-process runs coordinate via PostgreSQL session advisory lock.
 @Service
 public class LibraryScanCoordinator {
     private static final Logger log = LoggerFactory.getLogger(LibraryScanCoordinator.class);
     private static final Set<String> INTERNAL = com.elexvx.humite.filemanagement.InternalPaths.DIRECTORIES;
+    static final long SCAN_ADVISORY_LOCK_KEY = 784512903112049152L;
+    private static final long ROOT_FILE_SETTLE_MILLIS = 5_000L;
+
     private final LibraryRootRepository roots;
     private final CatalogIngestionRepository catalog;
     private final FileFingerprints fingerprints;
@@ -38,26 +46,37 @@ public class LibraryScanCoordinator {
     private final HumiteProperties properties;
     private final PrivateContentStore content;
     private final HumiteMessages messages;
+    private final DSLContext dsl;
 
     public LibraryScanCoordinator(LibraryRootRepository roots, CatalogIngestionRepository catalog,
                                   FileFingerprints fingerprints, FileInspector inspector,
                                   BookMetadataExtractor metadataExtractor, HumiteProperties properties, PrivateContentStore content) {
-        this(roots, catalog, fingerprints, inspector, metadataExtractor, properties, content, (HumiteMessages) null);
+        this(roots, catalog, fingerprints, inspector, metadataExtractor, properties, content, (HumiteMessages) null, null);
     }
 
     @Autowired
     public LibraryScanCoordinator(LibraryRootRepository roots, CatalogIngestionRepository catalog,
                                   FileFingerprints fingerprints, FileInspector inspector,
                                   BookMetadataExtractor metadataExtractor, HumiteProperties properties,
-                                  PrivateContentStore content, ObjectProvider<HumiteMessages> messagesProvider) {
+                                  PrivateContentStore content,
+                                  ObjectProvider<HumiteMessages> messagesProvider,
+                                  ObjectProvider<DSLContext> dslProvider) {
         this(roots, catalog, fingerprints, inspector, metadataExtractor, properties, content,
-                messagesProvider == null ? null : messagesProvider.getIfAvailable());
+                messagesProvider == null ? null : messagesProvider.getIfAvailable(),
+                dslProvider == null ? null : dslProvider.getIfAvailable());
     }
 
     LibraryScanCoordinator(LibraryRootRepository roots, CatalogIngestionRepository catalog,
                            FileFingerprints fingerprints, FileInspector inspector,
                            BookMetadataExtractor metadataExtractor, HumiteProperties properties,
                            PrivateContentStore content, HumiteMessages messages) {
+        this(roots, catalog, fingerprints, inspector, metadataExtractor, properties, content, messages, null);
+    }
+
+    LibraryScanCoordinator(LibraryRootRepository roots, CatalogIngestionRepository catalog,
+                           FileFingerprints fingerprints, FileInspector inspector,
+                           BookMetadataExtractor metadataExtractor, HumiteProperties properties,
+                           PrivateContentStore content, HumiteMessages messages, DSLContext dsl) {
         this.roots = roots;
         this.catalog = catalog;
         this.fingerprints = fingerprints;
@@ -66,9 +85,39 @@ public class LibraryScanCoordinator {
         this.properties = properties;
         this.content = content;
         this.messages = messages != null ? messages : HumiteMessages.defaultInstance();
+        this.dsl = dsl;
     }
 
     public synchronized ScanSummary scanAll() {
+        if (dsl == null) {
+            return executeScanAll();
+        }
+        return dsl.connectionResult(connection -> {
+            boolean locked = false;
+            try (PreparedStatement lockStmt = connection.prepareStatement("select pg_try_advisory_lock(?)")) {
+                lockStmt.setLong(1, SCAN_ADVISORY_LOCK_KEY);
+                try (ResultSet rs = lockStmt.executeQuery()) {
+                    locked = rs.next() && rs.getBoolean(1);
+                }
+            }
+            if (!locked) {
+                log.info("Skipping library scan because another Humite process currently holds the scan advisory lock");
+                return new ScanSummary(0, 0, 0);
+            }
+            try {
+                return executeScanAll();
+            } finally {
+                try (PreparedStatement unlockStmt = connection.prepareStatement("select pg_advisory_unlock(?)")) {
+                    unlockStmt.setLong(1, SCAN_ADVISORY_LOCK_KEY);
+                    unlockStmt.execute();
+                } catch (Exception unlockError) {
+                    log.warn("Failed to release PostgreSQL scan advisory lock cleanly: {}", unlockError.getMessage());
+                }
+            }
+        });
+    }
+
+    private ScanSummary executeScanAll() {
         AtomicInteger seen = new AtomicInteger();
         AtomicInteger changed = new AtomicInteger();
         AtomicInteger failed = new AtomicInteger();
@@ -113,8 +162,6 @@ public class LibraryScanCoordinator {
                         String relative = Normalizer.normalize(rootPath.relativize(path).toString(), Normalizer.Form.NFC)
                                 .replace('\\', '/');
                         String normalized = relative.toLowerCase(Locale.ROOT);
-                        // 大小与修改时间仅用于跳过未变化文件；发生变化时再计算内容 SHA-256。
-                        // Size and modification time are only a fast unchanged-file check; changed files receive a content SHA-256.
                         String quick = attributes.size() + ":" + attributes.lastModifiedTime().toMillis();
                         if (quick.equals(knownFingerprints.get(normalized))) {
                             unchangedPaths.add(normalized);
@@ -127,6 +174,10 @@ public class LibraryScanCoordinator {
                         }
                         var formatOpt = BookFormat.fromFilename(relative);
                         if (formatOpt.isEmpty()) {
+                            return FileVisitResult.CONTINUE;
+                        }
+                        if (!relative.contains("/") && isRecentlyModified(attributes)) {
+                            log.debug("Deferring root-level book {} until active file write settles", relative);
                             return FileVisitResult.CONTINUE;
                         }
                         BookFormat format = formatOpt.get();
@@ -193,8 +244,6 @@ public class LibraryScanCoordinator {
                 }
             });
             if (!unchangedPaths.isEmpty()) catalog.touchBatch(root.id(), unchangedPaths, scanId);
-            // 只有完整无失败扫描才能标记缺失，避免权限或 I/O 错误造成误判。
-            // Only a failure-free scan marks missing files, avoiding false absence caused by permission or I/O errors.
             if (failed.get() == 0) catalog.markMissing(root.id(), scanId);
             roots.recordScan(root.id());
         } catch (Exception exception) {
@@ -202,6 +251,11 @@ public class LibraryScanCoordinator {
             failed.incrementAndGet();
         }
         return new ScanSummary(seen.get(), changed.get(), failed.get());
+    }
+
+    private static boolean isRecentlyModified(BasicFileAttributes attributes) {
+        long ageMillis = Duration.between(attributes.lastModifiedTime().toInstant(), Instant.now()).toMillis();
+        return ageMillis >= 0 && ageMillis < ROOT_FILE_SETTLE_MILLIS;
     }
 
     private boolean isBook(Path path) {

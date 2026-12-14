@@ -14,7 +14,7 @@
    - 在 `CHANGELOG.md` 顶部补充对应 `## v<X.Y.Z> (YYYY-MM-DD)` 小节，写清新增功能、修复与优化内容。
    - GitHub Release 会自动提取 `CHANGELOG.md` 中对应版本的说明作为 Release Notes。
 3. **必须在本地完成测试、检查与构建验证（CI 打包流水线不再重复跑测试）**：
-   - 运行前端检查与测试：`pnpm typecheck && pnpm lint && pnpm test && pnpm build`
+   - 运行前端检查与测试：`pnpm arch:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build`
    - 运行后端检查与测试：`./apps/server/mvnw -f apps/server/pom.xml checkstyle:check test`（需确保测试库或 Docker 环境可用）
    - 构建飞牛 `.fpk` 安装包：`bash scripts/build-fpk.sh`
 4. **必须生成并发布 Docker 镜像与飞牛 `.fpk` 到 GitHub**：

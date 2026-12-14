@@ -1,8 +1,8 @@
 package com.elexvx.humite.ai;
 
 import com.elexvx.humite.ai.AiMetadataService.DnsResolver;
-import com.elexvx.humite.articles.PublicWebFetcher;
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.common.PublicNetworkAddressValidator;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
@@ -104,7 +104,7 @@ final class AiOutboundUriValidator {
             if (!"https".equals(scheme)) {
                 throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.https_required");
             }
-            PublicWebFetcher.validateAddress(address);
+            PublicNetworkAddressValidator.validatePublicAddress(address);
         } catch (UnknownHostException exception) {
             throw ApiException.localizedBadRequest("AI_BASE_URL_INVALID", "error.ai.base_url.disallowed_target");
         }
@@ -153,7 +153,7 @@ final class AiOutboundUriValidator {
         if (isTunFakeIpAddress(address)) {
             return;
         }
-        PublicWebFetcher.validateAddress(address);
+        PublicNetworkAddressValidator.validatePublicAddress(address);
     }
 
     private static boolean isTunFakeIpAddress(InetAddress address) {

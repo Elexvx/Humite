@@ -2,6 +2,9 @@ package com.elexvx.humite.filemanagement;
 
 import com.elexvx.humite.catalog.BookFile;
 import com.elexvx.humite.catalog.BookRepository;
+import com.elexvx.humite.catalog.LibraryRootLookupPort;
+import com.elexvx.humite.catalog.LibraryRootView;
+import com.elexvx.humite.catalog.MetadataFileOperationPort;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.filemanagement.FileOperationModels.ExecuteRequest;
@@ -11,8 +14,6 @@ import com.elexvx.humite.filemanagement.FileOperationModels.FileVersionView;
 import com.elexvx.humite.filemanagement.FileOperationModels.Operation;
 import com.elexvx.humite.filemanagement.FileOperationModels.Preview;
 import com.elexvx.humite.filemanagement.FileOperationModels.PreviewRequest;
-import com.elexvx.humite.ingestion.LibraryRoot;
-import com.elexvx.humite.ingestion.LibraryRootRepository;
 import com.elexvx.humite.users.UserRepository;
 import java.io.IOException;
 import java.nio.file.FileStore;
@@ -28,17 +29,17 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 // 预览负责收集冲突；重命名直接同步执行，其余文件写入由 Worker 异步执行。
 // Preview collects conflicts; renames execute synchronously while other NAS writes are queued for the worker.
 @Service
-public class FileOperationService {
+public class FileOperationService implements MetadataFileOperationPort {
     private final com.elexvx.humite.auth.RolePermissionService permissions;
     private final BookRepository books;
-    private final LibraryRootRepository roots;
+    private final LibraryRootLookupPort<? extends LibraryRootView> roots;
     private final UserRepository users;
     private final FileOperationRepository operations;
     private final PathPolicy pathPolicy;
@@ -49,7 +50,7 @@ public class FileOperationService {
     private final HumiteMessages messages;
     private final FileTransactionExecutor executor;
 
-    public FileOperationService(BookRepository books, LibraryRootRepository roots, UserRepository users,
+    public FileOperationService(BookRepository books, LibraryRootLookupPort<? extends LibraryRootView> roots, UserRepository users,
                                 FileOperationRepository operations, PathPolicy pathPolicy,
                                 FileFingerprints fingerprints, FileLeaseRepository leases,
                                 RecycleBinRepository recycleBin, FileVersionRepository versions,
@@ -58,7 +59,7 @@ public class FileOperationService {
                 (HumiteMessages) null, null);
     }
 
-    public FileOperationService(BookRepository books, LibraryRootRepository roots, UserRepository users,
+    public FileOperationService(BookRepository books, LibraryRootLookupPort<? extends LibraryRootView> roots, UserRepository users,
                                 FileOperationRepository operations, PathPolicy pathPolicy,
                                 FileFingerprints fingerprints, FileLeaseRepository leases,
                                 RecycleBinRepository recycleBin, FileVersionRepository versions,
@@ -69,7 +70,7 @@ public class FileOperationService {
     }
 
     @Autowired
-    public FileOperationService(BookRepository books, LibraryRootRepository roots, UserRepository users,
+    public FileOperationService(BookRepository books, LibraryRootLookupPort<? extends LibraryRootView> roots, UserRepository users,
                                 FileOperationRepository operations, PathPolicy pathPolicy,
                                 FileFingerprints fingerprints, FileLeaseRepository leases,
                                 RecycleBinRepository recycleBin, FileVersionRepository versions,
@@ -81,7 +82,7 @@ public class FileOperationService {
                 executorProvider == null ? null : executorProvider.getIfAvailable());
     }
 
-    private FileOperationService(BookRepository books, LibraryRootRepository roots, UserRepository users,
+    private FileOperationService(BookRepository books, LibraryRootLookupPort<? extends LibraryRootView> roots, UserRepository users,
                                  FileOperationRepository operations, PathPolicy pathPolicy,
                                  FileFingerprints fingerprints, FileLeaseRepository leases,
                                  RecycleBinRepository recycleBin, FileVersionRepository versions,
@@ -102,9 +103,25 @@ public class FileOperationService {
         this.executor = executor;
     }
 
+    @Override
     public Preview previewTitleRename(BookFile file, String titleStem, Principal principal) {
         return preview(new PreviewRequest(file.id(), FileOperationType.RENAME, null, titleStem,
                 file.fingerprint(), null, null), principal, true);
+    }
+
+    @Override
+    public Preview previewMetadataWriteback(UUID bookFileId, String expectedFingerprint, Principal principal) {
+        return preview(new PreviewRequest(bookFileId, FileOperationType.WRITE_METADATA, null, null,
+                expectedFingerprint, null, null), principal);
+    }
+
+    @Override
+    public Operation executeMetadataWritebackSync(
+            UUID previewToken,
+            String expectedFingerprint,
+            String idempotencyKey,
+            Principal principal) {
+        return executeWriteMetadataSync(new ExecuteRequest(previewToken, expectedFingerprint), idempotencyKey, principal);
     }
 
     public Preview preview(PreviewRequest input, Principal principal) {
@@ -121,8 +138,8 @@ public class FileOperationService {
         if (input.bookFileId() == null) throw invalid("BOOK_FILE_REQUIRED", "error.file_op.book_file_required");
         BookFile file = books.findFile(input.bookFileId()).or(() -> books.findPreferredFile(input.bookFileId()))
                 .orElseThrow(() -> ApiException.localizedNotFound("BOOK_FILE_NOT_FOUND", "error.file_op.book_file_not_found"));
-        LibraryRoot sourceRoot = roots.findById(file.libraryRootId()).orElseThrow();
-        LibraryRoot targetRoot = input.type() == FileOperationType.RENAME || input.targetRootId() == null
+        LibraryRootView sourceRoot = roots.findById(file.libraryRootId()).orElseThrow();
+        LibraryRootView targetRoot = input.type() == FileOperationType.RENAME || input.targetRootId() == null
                 ? sourceRoot : roots.findById(input.targetRootId())
                 .orElseThrow(() -> ApiException.localizedNotFound("TARGET_ROOT_NOT_FOUND", "error.file_op.target_root_not_found"));
         String targetRelative = input.targetPath();
@@ -201,8 +218,6 @@ public class FileOperationService {
                 targetDisplay, input.expectedFingerprint(), requiredBytes, conflicts, warnings, null, null);
     }
 
-    // 幂等键按操作者隔离且绑定同一预览与指纹，不能重复用于不同请求。
-    // Idempotency keys are actor-scoped and bound to the same preview and fingerprint, not reusable for another request.
     public Operation execute(ExecuteRequest input, String idempotencyKey, Principal principal) {
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 160) {
             throw ApiException.localizedBadRequest("IDEMPOTENCY_KEY_REQUIRED", "error.file_op.idempotency_key_required");
@@ -231,8 +246,6 @@ public class FileOperationService {
         }
 
         try {
-            // 预览和提交之间存在时间窗口，提交前必须重读源文件指纹。
-            // Preview and submission are separated in time, so reread the source fingerprint before queuing.
             String actual = fingerprints.sha256(previewSource(preview));
             if (!actual.equals(preview.expectedFingerprint())) {
                 throw ApiException.localizedConflict("SOURCE_CHANGED", "error.file_op.source_changed_after_preview");
@@ -326,7 +339,7 @@ public class FileOperationService {
             throw ApiException.localizedConflict("VERSION_MISMATCH", "error.file_op.version_mismatch");
         }
 
-        LibraryRoot root = roots.findById(file.libraryRootId()).orElseThrow();
+        LibraryRootView root = roots.findById(file.libraryRootId()).orElseThrow();
         String display = root.name() + "/" + file.relativePath();
         List<FileConflict> conflicts = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
@@ -451,7 +464,7 @@ public class FileOperationService {
         return pathPolicy.resolveExisting(rootPath(root), file.relativePath());
     }
 
-    private Path internalExisting(LibraryRoot root, String relative) throws IOException {
+    private Path internalExisting(LibraryRootView root, String relative) throws IOException {
         Path canonicalRoot = rootPath(root).toRealPath();
         Path candidate = canonicalRoot.resolve(relative).normalize();
         if (!candidate.startsWith(canonicalRoot) || Files.isSymbolicLink(candidate)) {
@@ -462,7 +475,7 @@ public class FileOperationService {
         return real;
     }
 
-    private Path resolveVersionFile(LibraryRoot root, UUID fileId, String relative) throws IOException {
+    private Path resolveVersionFile(LibraryRootView root, UUID fileId, String relative) throws IOException {
         String expectedPrefix = ".humite-versions/" + fileId + "/";
         if (!InternalPaths.startsWith(relative, expectedPrefix)) {
             throw invalid("UNSAFE_VERSION_PATH", "error.file_op.unsafe_version_path");
@@ -492,7 +505,7 @@ public class FileOperationService {
         return ApiException.localized(HttpStatus.BAD_REQUEST, code, messageKey, args);
     }
 
-    private Path rootPath(LibraryRoot root) {
+    private Path rootPath(LibraryRootView root) {
         return Path.of(root.canonicalPath() == null ? root.configuredPath() : root.canonicalPath());
     }
 

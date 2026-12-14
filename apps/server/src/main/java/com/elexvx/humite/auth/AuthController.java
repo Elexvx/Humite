@@ -150,10 +150,16 @@ public class AuthController {
 
     @PostMapping("/login")
     Object login(@Valid @RequestBody LoginRequest input, HttpServletRequest request, HttpServletResponse response) {
-        String key = request.getRemoteAddr() + ":" + input.username().toLowerCase(Locale.ROOT);
+        String remoteAddr = request.getRemoteAddr();
+        String normalizedUsername = input.username().toLowerCase(Locale.ROOT);
+        String key = remoteAddr + ":" + normalizedUsername;
+        rateLimiter.checkIp(remoteAddr);
         rateLimiter.check(key);
+        var beforeLogin = users.findByUsername(input.username()).orElse(null);
+        if (beforeLogin != null) {
+            rateLimiter.checkAccount(beforeLogin.id());
+        }
         try {
-            var beforeLogin = users.findByUsername(input.username()).orElse(null);
             var authentication = authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(input.username(), input.password()));
             var user = users.findByUsername(authentication.getName()).orElse(null);
             // 只有认证前后的凭据一致，才能为新会话记录已验证的临时密码。
@@ -193,12 +199,19 @@ public class AuthController {
             }
             users.recordLogin(user.id());
             rateLimiter.success(key);
-            audit.recordLogin(user.id(), input.username(), "SUCCEEDED", request.getRemoteAddr());
+            rateLimiter.successAccount(user.id());
+            audit.recordLogin(user.id(), input.username(), "SUCCEEDED", remoteAddr);
             return SessionUser.from(user, canChangePasswordWithoutCurrent(user, request));
         } catch (AuthenticationException exception) {
+            rateLimiter.failureIp(remoteAddr);
             rateLimiter.failure(key);
-            audit.recordLogin(users.findByUsername(input.username()).map(HumiteUser::id).orElse(null),
-                    input.username().toLowerCase(Locale.ROOT), "FAILED", request.getRemoteAddr());
+            UUID existingUserId = beforeLogin != null
+                    ? beforeLogin.id()
+                    : users.findByUsername(input.username()).map(HumiteUser::id).orElse(null);
+            if (existingUserId != null) {
+                rateLimiter.failureAccount(existingUserId);
+            }
+            audit.recordLogin(existingUserId, normalizedUsername, "FAILED", remoteAddr);
             throw ApiException.localized(HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "error.auth.bad_credentials");
         }
     }
@@ -218,9 +231,22 @@ public class AuthController {
             if (!validated.pending().bound()) {
                 throw ApiException.localizedForbidden("TWO_FACTOR_SETUP_REQUIRED", "error.two_factor.setup_required");
             }
-            String key = request.getRemoteAddr() + ":" + validated.user().username().toLowerCase(Locale.ROOT);
+            String remoteAddr = request.getRemoteAddr();
+            String key = remoteAddr + ":" + validated.user().username().toLowerCase(Locale.ROOT);
+            UUID targetUserId = validated.user().id();
+            rateLimiter.checkIp(remoteAddr);
             rateLimiter.check(key);
-            twoFactor.verifyForLogin(validated.user().id(), input.code(), input.recovery());
+            rateLimiter.checkTwoFactorAccount(targetUserId);
+            try {
+                twoFactor.verifyForLogin(targetUserId, input.code(), input.recovery());
+            } catch (ApiException exception) {
+                rateLimiter.failureIp(remoteAddr);
+                rateLimiter.failure(key);
+                rateLimiter.failureTwoFactorAccount(targetUserId);
+                throw exception;
+            }
+            rateLimiter.successAccount(targetUserId);
+            rateLimiter.successTwoFactorAccount(targetUserId);
             validated.state().consumed = true;
             return completePendingLogin(validated.user(), request, response);
         }

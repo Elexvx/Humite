@@ -1,6 +1,5 @@
 package com.elexvx.humite.articles;
 
-import com.elexvx.humite.ai.AiMetadataService;
 import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.Digests;
@@ -45,6 +44,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -78,7 +78,6 @@ public class ArticleService {
             .addAttributes(":all", "style", "id")
             .preserveRelativeLinks(true);
 
-    private static final ThreadLocal<Boolean> SAVE_IN_NEW_TX = new ThreadLocal<>();
     private final ConcurrentHashMap<UUID, Deque<Long>> fetchHistory = new ConcurrentHashMap<>();
     private final DSLContext db;
     private final UserRepository users;
@@ -89,22 +88,43 @@ public class ArticleService {
     private final HumiteMessages messages;
     private PlatformTransactionManager transactionManager;
 
-    public ArticleService(DSLContext db, UserRepository users, PublicWebFetcher web, PrivateContentStore files,
-                          AiMetadataService ai, ObjectMapper json, RolePermissionService permissions) {
-        this(db, users, web, files, ai, json, permissions, (HumiteMessages) null);
+    public ArticleService(
+            DSLContext db,
+            UserRepository users,
+            PublicWebFetcher web,
+            PrivateContentStore files,
+            ObjectMapper json,
+            RolePermissionService permissions) {
+        this(db, users, web, files, json, permissions, (HumiteMessages) null);
     }
 
     @Autowired
-    public ArticleService(DSLContext db, UserRepository users, PublicWebFetcher web, PrivateContentStore files,
-                          AiMetadataService ai, ObjectMapper json, RolePermissionService permissions,
-                          ObjectProvider<HumiteMessages> messagesProvider) {
-        this(db, users, web, files, ai, json, permissions,
+    public ArticleService(
+            DSLContext db,
+            UserRepository users,
+            PublicWebFetcher web,
+            PrivateContentStore files,
+            ObjectMapper json,
+            RolePermissionService permissions,
+            ObjectProvider<HumiteMessages> messagesProvider) {
+        this(
+                db,
+                users,
+                web,
+                files,
+                json,
+                permissions,
                 messagesProvider == null ? null : messagesProvider.getIfAvailable());
     }
 
-    private ArticleService(DSLContext db, UserRepository users, PublicWebFetcher web, PrivateContentStore files,
-                           AiMetadataService ai, ObjectMapper json, RolePermissionService permissions,
-                           HumiteMessages messages) {
+    private ArticleService(
+            DSLContext db,
+            UserRepository users,
+            PublicWebFetcher web,
+            PrivateContentStore files,
+            ObjectMapper json,
+            RolePermissionService permissions,
+            HumiteMessages messages) {
         this.db = db;
         this.users = users;
         this.web = web;
@@ -114,15 +134,21 @@ public class ArticleService {
         this.messages = messages == null ? HumiteMessages.defaultInstance() : messages;
     }
 
+    public ArticleService(
+            DSLContext db,
+            UserRepository users,
+            PublicWebFetcher web,
+            PrivateContentStore files,
+            ObjectMapper json) {
+        this(db, users, web, files, json, null);
+    }
+
     @Autowired(required = false)
     void setTransactionManager(PlatformTransactionManager transactionManager) {
         this.transactionManager = transactionManager;
     }
 
-    public ArticleService(DSLContext db, UserRepository users, PublicWebFetcher web, PrivateContentStore files,
-                          AiMetadataService ai, ObjectMapper json) {
-        this(db, users, web, files, ai, json, null);
-    }
+    public record ArticleAsset(Resource resource, MediaType mediaType) {}
 
     public HumiteUser actor(Principal principal) {
         if (principal == null) {
@@ -145,16 +171,24 @@ public class ArticleService {
     }
 
     private boolean canManageArticles(Principal principal, HumiteUser user) {
-        if (user == null) return false;
-        return permissions != null ? permissions.snapshot(principal).grants().contains("articles.edit") : user.canManageFiles();
+        if (user == null) {
+            return false;
+        }
+        return permissions != null
+                ? permissions.snapshot(principal).grants().contains("articles.edit")
+                : user.canManageFiles();
     }
 
     private HumiteUser requireArticleActor(Principal principal, String... guestGrants) {
-        if (principal != null) return actor(principal);
+        if (principal != null) {
+            return actor(principal);
+        }
         if (permissions != null) {
             var grants = permissions.snapshot(null).grants();
             for (var code : guestGrants) {
-                if (grants.contains(code)) return null;
+                if (grants.contains(code)) {
+                    return null;
+                }
             }
         }
         throw ApiException.localizedForbidden("AUTH_REQUIRED", "error.article.auth_required");
@@ -163,15 +197,17 @@ public class ArticleService {
     public List<Map<String, Object>> list(Principal principal) {
         var user = requireArticleActor(principal, "articles.view");
         var rows = user == null
-                ? db.fetch("select a.id,a.title,a.author,a.source_url,a.published_at,a.visibility,a.tags,a.created_at,a.updated_at,a.owner_id,a.html,a.cover_asset_id from articles a where a.visibility='PUBLIC' order by a.created_at desc limit 500").intoMaps()
-                : db.fetch("select a.id,a.title,a.author,a.source_url,a.published_at,a.visibility,a.tags,a.created_at,a.updated_at,a.owner_id,a.html,a.cover_asset_id from articles a where a.visibility='PUBLIC' or a.owner_id=? or ? order by a.created_at desc limit 500", user.id(), canManageArticles(principal, user)).intoMaps();
+                ? db.fetch("select a.id,a.title,a.author,a.source_url,a.published_at,a.visibility,a.tags,a.created_at,a.updated_at,a.owner_id,a.excerpt,a.cover_asset_id from articles a where a.visibility='PUBLIC' order by a.created_at desc limit 500").intoMaps()
+                : db.fetch("select a.id,a.title,a.author,a.source_url,a.published_at,a.visibility,a.tags,a.created_at,a.updated_at,a.owner_id,a.excerpt,a.cover_asset_id from articles a where a.visibility='PUBLIC' or a.owner_id=? or ? order by a.created_at desc limit 500",
+                        user.id(), canManageArticles(principal, user)).intoMaps();
         var cards = new ArrayList<Map<String, Object>>(rows.size());
         for (var row : rows) {
             var card = new LinkedHashMap<String, Object>(row);
-            String html = (String) card.remove("html");
+            String legacyHtml = (String) card.remove("html");
+            String precomputedExcerpt = (String) card.remove("excerpt");
             UUID coverAsset = (UUID) card.remove("cover_asset_id");
             card.put("cover_url", coverAsset == null ? null : assetUrl(coverAsset));
-            card.put("excerpt", articleExcerpt(html));
+            card.put("excerpt", precomputedExcerpt != null ? precomputedExcerpt : articleExcerpt(legacyHtml));
             cards.add(card);
         }
         return cards;
@@ -181,8 +217,10 @@ public class ArticleService {
         return "/api/v1/articles/assets/" + id;
     }
 
-    private static String articleExcerpt(String html) {
-        if (html == null || html.isBlank()) return "";
+    static String articleExcerpt(String html) {
+        if (html == null || html.isBlank()) {
+            return "";
+        }
         var document = Jsoup.parseBodyFragment(html);
         document.select("script,style,iframe,form,object,embed,svg,video,audio,template,noscript").remove();
         String text = document.body().text();
@@ -194,13 +232,15 @@ public class ArticleService {
         var user = requireArticleActor(principal, "articles.read");
         var row = user == null
                 ? db.fetchOne("select * from articles where id=? and visibility='PUBLIC'", id)
-                : db.fetchOne("select * from articles where id=? and (visibility='PUBLIC' or owner_id=? or ?)", id, user.id(), canManageArticles(principal, user));
+                : db.fetchOne("select * from articles where id=? and (visibility='PUBLIC' or owner_id=? or ?)",
+                        id, user.id(), canManageArticles(principal, user));
         if (row == null) {
             throw ApiException.localizedNotFound("ARTICLE_NOT_FOUND", "error.article.not_found");
         }
         var article = new LinkedHashMap<String, Object>(row.intoMap());
         article.remove("duplicate_source_key");
         article.remove("duplicate_content_key");
+        article.remove("excerpt");
         UUID coverAsset = (UUID) article.remove("cover_asset_id");
         article.put("cover_url", coverAsset == null ? null : assetUrl(coverAsset));
         return article;
@@ -209,16 +249,22 @@ public class ArticleService {
     /** Module gateway for a readable source label; never loads article HTML or another user's notes. */
     public ArticleReference reference(UUID id, Principal principal) {
         var user = actor(principal);
-        var row = db.fetchOne("select id,title from articles where id=? and (visibility='PUBLIC' or owner_id=? or ?)",
+        var row = db.fetchOne("select id,title,cover_asset_id from articles where id=? and (visibility='PUBLIC' or owner_id=? or ?)",
                 id, user.id(), canManageArticles(principal, user));
         if (row == null) {
             throw ApiException.localizedNotFound("ARTICLE_NOT_FOUND", "error.article.not_found");
         }
-        return new ArticleReference(row.get("id", UUID.class), row.get("title", String.class));
+        UUID coverId = row.get("cover_asset_id", UUID.class);
+        return new ArticleReference(
+                row.get("id", UUID.class),
+                row.get("title", String.class),
+                coverId == null ? null : assetUrl(coverId));
     }
 
     public Map<UUID, String> references(List<UUID> ids, Principal principal) {
-        if (ids.isEmpty()) return Map.of();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
         var user = actor(principal);
         List<UUID> distinct = ids.stream().distinct().toList();
         return db.fetch("select id,title from articles where id = any(?::uuid[]) and (visibility='PUBLIC' or owner_id=? or ?)",
@@ -228,18 +274,58 @@ public class ArticleService {
                         row -> Objects.requireNonNullElse(row.get("title", String.class), ""),
                         (existing, replacement) -> replacement));
     }
+
+    public Map<UUID, String> coverUrls(List<UUID> ids, Principal principal) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        var user = actor(principal);
+        List<UUID> distinct = ids.stream().distinct().toList();
+        var result = new LinkedHashMap<UUID, String>();
+        for (var row : db.fetch(
+                "select id,cover_asset_id from articles where id = any(?::uuid[]) and cover_asset_id is not null and (visibility='PUBLIC' or owner_id=? or ?)",
+                distinct.toArray(UUID[]::new), user.id(), canManageArticles(principal, user))) {
+            UUID articleId = row.get("id", UUID.class);
+            UUID coverAssetId = row.get("cover_asset_id", UUID.class);
+            if (articleId != null && coverAssetId != null) {
+                result.put(articleId, assetUrl(coverAssetId));
+            }
+        }
+        return Map.copyOf(result);
+    }
+
     private HumiteUser requireAccessible(UUID id, Principal principal) {
         var user = actor(principal);
         var exists = db.fetchExists(db.selectOne().from("articles").where("id=? and (visibility='PUBLIC' or owner_id=? or ?)",
                 id, user.id(), canManageArticles(principal, user)));
-        if (!exists) throw ApiException.localizedNotFound("ARTICLE_NOT_FOUND", "error.article.not_found");
+        if (!exists) {
+            throw ApiException.localizedNotFound("ARTICLE_NOT_FOUND", "error.article.not_found");
+        }
         return user;
     }
-    public record ArticleReference(UUID id, String title) {}
-    public record Draft(@NotBlank @Size(max=300) String title,@NotNull @Size(max=300) String author,@NotNull @Size(max=4096) String sourceUrl,@NotNull @Size(max=100) String publishedAt,@NotNull String visibility,@NotNull @Size(max=1000) String tags,@NotNull @Size(max=30000000) String html,@Size(max=8000000) String coverUrl) {}
+
+    public record ArticleReference(UUID id, String title, String coverUrl) {
+        public ArticleReference(UUID id, String title) {
+            this(id, title, null);
+        }
+    }
+
+    public record Draft(
+            @NotBlank @Size(max = 300) String title,
+            @NotNull @Size(max = 300) String author,
+            @NotNull @Size(max = 4096) String sourceUrl,
+            @NotNull @Size(max = 100) String publishedAt,
+            @NotNull String visibility,
+            @NotNull @Size(max = 1000) String tags,
+            @NotNull @Size(max = 30000000) String html,
+            @Size(max = 8000000) String coverUrl) {}
+
     public record BatchImportItem(String url, String status, String id, String title, String message) {}
+
     public record BatchImportResult(int imported, int duplicate, int failed, List<BatchImportItem> items) {}
+
     public record PreparedBatch(List<String> urls, String visibility, String tags) {}
+
     public record StreamEvent(
             String type,
             String stage,
@@ -257,46 +343,65 @@ public class ArticleService {
             BatchImportResult batchResult,
             Integer status,
             String code) {
-        static StreamEvent progress(String stage, String message, String url, String title, String author,
-                                    int itemIndex, int itemTotal, int imageIndex, int imageTotal, int percent) {
+        static StreamEvent progress(
+                String stage,
+                String message,
+                String url,
+                String title,
+                String author,
+                int itemIndex,
+                int itemTotal,
+                int imageIndex,
+                int imageTotal,
+                int percent) {
             return new StreamEvent("progress", stage, message, url, title, author,
                     itemIndex, itemTotal, imageIndex, imageTotal, percent, null, null, null, null, null);
         }
+
         static StreamEvent item(BatchImportItem item, String message, int itemIndex, int itemTotal, int percent) {
             return new StreamEvent("item", "ITEM_DONE", message, item.url(), item.title(), null,
                     itemIndex, itemTotal, 0, 0, percent, item, null, null, null, null);
         }
+
         static StreamEvent result(Draft draft) {
             return result(draft, HumiteMessages.defaultInstance().get("article.stream.fetch_done"));
         }
+
         static StreamEvent result(Draft draft, String message) {
             return new StreamEvent("result", "DONE", message, draft.sourceUrl(), draft.title(), draft.author(),
                     1, 1, 0, 0, 100, null, draft, null, null, null);
         }
+
         static StreamEvent batchResult(BatchImportResult batchResult) {
             return batchResult(batchResult, HumiteMessages.defaultInstance().get("article.stream.batch_done"));
         }
+
         static StreamEvent batchResult(BatchImportResult batchResult, String message) {
             return new StreamEvent("result", "DONE", message, null, null, null,
                     batchResult.items().size(), batchResult.items().size(), 0, 0, 100, null, null, batchResult, null, null);
         }
+
         static StreamEvent error(int status, String code, String message) {
             return new StreamEvent("error", "ERROR", message, null, null, null,
                     null, null, null, null, null, null, null, null, status, code);
         }
     }
+
     @FunctionalInterface
     private interface CaptureProgressCallback {
         void emit(String stage, String message, String title, String author, int imageIndex, int imageTotal, int subPercent);
     }
+
     @FunctionalInterface
     private interface ImageProgressCallback {
         void onImage(int index, int total);
     }
+
     public String serializeStreamEvent(StreamEvent event) {
         ObjectMapper mapper = json != null ? json : new ObjectMapper();
         return mapper.writeValueAsString(event);
     }
+
     public String prepare(String html, String sourceUrl, Principal principal) {
         manager(principal);
         return clean(html, sourceUrl, principal);
@@ -350,8 +455,11 @@ public class ArticleService {
         return executeBatchImport(prepared, principal, listener, messages.currentLocale());
     }
 
-    public BatchImportResult executeBatchImport(PreparedBatch prepared, Principal principal,
-                                                Consumer<StreamEvent> listener, Locale locale) {
+    public BatchImportResult executeBatchImport(
+            PreparedBatch prepared,
+            Principal principal,
+            Consumer<StreamEvent> listener,
+            Locale locale) {
         Locale targetLocale = locale == null ? messages.currentLocale() : locale;
         List<String> urls = prepared.urls();
         int total = urls.size();
@@ -422,8 +530,13 @@ public class ArticleService {
     }
 
     private BatchImportItem importSingleBatchUrl(
-            BatchImportContext context, String trimmedUrl, String requestKey,
-            int itemIndex, int total, int startPercent, int endPercent) {
+            BatchImportContext context,
+            String trimmedUrl,
+            String requestKey,
+            int itemIndex,
+            int total,
+            int startPercent,
+            int endPercent) {
         String itemIndexText = String.valueOf(itemIndex);
         String totalText = String.valueOf(total);
         rejectDuplicateSource(trimmedUrl, null);
@@ -473,8 +586,13 @@ public class ArticleService {
     }
 
     private BatchImportItem duplicateBatchItem(
-            BatchImportContext context, String trimmedUrl, String itemMessageKey, String streamMessageKey,
-            int itemIndex, int total, int endPercent) {
+            BatchImportContext context,
+            String trimmedUrl,
+            String itemMessageKey,
+            String streamMessageKey,
+            int itemIndex,
+            int total,
+            int endPercent) {
         var item = new BatchImportItem(trimmedUrl, "DUPLICATE", null, null, messages.get(context.locale(), itemMessageKey));
         emitItem(context.listener(), item,
                 messages.get(context.locale(), streamMessageKey, String.valueOf(itemIndex), String.valueOf(total)),
@@ -483,8 +601,12 @@ public class ArticleService {
     }
 
     private BatchImportItem handleBatchApiException(
-            BatchImportContext context, String trimmedUrl, ApiException error,
-            int itemIndex, int total, int endPercent) {
+            BatchImportContext context,
+            String trimmedUrl,
+            ApiException error,
+            int itemIndex,
+            int total,
+            int endPercent) {
         String errorMessage = error.messageKey() != null
                 ? messages.get(context.locale(), error.messageKey(), error.messageArgs())
                 : error.getMessage();
@@ -511,9 +633,16 @@ public class ArticleService {
         }
     }
 
-    private static void emitItem(Consumer<StreamEvent> listener, BatchImportItem item,
-                                 String message, int itemIndex, int itemTotal, int percent) {
-        if (listener == null) return;
+    private static void emitItem(
+            Consumer<StreamEvent> listener,
+            BatchImportItem item,
+            String message,
+            int itemIndex,
+            int itemTotal,
+            int percent) {
+        if (listener == null) {
+            return;
+        }
         listener.accept(StreamEvent.item(item, message, itemIndex, itemTotal, percent));
     }
 
@@ -568,7 +697,9 @@ public class ArticleService {
         }
         String coverUrl = captureCover(document, body, result.url(), principal);
         String cleanedBody = clean(body.html(), result.url(), principal, (imageIndex, imageTotal) -> {
-            if (progress == null) return;
+            if (progress == null) {
+                return;
+            }
             int subPercent = imageTotal > 0 ? 45 + Math.round(((imageIndex - 1) * 50f) / imageTotal) : 90;
             String message = imageTotal > 0
                     ? messages.get(locale, "article.stream.capturing_images",
@@ -580,31 +711,35 @@ public class ArticleService {
         }, locale);
         return new Draft(extractedTitle, extractedAuthor, result.url(), publishedAt, "PRIVATE", "", cleanedBody, coverUrl);
     }
+
     private static String formatByteSize(int bytes) {
-        if (bytes < 1024) return bytes + " B";
-        if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024f)) + " KB";
+        if (bytes < 1024) {
+            return bytes + " B";
+        }
+        if (bytes < 1024 * 1024) {
+            return Math.max(1, Math.round(bytes / 1024f)) + " KB";
+        }
         return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
+
     private Map<String, Object> saveInNewTransaction(Draft draft, Principal principal) {
-        if (transactionManager != null) {
-            SAVE_IN_NEW_TX.set(Boolean.TRUE);
-            try {
-                return save(null, draft, principal);
-            } finally {
-                SAVE_IN_NEW_TX.remove();
-            }
-        }
-        return save(null, draft, principal);
+        return executeSaveTransaction(true, () -> save(null, draft, principal));
     }
+
     private static String clampText(String value, int maxLength) {
-        if (value == null) return "";
-        if (value.length() <= maxLength) return value;
+        if (value == null) {
+            return "";
+        }
+        if (value.length() <= maxLength) {
+            return value;
+        }
         int end = maxLength;
         if (end > 0 && Character.isHighSurrogate(value.charAt(end - 1))) {
             end--;
         }
         return value.substring(0, end);
     }
+
     private static String fallbackTitle(String resolvedUrl, String rawUrl) {
         String candidate = resolvedUrl != null && !resolvedUrl.isBlank() ? resolvedUrl : rawUrl;
         try {
@@ -621,14 +756,18 @@ public class ArticleService {
     private String captureCover(Document document, Element body, String base, Principal principal) {
         for (var meta : document.select("meta[property=og:image],meta[property=twitter:image],meta[name=twitter:image]")) {
             var source = resolveImageUrl(base, meta.attr("content"));
-            if (source == null) continue;
+            if (source == null) {
+                continue;
+            }
             try {
                 var download = web.get(source.toString(), MAX_COVER_BYTES);
                 UUID id = asset(download.bytes(), principal);
                 var matches = new HashSet<URI>();
                 matches.add(source);
                 var finalUrl = resolveImageUrl(base, download.url());
-                if (finalUrl != null) matches.add(finalUrl);
+                if (finalUrl != null) {
+                    matches.add(finalUrl);
+                }
                 removeCapturedCoverImages(body, base, matches);
                 return assetUrl(id);
             } catch (Exception failed) {
@@ -639,7 +778,9 @@ public class ArticleService {
     }
 
     private static URI resolveImageUrl(String base, String value) {
-        if (value == null || value.isBlank()) return null;
+        if (value == null || value.isBlank()) {
+            return null;
+        }
         try {
             var uri = URI.create(base).resolve(value.trim()).normalize();
             if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null) {
@@ -680,10 +821,16 @@ public class ArticleService {
                 }
             }
             el.removeAttr("style");
-            if (!style.isEmpty()) el.attr("style", style.toString());
+            if (!style.isEmpty()) {
+                el.attr("style", style.toString());
+            }
             el.removeAttr("id");
-            if (PARAGRAPH_ID_TAGS.contains(el.tagName())) el.attr("id", "p-" + (++i));
-            if (el.tagName().equals("a")) el.attr("rel", "noreferrer noopener").attr("target", "_blank");
+            if (PARAGRAPH_ID_TAGS.contains(el.tagName())) {
+                el.attr("id", "p-" + (++i));
+            }
+            if ("a".equals(el.tagName())) {
+                el.attr("rel", "noreferrer noopener").attr("target", "_blank");
+            }
         }
         return doc.body().html();
     }
@@ -703,7 +850,9 @@ public class ArticleService {
         var doc = Jsoup.parseBodyFragment(html, base == null ? "" : base);
         doc.select("script,iframe,form,object,embed,video,audio").remove();
         for (var style : doc.select("style")) {
-            if (style.closest("svg") == null) style.remove();
+            if (style.closest("svg") == null) {
+                style.remove();
+            }
         }
         var media = collectBoundedMedia(doc);
         int total = media.size();
@@ -722,16 +871,21 @@ public class ArticleService {
     private static List<Element> collectBoundedMedia(Document doc) {
         var media = new ArrayList<Element>();
         for (var candidate : new ArrayList<>(doc.select("img,svg"))) {
-            if (candidate.parents().stream().anyMatch(parent -> parent.tagName().equals("svg"))) continue;
-            if (media.size() < MAX_MEDIA_ELEMENTS) media.add(candidate);
-            else candidate.remove();
+            if (candidate.parents().stream().anyMatch(parent -> "svg".equals(parent.tagName()))) {
+                continue;
+            }
+            if (media.size() < MAX_MEDIA_ELEMENTS) {
+                media.add(candidate);
+            } else {
+                candidate.remove();
+            }
         }
         return media;
     }
 
     private void cleanMediaElement(Element image, String base, Principal principal, Locale locale) {
         try {
-            if (image.tagName().equals("svg")) {
+            if ("svg".equals(image.tagName())) {
                 replaceSvgWithRasterizedImage(image, principal, locale);
                 return;
             }
@@ -746,7 +900,9 @@ public class ArticleService {
             }
             image.clearAttributes();
             image.attr("src", src).attr("loading", "lazy");
-            if (!alt.isBlank()) image.attr("alt", alt);
+            if (!alt.isBlank()) {
+                image.attr("alt", alt);
+            }
         } catch (Exception failed) {
             image.replaceWith(new Element("p").text(messages.get(locale, "article.image.import_failed")));
         }
@@ -775,18 +931,24 @@ public class ArticleService {
 
     public UUID asset(byte[] bytes, Principal principal) throws IOException {
         var user = manager(principal);
-        if (bytes.length > MAX_ASSET_BYTES) throw new IOException("Image too large");
+        if (bytes.length > MAX_ASSET_BYTES) {
+            throw new IOException("Image too large");
+        }
         // 先限制尺寸再解码；保存规范化的无主动内容位图。
         // Decode only after dimensions have been bounded; persist a normalized raster without active content.
         try (var stream = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             var readers = ImageIO.getImageReaders(stream);
-            if (!readers.hasNext()) throw new IOException("Unsupported image");
+            if (!readers.hasNext()) {
+                throw new IOException("Unsupported image");
+            }
             var reader = readers.next();
             try {
                 reader.setInput(stream);
                 int w = reader.getWidth(0);
                 int h = reader.getHeight(0);
-                if (w <= 0 || h <= 0 || (long) w * h > MAX_IMAGE_PIXELS) throw new IOException("Too many pixels");
+                if (w <= 0 || h <= 0 || (long) w * h > MAX_IMAGE_PIXELS) {
+                    throw new IOException("Too many pixels");
+                }
                 var out = new ByteArrayOutputStream();
                 ImageIO.write(reader.read(0), "png", out);
                 UUID id = UUID.randomUUID();
@@ -803,14 +965,54 @@ public class ArticleService {
         var user = requireArticleActor(principal, "articles.read", "articles.view");
         var row = user == null
                 ? db.fetchOne("select owner_id from article_assets where id=? and exists(select 1 from article_asset_links l join articles a on a.id=l.article_id where l.asset_id=? and a.visibility='PUBLIC')", id, id)
-                : db.fetchOne("select owner_id from article_assets where id=? and (owner_id=? or exists(select 1 from article_asset_links l join articles a on a.id=l.article_id where l.asset_id=? and (a.visibility='PUBLIC' or a.owner_id=? or ?)))", id, user.id(), id, user.id(), canManageArticles(principal, user));
-        if (row == null) throw ApiException.localizedNotFound("ASSET_NOT_FOUND", "error.article.asset_not_found");
+                : db.fetchOne("select owner_id from article_assets where id=? and (owner_id=? or exists(select 1 from article_asset_links l join articles a on a.id=l.article_id where l.asset_id=? and (a.visibility='PUBLIC' or a.owner_id=? or ?)))",
+                        id, user.id(), id, user.id(), canManageArticles(principal, user));
+        if (row == null) {
+            throw ApiException.localizedNotFound("ASSET_NOT_FOUND", "error.article.asset_not_found");
+        }
         return files.resource("articles", row.get("owner_id", UUID.class), id);
     }
+
+    public ArticleAsset imageAsset(UUID id, Principal principal) throws IOException {
+        var user = requireArticleActor(principal, "articles.read", "articles.view");
+        var row = user == null
+                ? db.fetchOne("select owner_id,mime from article_assets where id=? and exists(select 1 from article_asset_links l join articles a on a.id=l.article_id where l.asset_id=? and a.visibility='PUBLIC')", id, id)
+                : db.fetchOne("select owner_id,mime from article_assets where id=? and (owner_id=? or exists(select 1 from article_asset_links l join articles a on a.id=l.article_id where l.asset_id=? and (a.visibility='PUBLIC' or a.owner_id=? or ?)))",
+                        id, user.id(), id, user.id(), canManageArticles(principal, user));
+        if (row == null) {
+            throw ApiException.localizedNotFound("ASSET_NOT_FOUND", "error.article.asset_not_found");
+        }
+        MediaType mediaType = resolveAssetMediaType(row.get("mime", String.class));
+        return new ArticleAsset(files.resource("articles", row.get("owner_id", UUID.class), id), mediaType);
+    }
+
+    private static MediaType resolveAssetMediaType(String rawMime) {
+        if (rawMime == null || rawMime.isBlank()) {
+            return MediaType.IMAGE_PNG;
+        }
+        try {
+            MediaType parsed = MediaType.parseMediaType(rawMime.strip());
+            if ("image".equalsIgnoreCase(parsed.getType())
+                    && Set.of("png", "jpeg", "jpg", "webp", "gif", "avif")
+                            .contains(parsed.getSubtype().toLowerCase(Locale.ROOT))) {
+                return parsed;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Fall back to safe PNG content type when persisted MIME is malformed.
+        }
+        return MediaType.IMAGE_PNG;
+    }
+
     public Map<String, Object> save(UUID id, Draft input, Principal principal) {
+        return saveInternal(id, input, principal, false);
+    }
+
+    private Map<String, Object> saveInternal(UUID id, Draft input, Principal principal, boolean requireNewTx) {
         var user = manager(principal);
         UUID articleId = id == null ? UUID.randomUUID() : id;
-        if (id != null) get(articleId, principal);
+        if (id != null) {
+            get(articleId, principal);
+        }
         if (input.title() == null || input.title().isBlank() || input.title().length() > 300) {
             throw ApiException.localizedBadRequest("TITLE_REQUIRED", "error.article.title_required");
         }
@@ -818,14 +1020,14 @@ public class ArticleService {
             throw ApiException.localizedBadRequest("VISIBILITY", "error.article.visibility_invalid");
         }
         rejectDuplicateSource(input.sourceUrl(), articleId);
-        // Perform HTML sanitization, image downloading, hashing, and cover transcoding outside any DB lock/transaction.
+        // Perform HTML sanitization, image downloading, hashing, excerpt extraction, and cover transcoding outside any DB lock/transaction.
         String html = clean(input.html(), input.sourceUrl(), principal);
+        String excerpt = articleExcerpt(html);
         String sourceKey = ArticleIdentity.sourceKey(input.sourceUrl());
         String contentKey = articleContentKey(html, principal);
         UUID coverAsset = normalizeCover(input.coverUrl(), principal);
-        boolean requireNew = Boolean.TRUE.equals(SAVE_IN_NEW_TX.get());
-        return executeSaveTransaction(requireNew, () ->
-                persistSavedArticle(articleId, user, input, html, sourceKey, contentKey, coverAsset, principal));
+        return executeSaveTransaction(requireNewTx, () ->
+                persistSavedArticle(articleId, user, input, html, excerpt, sourceKey, contentKey, coverAsset, principal));
     }
 
     private <T> T executeSaveTransaction(boolean requireNew, Supplier<T> action) {
@@ -839,8 +1041,16 @@ public class ArticleService {
         return action.get();
     }
 
-    private Map<String, Object> persistSavedArticle(UUID id, HumiteUser user, Draft input, String html,
-                                                    String sourceKey, String contentKey, UUID coverAsset, Principal principal) {
+    private Map<String, Object> persistSavedArticle(
+            UUID id,
+            HumiteUser user,
+            Draft input,
+            String html,
+            String excerpt,
+            String sourceKey,
+            String contentKey,
+            UUID coverAsset,
+            Principal principal) {
         // Serialize duplicate check and upsert across API instances without locking reads on articles.
         db.execute("select pg_advisory_xact_lock(hashtext('humite:articles:save'))");
         for (var legacy : db.fetch("select id,source_url,html from articles where duplicate_source_key is null or duplicate_content_key is null")) {
@@ -855,14 +1065,29 @@ public class ArticleService {
         if (!contentKey.isEmpty() && db.fetchExists(db.selectOne().from("articles").where("id<>? and duplicate_content_key=?", id, contentKey))) {
             throw duplicateArticle("error.article.duplicate_content");
         }
-        db.execute("insert into articles(id,owner_id,title,author,source_url,published_at,visibility,tags,html,cover_asset_id) values (?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set title=excluded.title,author=excluded.author,source_url=excluded.source_url,published_at=excluded.published_at,visibility=excluded.visibility,tags=excluded.tags,html=excluded.html,cover_asset_id=excluded.cover_asset_id,knowledge='[]',knowledge_revision=null,updated_at=now()",
-                id, user.id(), input.title(), input.author(), input.sourceUrl(), input.publishedAt(), input.visibility(), input.tags(), html, coverAsset);
+        db.execute(
+                "insert into articles(id,owner_id,title,author,source_url,published_at,visibility,tags,html,cover_asset_id,excerpt) values (?,?,?,?,?,?,?,?,?,?,?) "
+                        + "on conflict(id) do update set title=excluded.title,author=excluded.author,source_url=excluded.source_url,published_at=excluded.published_at,"
+                        + "visibility=excluded.visibility,tags=excluded.tags,html=excluded.html,cover_asset_id=excluded.cover_asset_id,excerpt=excluded.excerpt,"
+                        + "knowledge='[]',knowledge_revision=null,updated_at=now()",
+                id,
+                user.id(),
+                input.title(),
+                input.author(),
+                input.sourceUrl(),
+                input.publishedAt(),
+                input.visibility(),
+                input.tags(),
+                html,
+                coverAsset,
+                excerpt);
         db.execute("update articles set duplicate_source_key=?,duplicate_content_key=? where id=?", sourceKey, contentKey, id);
         db.execute("delete from article_asset_links where article_id=?", id);
         for (var image : Jsoup.parseBodyFragment(html).select("img")) {
             var match = INTERNAL_ASSET_URL.matcher(image.attr("src"));
             if (match.matches()) {
-                db.execute("insert into article_asset_links(article_id, asset_id) values (?,?) on conflict do nothing", id, UUID.fromString(match.group(1)));
+                db.execute("insert into article_asset_links(article_id, asset_id) values (?,?) on conflict do nothing",
+                        id, UUID.fromString(match.group(1)));
             }
         }
         if (coverAsset != null) {
@@ -870,12 +1095,16 @@ public class ArticleService {
         }
         return get(id, principal);
     }
+
     private static ApiException duplicateArticle(String messageKey) {
         return ApiException.localizedConflict("ARTICLE_DUPLICATE", messageKey);
     }
+
     private void rejectDuplicateSource(String source, UUID excluded) {
         String key = ArticleIdentity.sourceKey(source);
-        if (key.isEmpty()) return;
+        if (key.isEmpty()) {
+            return;
+        }
         // Legacy URLs are checked before capture too, without downloading the webpage or its assets.
         for (var row : db.fetch("select id,source_url from articles where duplicate_source_key=? or duplicate_source_key is null", key)) {
             if (!Objects.equals(excluded, row.get("id", UUID.class))
@@ -905,7 +1134,9 @@ public class ArticleService {
     }
 
     private UUID normalizeCover(String coverUrl, Principal principal) {
-        if (coverUrl == null || coverUrl.isBlank()) return null;
+        if (coverUrl == null || coverUrl.isBlank()) {
+            return null;
+        }
         var internal = INTERNAL_ASSET_URL.matcher(coverUrl);
         if (internal.matches()) {
             UUID id = UUID.fromString(internal.group(1));
@@ -959,8 +1190,12 @@ public class ArticleService {
         }
         // Like ordinary book positions, the last submitted state wins for this user.
         // Keep revision as a server counter and accept older clients' revision fields.
-        db.execute("insert into article_reading(article_id,user_id,state,revision) values (?,?,?::jsonb,1) on conflict(article_id,user_id) do update set state=excluded.state,revision=article_reading.revision+1",
-                id, actor(principal).id(), state);
+        db.execute(
+                "insert into article_reading(article_id,user_id,state,revision) values (?,?,?::jsonb,1) "
+                        + "on conflict(article_id,user_id) do update set state=excluded.state,revision=article_reading.revision+1",
+                id,
+                actor(principal).id(),
+                state);
     }
 
     private boolean articleAnnotationsChanged(UUID id, String nextState, Principal principal) {

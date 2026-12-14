@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogTitle } from "../../ui/overlays";
 import { AiResultActions } from "./AiResultActions";
 import { useAiAvailability } from "./useAiAvailability";
 import { Box, MenuItem, Stack, Typography } from "../../ui/primitives";
-import { reviewMarkdownToHtml } from "../reviews/markdown";
+import { reviewMarkdownToHtml } from "../content/review-markdown";
 import "../content/content.css";
 
 export type AiSource = "BOOK" | "ARTICLE" | "COLLECTION" | "NOTE_DRAFT" | "ARTICLE_DRAFT" | "METADATA_DRAFT";

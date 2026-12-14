@@ -6,6 +6,7 @@ import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.config.HumiteProperties;
 import com.elexvx.humite.config.HumiteProperties.AiProvider;
 import com.elexvx.humite.config.HumiteProperties.AiProviderType;
+import com.elexvx.humite.ingestion.upload.UploadAiSettingsPort;
 import com.elexvx.humite.users.HumiteUser;
 import com.elexvx.humite.users.UserRepository;
 import java.net.URI;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 // 合并实例配置与持久设置，对外视图只报告密钥是否已配置，不返回密钥。
 // Combines instance configuration with persisted settings; public views report key presence without returning secrets.
-public class AiSettingsService {
+public class AiSettingsService implements UploadAiSettingsPort {
     private final HumiteProperties properties;
     private final AiSettingsRepository repository;
     private final AiSettingsCrypto crypto;

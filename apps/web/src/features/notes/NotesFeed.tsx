@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { usePermissions } from "../../auth/permissions";
 import { AnnotationNoteMarkdown, annotationNotePlainText } from "../../components/AnnotationNoteMarkdown";
@@ -12,7 +13,7 @@ import { Alert } from "../../ui/feedback";
 import { Select } from "../../ui/forms";
 import { Box, MenuItem, Stack, Typography } from "../../ui/primitives";
 import { useIsMobileViewport } from "../../ui/ResponsiveList";
-import { articleNotesApi, listCompleteBookNotes } from "./api";
+import { articleNotesApi } from "./api";
 import { articles as articleCatalog } from "../content/api";
 import { NotesMasonry } from "./NotesMasonry";
 import { collectNotes, noteSourceHref, type NoteRecord } from "./note-records";
@@ -43,7 +44,11 @@ export function NotesFeed({ kind }: { kind: PostFilter }) {
   const articlesEnabled = Boolean(user) && kind !== "BOOK" && can("notes.articles.view");
   const postsEnabled = kind === "ALL" && can("notes.posts.view");
   const catalogEnabled = Boolean(user) && kind !== "BOOK" && can("articles.view") && (articlesEnabled || postsEnabled);
-  const books = useQuery({ queryKey: ["notes-feed-books", user?.id, locale], queryFn: listCompleteBookNotes, enabled: booksEnabled });
+  const books = useQuery({
+    queryKey: ["notes-feed-books", user?.id, locale],
+    queryFn: () => api.getAnnotationFeed().then((feed) => feed.items),
+    enabled: booksEnabled,
+  });
   const articles = useQuery({ queryKey: ["article-notes", user?.id], queryFn: articleNotesApi.list, enabled: articlesEnabled });
   const posts = usePostCollection("ALL", postsEnabled);
   const catalog = useQuery({ queryKey: ["post-source-articles", user?.id], queryFn: articleCatalog.list, enabled: catalogEnabled });

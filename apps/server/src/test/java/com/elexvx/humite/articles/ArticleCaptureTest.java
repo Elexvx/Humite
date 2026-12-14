@@ -31,7 +31,7 @@ class ArticleCaptureTest {
         var fetcher = mock(PublicWebFetcher.class);
         when(fetcher.get(url, ArticleService.MAX_CAPTURE_HTML_BYTES)).thenReturn(new PublicWebFetcher.Download(
                 html.getBytes(StandardCharsets.UTF_8), "text/html; charset=UTF-8", url));
-        var service = new ArticleService(emptyDatabase(), ownerRepository(), fetcher, null, null, null);
+        var service = new ArticleService(emptyDatabase(), ownerRepository(), fetcher, null, null);
 
         var draft = service.fetch(url, OWNER);
 
@@ -55,7 +55,7 @@ class ArticleCaptureTest {
         when(owner.canManageFiles()).thenReturn(true);
         var users = mock(UserRepository.class);
         when(users.findByUsername("owner")).thenReturn(Optional.of(owner));
-        var service = new ArticleService(emptyDatabase(), users, fetcher, null, null, null);
+        var service = new ArticleService(emptyDatabase(), users, fetcher, null, null);
 
         var draft = service.fetch(url, (Principal) () -> "owner");
 
@@ -147,7 +147,7 @@ class ArticleCaptureTest {
                 .thenReturn(new PublicWebFetcher.Download(htmlTwo.getBytes(StandardCharsets.UTF_8), "text/html; charset=UTF-8", urlTwo));
 
         var savedDrafts = new ArrayList<ArticleService.Draft>();
-        var service = new ArticleService(emptyDatabase(), ownerRepository(), web, null, null, null) {
+        var service = new ArticleService(emptyDatabase(), ownerRepository(), web, null, null) {
             @Override
             public java.util.Map<String, Object> save(UUID id, Draft input, Principal principal) {
                 savedDrafts.add(input);
@@ -217,7 +217,7 @@ class ArticleCaptureTest {
                             currentUrl);
                 });
 
-        var service = new ArticleService(emptyDatabase(), ownerRepository(), web, null, null, null);
+        var service = new ArticleService(emptyDatabase(), ownerRepository(), web, null, null);
         for (int i = 1; i <= 20; i++) {
             var draft = service.fetch("https://example.test/item-" + i, OWNER);
             assertThat(draft.sourceUrl()).isEqualTo("https://example.test/item-" + i);

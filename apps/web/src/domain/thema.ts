@@ -1,4 +1,4 @@
-import catalog from '../../../server/src/main/resources/catalog/thema-1.6.json';
+import catalog from '../shared/contracts/thema-1.6.json';
 import { translate } from '../i18n/messages';
 import type { AppLocale } from '../i18n/types';
 import chineseCatalog from './thema-zh-CN.json';

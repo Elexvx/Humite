@@ -19,7 +19,7 @@ class ArticleAiDisabledTest {
         var db = mock(DSLContext.class);
         var users = mock(UserRepository.class);
         var ai = mock(AiMetadataService.class);
-        var service = new ArticleService(db, users, null, null, ai, new ObjectMapper());
+        var service = new ArticleService(db, users, null, null, new ObjectMapper());
         Principal principal = () -> "owner";
 
         assertThatThrownBy(() -> service.generate(UUID.randomUUID(), principal))

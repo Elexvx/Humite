@@ -301,7 +301,7 @@ class SystemUpdateUpgradeTest {
                 anyString(), eq("INVALID_RELEASE_TAG"), anyString(), eq(null));
 
         Path hangingScript = tempDir.resolve("hang.sh");
-        Files.writeString(hangingScript, "#!/bin/sh\necho 'hanging-output'\nsleep 10\n");
+        Files.writeString(hangingScript, "#!/bin/sh\necho 'hanging-output'\nexec sleep 10\n");
         hangingScript.toFile().setExecutable(true);
 
         UpgradeCapability cmdCap = new UpgradeCapability(true, "LOCAL_COMMAND", "LOCAL", null, null, List.of());

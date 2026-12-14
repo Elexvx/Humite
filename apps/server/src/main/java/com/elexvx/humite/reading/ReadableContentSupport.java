@@ -1,10 +1,10 @@
 package com.elexvx.humite.reading;
 
 import com.elexvx.humite.catalog.BookFile;
-import com.elexvx.humite.ingestion.ComicArchiveDocument;
-import com.elexvx.humite.ingestion.FictionBookDocument;
-import com.elexvx.humite.ingestion.PalmMobiDocument;
-import com.elexvx.humite.ingestion.TextEncodingSupport;
+import com.elexvx.humite.filemanagement.formats.ComicArchiveDocument;
+import com.elexvx.humite.filemanagement.formats.FictionBookDocument;
+import com.elexvx.humite.filemanagement.formats.PalmMobiDocument;
+import com.elexvx.humite.filemanagement.formats.TextEncodingSupport;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;

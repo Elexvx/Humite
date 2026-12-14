@@ -111,7 +111,10 @@ public class ArticleController {
  @PutMapping("/{id}/reading") public ResponseEntity<Void> reading(@PathVariable UUID id,@Valid @RequestBody Reading input,Principal p){service.reading(id,input.state(),input.revision(),p);return ResponseEntity.noContent().build();}
  @PostMapping("/{id}/knowledge") public ResponseEntity<Void> generate(@PathVariable UUID id,Principal p)throws Exception{service.generate(id,p);return ResponseEntity.noContent().build();}
  @GetMapping("/assets/{id}") public ResponseEntity<org.springframework.core.io.Resource> image(@PathVariable UUID id,Principal p)throws Exception{
-  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).header("X-Content-Type-Options","nosniff").body(service.image(id,p));
+  ArticleService.ArticleAsset asset = service.imageAsset(id, p);
+  MediaType mediaType = asset != null && asset.mediaType() != null ? asset.mediaType() : MediaType.IMAGE_PNG;
+  org.springframework.core.io.Resource resource = asset != null ? asset.resource() : service.image(id, p);
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(mediaType).header("X-Content-Type-Options","nosniff").body(resource);
  }
  public record Fetch(@NotBlank @Size(max=4096) String url){}
  public record BatchImport(@NotEmpty @Size(max=20) List<@NotBlank @Size(max=4096) String> urls,@NotNull String visibility,@NotNull @Size(max=1000) String tags){}

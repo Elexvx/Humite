@@ -233,7 +233,7 @@ class AuthPreferencesTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"preferredLanguage\":\"en\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
 
         mvc.perform(put("/api/v1/auth/preferences")
                         .with(user("member").roles("MEMBER"))

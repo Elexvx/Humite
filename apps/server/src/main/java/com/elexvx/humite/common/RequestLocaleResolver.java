@@ -1,8 +1,5 @@
 package com.elexvx.humite.common;
 
-import com.elexvx.humite.users.HumiteUser;
-import com.elexvx.humite.users.SiteSettingsService;
-import com.elexvx.humite.users.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,19 +30,21 @@ public class RequestLocaleResolver {
 
     private static volatile RequestLocaleResolver defaultInstance;
 
-    private final UserRepository users;
-    private final SiteSettingsService siteSettings;
+    private final AuthenticatedLocaleLookup users;
+    private final SiteDefaultLocaleLookup siteSettings;
 
     @Autowired
     public RequestLocaleResolver(
-            ObjectProvider<UserRepository> usersProvider,
-            ObjectProvider<SiteSettingsService> siteSettingsProvider) {
+            ObjectProvider<AuthenticatedLocaleLookup> usersProvider,
+            ObjectProvider<SiteDefaultLocaleLookup> siteSettingsProvider) {
         this(
                 usersProvider == null ? null : usersProvider.getIfAvailable(),
                 siteSettingsProvider == null ? null : siteSettingsProvider.getIfAvailable());
     }
 
-    public RequestLocaleResolver(UserRepository users, SiteSettingsService siteSettings) {
+    public RequestLocaleResolver(
+            AuthenticatedLocaleLookup users,
+            SiteDefaultLocaleLookup siteSettings) {
         this.users = users;
         this.siteSettings = siteSettings;
     }
@@ -56,7 +55,9 @@ public class RequestLocaleResolver {
             synchronized (RequestLocaleResolver.class) {
                 current = defaultInstance;
                 if (current == null) {
-                    current = new RequestLocaleResolver((UserRepository) null, (SiteSettingsService) null);
+                    current = new RequestLocaleResolver(
+                            (AuthenticatedLocaleLookup) null,
+                            (SiteDefaultLocaleLookup) null);
                     defaultInstance = current;
                 }
             }
@@ -215,12 +216,11 @@ public class RequestLocaleResolver {
             return Optional.empty();
         }
         try {
-            Optional<HumiteUser> user = users.findByUsername(username);
-            if (user.isPresent()) {
+            Optional<? extends HasPreferredLanguage> user = users.findByUsername(username);
+            if (user != null && user.isPresent()) {
                 return Optional.ofNullable(normalizeCanonicalTag(user.get().preferredLanguage()));
             }
         } catch (RuntimeException ex) {
-            // Fail open when database is unavailable or uninitialized.
             LOG.debug("Failed to resolve authenticated user preferred locale", ex);
         }
         return Optional.empty();
@@ -231,12 +231,11 @@ public class RequestLocaleResolver {
             return Optional.empty();
         }
         try {
-            SiteSettingsService.Settings current = siteSettings.current();
+            HasDefaultLanguage current = siteSettings.current();
             if (current != null) {
                 return Optional.ofNullable(normalizeCanonicalTag(current.defaultLanguage()));
             }
         } catch (RuntimeException ex) {
-            // Fail open during pre-initialization or database outages.
             LOG.debug("Failed to resolve site default locale", ex);
         }
         return Optional.empty();

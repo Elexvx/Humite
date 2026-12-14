@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { AppLocale, ChangePasswordInput, LoginResult, SessionUser } from "../domain/types";
-import type { PageFailure } from "../pages/HttpErrorPage";
+import type { PageFailure } from "../api/page-failure";
 
 export interface AuthContextValue {
   user: SessionUser | null;

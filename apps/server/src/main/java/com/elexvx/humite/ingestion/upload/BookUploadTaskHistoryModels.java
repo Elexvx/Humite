@@ -1,5 +1,6 @@
 package com.elexvx.humite.ingestion.upload;
 
+import com.elexvx.humite.filemanagement.UploadHistoryEntryView;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -7,5 +8,5 @@ import java.util.UUID;
 public final class BookUploadTaskHistoryModels {
     private BookUploadTaskHistoryModels() {}
     public record UploadSummary(UUID id, String status, String title, String originalFilename,
-                                OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
+                                OffsetDateTime createdAt, OffsetDateTime updatedAt) implements UploadHistoryEntryView {}
 }

@@ -116,7 +116,7 @@ class ReadingLastWriteWinsNativePersistenceTest {
     }
 
     private static ArticleService articles(DSLContext db) {
-        return new ArticleService(db, new UserRepository(db), null, null, null, null);
+        return new ArticleService(db, new UserRepository(db), null, null, null);
     }
 
     private static UUID addUser(DSLContext db, String name) {

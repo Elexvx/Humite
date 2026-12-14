@@ -41,6 +41,7 @@ import java.security.Principal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -209,15 +210,41 @@ public class LibraryTransferService {
     }
 
     public ExportSummary summary(BookFormat formatFilter, String subjectCode) {
-        List<ExportableBook> items = loadExportableBooks(formatFilter, subjectCode);
+        String resolvedSubject = ThemaSubjects.filter(subjectCode);
+        StringBuilder sql = new StringBuilder("""
+                select bf.format, b.subject_codes
+                  from books b
+                  join lateral (
+                    select f.format from book_files f
+                     where f.book_id = b.id and f.status = 'AVAILABLE'
+                     order by f.id limit 1
+                  ) bf on true
+                 where 1 = 1
+                """);
+        List<Object> params = new ArrayList<>();
+        if (formatFilter != null) {
+            sql.append(" and bf.format = ?");
+            params.add(formatFilter.name());
+        }
+        if ("UNCLASSIFIED".equals(resolvedSubject)) {
+            sql.append(" and cardinality(b.subject_codes) = 0");
+        } else if (resolvedSubject != null) {
+            sql.append(" and exists (select 1 from unnest(b.subject_codes) sc where sc like ?)");
+            params.add(resolvedSubject + "%");
+        }
+        var rows = dsl.fetch(sql.toString(), params.toArray());
         Map<String, Integer> byFormat = new LinkedHashMap<>();
         Map<String, Integer> byCategory = new LinkedHashMap<>();
-        for (ExportableBook item : items) {
-            byFormat.merge(item.format().name(), 1, Integer::sum);
-            String category = BookPlacementPath.categoryFolder(item.metadata().subjectCodes());
+        for (var row : rows) {
+            String formatName = row.get("format", String.class);
+            if (formatName != null) {
+                byFormat.merge(formatName, 1, Integer::sum);
+            }
+            String[] codes = row.get("subject_codes", String[].class);
+            String category = BookPlacementPath.categoryFolder(codes == null ? List.of() : Arrays.asList(codes));
             byCategory.merge(category, 1, Integer::sum);
         }
-        return new ExportSummary(items.size(), byFormat, byCategory);
+        return new ExportSummary(rows.size(), byFormat, byCategory);
     }
 
     public List<TransferJob> listJobs() {
@@ -252,7 +279,7 @@ public class LibraryTransferService {
         var summary = scanner.scanAll();
         audit.record(actorId, "LIBRARY_SCAN_TRIGGERED", "LIBRARY_ROOT", "ALL", null, null, null, null,
                 summary.failed() == 0 ? "SUCCEEDED" : "PARTIAL",
-                "{\"seen\":" + summary.seen() + ",\"changed\":" + summary.changed() + ",\"failed\":" + summary.failed() + "}");
+                json.writeValueAsString(Map.of("seen", summary.seen(), "changed", summary.changed(), "failed", summary.failed())));
         return summary;
     }
 
@@ -342,7 +369,8 @@ public class LibraryTransferService {
         saveJob(jobId, "EXPORT", status, "humite-library-export.zip", resolvedLayout,
                 items.size(), exported, 0, failed, null, results, actorId);
         audit.record(actorId, "LIBRARY_BATCH_EXPORTED", "LIBRARY_TRANSFER", jobId.toString(),
-                resolvedLayout, null, null, null, status, "{\"exported\":" + exported + ",\"failed\":" + failed + "}");
+                resolvedLayout, null, null, null, status,
+                json.writeValueAsString(Map.of("exported", exported, "failed", failed)));
     }
 
     public TransferJob importArchive(UUID libraryRootId, String originalFilename, InputStream body,
@@ -374,7 +402,7 @@ public class LibraryTransferService {
                 loadManifest(zip, manifestByPath, manifestByFingerprint);
 
                 List<ZipEntry> bookEntries = new ArrayList<>();
-                long totalUncompressed = 0L;
+                long totalDeclaredUncompressed = 0L;
                 int entryCount = 0;
                 var enumeration = zip.entries();
                 while (enumeration.hasMoreElements()) {
@@ -387,8 +415,8 @@ public class LibraryTransferService {
                     String entryName = normalizeZipEntryName(entry.getName());
                     if (entryName == null || isIgnoredEntry(entryName)) continue;
                     if (entry.getSize() > 0) {
-                        totalUncompressed += entry.getSize();
-                        if (totalUncompressed > MAX_IMPORT_UNCOMPRESSED_BYTES) {
+                        totalDeclaredUncompressed += entry.getSize();
+                        if (totalDeclaredUncompressed > MAX_IMPORT_UNCOMPRESSED_BYTES) {
                             throw ApiException.localized(HttpStatus.CONTENT_TOO_LARGE, "UPLOAD_SIZE_LIMIT", "error.upload.file_too_large");
                         }
                     }
@@ -405,14 +433,20 @@ public class LibraryTransferService {
                 long maxBookFileSize = advancedSettings != null
                         ? advancedSettings.uploadMaxFileSizeBytes()
                         : properties.upload().maxFileSize();
+                long actualUncompressedTotal = 0L;
                 for (ZipEntry entry : bookEntries) {
                     String entryName = normalizeZipEntryName(entry.getName());
                     BookFormat format = BookFormat.fromFilename(entryName).orElseThrow();
                     Path itemPart = jobDir.resolve("book-" + UUID.randomUUID() + "." + format.extension());
                     String titleHint = baseName(entryName);
                     try {
+                        long remainingAllowance = Math.max(0L, MAX_IMPORT_UNCOMPRESSED_BYTES - actualUncompressedTotal);
+                        if (remainingAllowance == 0L) {
+                            throw ApiException.localized(HttpStatus.CONTENT_TOO_LARGE, "UPLOAD_SIZE_LIMIT", "error.upload.file_too_large");
+                        }
                         try (InputStream zis = zip.getInputStream(entry)) {
-                            copyBoundedStream(zis, itemPart, maxBookFileSize);
+                            actualUncompressedTotal += copyBoundedStream(
+                                    zis, itemPart, Math.min(maxBookFileSize, remainingAllowance));
                         }
                         FileStore store = Files.getFileStore(rootPath);
                         if (store.getUsableSpace() < Files.size(itemPart) + 64L * 1024 * 1024) {
@@ -476,6 +510,14 @@ public class LibraryTransferService {
                             BookPlacementPath.pruneEmptyParents(finalTarget, rootPath);
                             throw dbEx;
                         }
+                    } catch (ApiException limitEx) {
+                        if ("UPLOAD_SIZE_LIMIT".equals(limitEx.code())
+                                && actualUncompressedTotal >= MAX_IMPORT_UNCOMPRESSED_BYTES) {
+                            throw limitEx;
+                        }
+                        failed++;
+                        results.add(new TransferItemResult(entryName, "FAILED", titleHint, null, format.name(),
+                                null, null, bounded(limitEx.getMessage())));
                     } catch (Exception itemEx) {
                         failed++;
                         results.add(new TransferItemResult(entryName, "FAILED", titleHint, null, format.name(),
@@ -491,7 +533,7 @@ public class LibraryTransferService {
                     total, imported, duplicates, failed, null, results, actorId);
             audit.record(actorId, "LIBRARY_BATCH_IMPORTED", "LIBRARY_TRANSFER", jobId.toString(),
                     safeSourceName, root.name(), null, null, jobStatus,
-                    "{\"imported\":" + imported + ",\"duplicates\":" + duplicates + ",\"failed\":" + failed + "}");
+                    json.writeValueAsString(Map.of("imported", imported, "duplicates", duplicates, "failed", failed)));
             return job;
         } catch (ApiException apiEx) {
             saveJob(jobId, "IMPORT", "FAILED", safeSourceName, BookPlacementPath.LAYOUT_CATEGORY_FORMAT_TITLE,
@@ -530,10 +572,15 @@ public class LibraryTransferService {
             params.add(resolvedSubject + "%");
         }
         var rows = dsl.fetch(sql.toString(), params.toArray());
+        List<UUID> bookIds = rows.map(row -> row.get("book_id", UUID.class));
+        Map<UUID, BookMetadata> metadataByBookId = metadataRepo.findAll(bookIds);
         List<ExportableBook> list = new ArrayList<>();
         for (var row : rows) {
             UUID bookId = row.get("book_id", UUID.class);
-            BookMetadata meta = metadataRepo.find(bookId).orElse(null);
+            BookMetadata meta = metadataByBookId.get(bookId);
+            if (meta == null) {
+                meta = metadataRepo.find(bookId).orElse(null);
+            }
             if (meta == null) continue;
             list.add(new ExportableBook(
                     bookId,
@@ -729,7 +776,7 @@ public class LibraryTransferService {
         }
     }
 
-    private static void copyBoundedStream(InputStream in, Path target, long maxBytes) throws IOException {
+    private static long copyBoundedStream(InputStream in, Path target, long maxBytes) throws IOException {
         byte[] buf = new byte[64 * 1024];
         long total = 0L;
         try (OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
@@ -742,6 +789,7 @@ public class LibraryTransferService {
                 out.write(buf, 0, read);
             }
         }
+        return total;
     }
 
     private static String normalizeZipEntryName(String raw) {
@@ -752,7 +800,6 @@ public class LibraryTransferService {
     }
 
     private static boolean isIgnoredEntry(String name) {
-        String lower = name.toLowerCase(Locale.ROOT);
         int slash = name.lastIndexOf('/');
         String base = slash >= 0 ? name.substring(slash + 1) : name;
         return name.startsWith("__MACOSX/")

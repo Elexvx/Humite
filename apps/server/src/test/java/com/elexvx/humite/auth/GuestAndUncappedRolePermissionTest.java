@@ -231,7 +231,7 @@ class GuestAndUncappedRolePermissionTest {
         DSLContext articleDb = mock(DSLContext.class);
         PrivateContentStore store = mock(PrivateContentStore.class);
         var articleService = new ArticleService(
-                articleDb, fixture.users, mock(PublicWebFetcher.class), store, (AiMetadataService) null, new JsonMapper(), fixture.permissions);
+                articleDb, fixture.users, mock(PublicWebFetcher.class), store, new JsonMapper(), fixture.permissions);
 
         assertThat(assertThrows(ApiException.class, () -> articleService.list(null)).code()).isEqualTo("AUTH_REQUIRED");
         assertThat(assertThrows(ApiException.class, () -> articleService.get(ARTICLE_ID, null)).code()).isEqualTo("AUTH_REQUIRED");

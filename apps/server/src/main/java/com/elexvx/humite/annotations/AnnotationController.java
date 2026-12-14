@@ -1,10 +1,11 @@
 package com.elexvx.humite.annotations;
 
+import com.elexvx.humite.annotations.AnnotationExportService.ExportFormat;
 import com.elexvx.humite.annotations.AnnotationRepository.Annotation;
 import com.elexvx.humite.annotations.AnnotationRepository.AnnotationBookPage;
+import com.elexvx.humite.annotations.AnnotationRepository.AnnotationBookSummary;
 import com.elexvx.humite.annotations.AnnotationRepository.AnnotationStyle;
 import com.elexvx.humite.annotations.AnnotationRepository.AnnotationType;
-import com.elexvx.humite.annotations.AnnotationExportService.ExportFormat;
 import com.elexvx.humite.catalog.BookRepository;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.users.UserRepository;
@@ -12,10 +13,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
-import java.nio.charset.StandardCharsets;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -42,9 +43,12 @@ public class AnnotationController {
     private final BookRepository books;
     private final AnnotationExportService exportService;
 
-    public AnnotationController(AnnotationRepository annotations, AnnotationApplicationService annotationService,
-                                UserRepository users, BookRepository books,
-                                AnnotationExportService exportService) {
+    public AnnotationController(
+            AnnotationRepository annotations,
+            AnnotationApplicationService annotationService,
+            UserRepository users,
+            BookRepository books,
+            AnnotationExportService exportService) {
         this.annotations = annotations;
         this.annotationService = annotationService;
         this.users = users;
@@ -53,33 +57,56 @@ public class AnnotationController {
     }
 
     @GetMapping
-    AnnotationList list(@RequestParam(required = false) UUID bookId,
-                        @RequestParam(required = false) String q, Principal principal) {
+    AnnotationList list(
+            @RequestParam(required = false) UUID bookId,
+            @RequestParam(required = false) String q,
+            Principal principal) {
         return new AnnotationList(q == null || q.isBlank()
                 ? annotations.list(userId(principal), bookId)
                 : annotations.search(userId(principal), bookId, q.trim()));
     }
 
     @GetMapping("/books")
-    AnnotationBookPage listBooks(@RequestParam(required = false) String q,
-                                 @RequestParam(required = false) String cursor,
-                                 @RequestParam(defaultValue = "36") int limit,
-                                 Principal principal) {
+    AnnotationBookPage listBooks(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "36") int limit,
+            Principal principal) {
         return annotations.listBooks(userId(principal), q, cursor, limit);
     }
 
+    @GetMapping("/feed")
+    AnnotationFeed feed(
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "48") int bookLimit,
+            Principal principal) {
+        UUID currentUserId = userId(principal);
+        String trimmedQuery = q == null || q.isBlank() ? null : q.trim();
+        AnnotationBookPage booksPage = annotations.listBooks(
+                currentUserId, trimmedQuery, null, Math.max(1, Math.min(100, bookLimit)));
+        List<Annotation> items = trimmedQuery == null
+                ? annotations.list(currentUserId, null)
+                : annotations.search(currentUserId, null, trimmedQuery);
+        return new AnnotationFeed(booksPage.items(), items, booksPage.nextCursor());
+    }
+
     @GetMapping("/books/{bookId}/export/{format}")
-    ResponseEntity<byte[]> export(@PathVariable UUID bookId, @PathVariable ExportFormat format, Principal principal) {
+    ResponseEntity<byte[]> export(
+            @PathVariable UUID bookId,
+            @PathVariable ExportFormat format,
+            Principal principal) {
         var items = annotations.list(userId(principal), bookId).stream()
-                .filter(annotation -> annotation.type() != AnnotationType.BOOKMARK).toList();
+                .filter(annotation -> annotation.type() != AnnotationType.BOOKMARK)
+                .toList();
         if (items.isEmpty()) {
             throw ApiException.localizedNotFound("ANNOTATIONS_NOT_FOUND", "error.annotations.export_empty");
         }
         var file = exportService.export(items.getFirst().bookTitle(), items.getFirst().bookAuthor(), items, format);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.mediaType()))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename(file.filename(), StandardCharsets.UTF_8).build().toString())
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(file.filename(), StandardCharsets.UTF_8).build().toString())
                 .contentLength(file.content().length)
                 .body(file.content());
     }
@@ -88,8 +115,15 @@ public class AnnotationController {
     Annotation create(@Valid @RequestBody CreateAnnotation input, Principal principal) {
         books.findPreferredFile(input.bookId())
                 .orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found"));
-        return annotationService.create(userId(principal), input.bookId(), input.type(), input.locator(), input.quote(),
-                input.note(), input.style(), input.color());
+        return annotationService.create(
+                userId(principal),
+                input.bookId(),
+                input.type(),
+                input.locator(),
+                input.quote(),
+                input.note(),
+                input.style(),
+                input.color());
     }
 
     @DeleteMapping("/{id}")
@@ -101,11 +135,19 @@ public class AnnotationController {
         return users.findByUsername(principal.getName()).orElseThrow().id();
     }
 
-    public record CreateAnnotation(@NotNull UUID bookId, @NotNull AnnotationType type,
-                                   @NotBlank @Size(max = 4000) String locator,
-                                   @Size(max = 10_000) String quote,
-                                   @Size(max = 20_000) String note,
-                                   @NotNull AnnotationStyle style,
-                                   @Size(max = 16) String color) {}
+    public record CreateAnnotation(
+            @NotNull UUID bookId,
+            @NotNull AnnotationType type,
+            @NotBlank @Size(max = 4000) String locator,
+            @Size(max = 10_000) String quote,
+            @Size(max = 20_000) String note,
+            @NotNull AnnotationStyle style,
+            @Size(max = 16) String color) {}
+
     public record AnnotationList(List<Annotation> items) {}
+
+    public record AnnotationFeed(
+            List<AnnotationBookSummary> books,
+            List<Annotation> items,
+            String nextBookCursor) {}
 }

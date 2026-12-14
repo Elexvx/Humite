@@ -1,5 +1,6 @@
 package com.elexvx.humite.ingestion;
 
+import com.elexvx.humite.catalog.LibraryRootLookupPort;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -11,7 +12,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 // 书库模块跨模块网关，保存根路径、能力和扫描信息。
 // Cross-module library-root gateway storing paths, capabilities and scan information.
-public class LibraryRootRepository {
+public class LibraryRootRepository implements LibraryRootLookupPort<LibraryRoot> {
     private final DSLContext dsl;
 
     public LibraryRootRepository(DSLContext dsl) {

@@ -38,8 +38,9 @@ final class DockerSocketUpgradeRunner {
     private static final int PULL_PROGRESS_END = 68;
     private static final int PULL_PROGRESS_MIN_STEP = 2;
     private static final int MAX_PULL_ATTEMPTS = 2;
+    private static final int MAX_HELPER_ENV_PAYLOAD_BYTES = 96 * 1024;
 
-    private static final String HELPER_SCRIPT = """
+    static final String HELPER_SCRIPT = """
             set -eu
             docker_curl() {
               method="$1"
@@ -74,9 +75,9 @@ final class DockerSocketUpgradeRunner {
               QUERY="?name=${APP_CONTAINER_NAME}"
             fi
             CREATE_RESP=$(printf '%s' "$APP_CREATE_PAYLOAD" | docker_post_json "/containers/create${QUERY}" || true)
-            NEW_ID=$(printf '%s' "$CREATE_RESP" | sed -n 's/.*"Id"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p')
+            NEW_ID=$(printf '%s' "$CREATE_RESP" | grep -oE '"Id"[[:space:]]*:[[:space:]]*"[0-9a-fA-F]{12,64}"' | head -n 1 | sed -E 's/.*"([0-9a-fA-F]{12,64})"$/\\1/' || true)
             if [ -z "$NEW_ID" ]; then
-              echo "Failed to extract created container ID" >&2
+              echo "Failed to extract valid hexadecimal created container ID" >&2
               restore_old_app
               exit 1
             fi
@@ -153,7 +154,6 @@ final class DockerSocketUpgradeRunner {
         replaceSiblingWorkerIfPresent(socketEndpoint, appId, composeProject, targetImage, jobSuffix);
         String appReplacementJson = buildReplacementContainerJson(appInspect, targetImage);
 
-        // Persist RESTARTING before spawning the helper container that stops and recreates the app container.
         tracker.advance(UpgradeJobStatus.RESTARTING, "RESTARTING", 95,
                 messages.get("updates.upgrade.stage.restarting", tag));
 
@@ -461,6 +461,10 @@ final class DockerSocketUpgradeRunner {
             JsonNode appInspect,
             String appReplacementJson,
             String jobSuffix) throws IOException {
+        if (appReplacementJson.getBytes(StandardCharsets.UTF_8).length > MAX_HELPER_ENV_PAYLOAD_BYTES) {
+            throw new UpgradeFailureException(95, "DOCKER_PAYLOAD_TOO_LARGE",
+                    messages.get("updates.upgrade.error.docker_payload_serialize_failed"));
+        }
         boolean remote = UnixSocketDockerClient.isRemoteEndpoint(socketEndpoint);
         Map<String, Object> hostConfig = new LinkedHashMap<>();
         hostConfig.put("AutoRemove", true);

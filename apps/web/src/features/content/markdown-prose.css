@@ -23,10 +23,10 @@
 .bk-content-prose.bk-markdown-prose ul > li::marker {
   color: color-mix(in srgb, var(--color-accent-teal) 70%, var(--color-text-primary));
 }
-.bk-content-prose.bk-markdown-prose ul:has(> li > :is([aria-label="已完成"], [aria-label="未完成"]), > li > p > :is([aria-label="已完成"], [aria-label="未完成"])) {
+.bk-content-prose.bk-markdown-prose ul:has(> li > :is([data-task-state], [aria-label="已完成"], [aria-label="未完成"], [aria-label="Completed"], [aria-label="Incomplete"]), > li > p > :is([data-task-state], [aria-label="已完成"], [aria-label="未完成"], [aria-label="Completed"], [aria-label="Incomplete"])) {
   padding-inline-start: var(--spacing-5);
 }
-.bk-content-prose.bk-markdown-prose ul > li:has(> :is([aria-label="已完成"], [aria-label="未完成"]), > p > :is([aria-label="已完成"], [aria-label="未完成"])) {
+.bk-content-prose.bk-markdown-prose ul > li:has(> :is([data-task-state], [aria-label="已完成"], [aria-label="未完成"], [aria-label="Completed"], [aria-label="Incomplete"]), > p > :is([data-task-state], [aria-label="已完成"], [aria-label="未完成"], [aria-label="Completed"], [aria-label="Incomplete"])) {
   list-style: none;
 }
 .bk-content-prose.bk-markdown-prose li + li { margin-block-start: var(--spacing-2); }

@@ -54,7 +54,7 @@ class ArticleDuplicateNativePersistenceTest {
                     var users=mock(UserRepository.class);
                     when(users.findByUsername(OWNER.getName())).thenReturn(Optional.of(actor));
                     var web=mock(PublicWebFetcher.class);
-                    var service=new ArticleService(db,users,web,null,null,null);
+                    var service=new ArticleService(db,users,web,null,null);
                     assertDuplicate(()->service.fetch("https://example.com/legacy#heading",OWNER));
                     verifyNoInteractions(web);
                     connection.rollback();
@@ -85,7 +85,7 @@ class ArticleDuplicateNativePersistenceTest {
                         java.util.concurrent.Callable<Boolean> save=()->{
                             try(var concurrent=connect(url,user,password,schema)) {
                                 var concurrentDb=DSL.using(concurrent,SQLDialect.POSTGRES);
-                                var concurrentService=new ArticleService(concurrentDb,users,web,null,null,null) {
+                                var concurrentService=new ArticleService(concurrentDb,users,web,null,null) {
                                     @Override public String clean(String html,String base,Principal principal) {
                                         String clean=super.clean(html,base,principal);
                                         ready.countDown();

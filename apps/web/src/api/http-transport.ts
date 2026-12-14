@@ -103,18 +103,24 @@ export async function sendApiRequest(path: string, init: RequestInit = {}, optio
   try {
     let requestCsrfToken = needsCsrf ? await ensureCsrfToken(signal) : undefined;
     let response = await send(requestCsrfToken);
-    // 写请求 403 仅刷新 CSRF 后重试一次；业务幂等性仍需由对应接口保证。
-    // A mutating 403 refreshes CSRF and retries once; each endpoint still owns its business idempotency.
+    let preflightError: ApiRequestError | undefined;
+    // 仅当服务端明确返回 CSRF_INVALID 时刷新令牌重试一次，避免业务 403 被重复提交。
+    // Refresh CSRF and retry once strictly on CSRF_INVALID so business 403s are never replayed.
     if (response.status === 403 && needsCsrf) {
-      csrfToken = undefined;
-      requestCsrfToken = await ensureCsrfToken(signal);
-      response = await send(requestCsrfToken);
+      const initialError = await responseError(response);
+      if (initialError.code === "CSRF_INVALID") {
+        csrfToken = undefined;
+        requestCsrfToken = await ensureCsrfToken(signal);
+        response = await send(requestCsrfToken);
+      } else {
+        preflightError = initialError;
+      }
     }
     if (!response.ok) {
       if (response.status === 401 && shouldProbeSessionExpiry(path) && await confirmSessionExpired()) {
         window.dispatchEvent(new Event("humite:session-expired"));
       }
-      throw await responseError(response);
+      throw preflightError ?? await responseError(response);
     }
     return response;
   } catch (reason) {

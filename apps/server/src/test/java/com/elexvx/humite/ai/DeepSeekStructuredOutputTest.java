@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.elexvx.humite.catalog.knowledge.KnowledgePassage;
 import com.elexvx.humite.config.HumiteProperties;
 import com.elexvx.humite.config.HumiteProperties.AiProvider;
 import com.elexvx.humite.config.HumiteProperties.AiProviderType;
@@ -31,7 +32,7 @@ class DeepSeekStructuredOutputTest {
     @ValueSource(strings = {"https://api.deepseek.com/v1", "https://API.DEEPSEEK.COM"})
     void officialDeepSeekProducesGroundedJsonWithinTheExistingBudget(String baseUrl) throws Exception {
         var http = response("stop", "{\"points\":[{\"name\":\"温湿度监测\",\"quote\":\"温湿度监测是持续记录保存环境温度和相对湿度的方法。\",\"locator\":\"page:1\"}]}");
-        var result = service(baseUrl, http).extractKnowledge(List.of(new AiMetadataService.KnowledgePassage(
+        var result = service(baseUrl, http).extractKnowledge(List.of(new KnowledgePassage(
                 "page:1", "温湿度监测是持续记录保存环境温度和相对湿度的方法。")));
         assertEquals(1, result.points().size());
         var body = requestBody(http);

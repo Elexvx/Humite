@@ -3,6 +3,10 @@ import { Box, Typography } from "@/ui/primitives";
 import { ActionToolbar } from "./PageHeader";
 import { tokens } from "../theme/tokens";
 
+export const DISCOVER_SECTION_STACK_SX = {
+  gap: { xs: `${tokens.spacing[6]}px`, md: `${tokens.spacing[10]}px` },
+} as const;
+
 /** Shared collection heading, responsive tools and result flow. */
 export function CatalogSection({ title, tools, summary, children }: {
   title: string;

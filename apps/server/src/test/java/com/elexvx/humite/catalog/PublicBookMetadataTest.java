@@ -5,7 +5,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.elexvx.humite.ai.AiMetadataService.KnowledgePoint;
+import com.elexvx.humite.catalog.knowledge.KnowledgePoint;
 import com.elexvx.humite.auth.ApiPermissionPolicy;
 import com.elexvx.humite.catalog.knowledge.KnowledgeRepository;
 import com.elexvx.humite.catalog.knowledge.KnowledgeRepository.KnowledgeBook;

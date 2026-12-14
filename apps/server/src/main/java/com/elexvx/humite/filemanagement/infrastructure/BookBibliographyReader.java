@@ -1,9 +1,12 @@
 package com.elexvx.humite.filemanagement.infrastructure;
 
+import com.elexvx.humite.catalog.BibliographySourceView;
 import com.elexvx.humite.catalog.BookFormat;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.filemanagement.FileInspector;
+import com.elexvx.humite.filemanagement.formats.FictionBookDocument;
+import com.elexvx.humite.filemanagement.formats.PalmMobiDocument;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -23,7 +26,7 @@ import org.w3c.dom.Element;
  */
 public class BookBibliographyReader {
     public record Source(String description, String authorBiography, String tableOfContents,
-            List<String> subjectCodes) {
+            List<String> subjectCodes) implements BibliographySourceView {
     }
 
     public Source read(Path path, BookFormat format) throws Exception {
@@ -63,11 +66,11 @@ public class BookBibliographyReader {
             }
         }
         if (format == BookFormat.MOBI || format == BookFormat.AZW || format == BookFormat.AZW3) {
-            var mobi = com.elexvx.humite.ingestion.PalmMobiDocument.parse(path, false);
+            var mobi = PalmMobiDocument.parse(path, false);
             return new Source(mobi.description(), null, null, List.of());
         }
         if (format == BookFormat.FB2) {
-            var fb2 = com.elexvx.humite.ingestion.FictionBookDocument.parse(path, true);
+            var fb2 = FictionBookDocument.parse(path, true);
             String toc = fb2.chapters().isEmpty() ? null : String.join("\n", fb2.chapters());
             return new Source(fb2.description(), null, toc, List.of());
         }

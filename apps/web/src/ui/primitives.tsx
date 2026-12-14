@@ -94,8 +94,33 @@ export function UiThemeProvider({ theme, children }: { theme: UiTheme; children:
 }
 
 
-const styleCache = new Set<string>();
+const MAX_SX_CACHE_SIZE = 2048;
+const MAX_KEYFRAMES_CACHE_SIZE = 256;
+const sxRuleCache = new Map<string, string>();
+const keyframesCache = new Map<string, { name: string; css: string }>();
+let sharedSxStyleTag: HTMLStyleElement | null = null;
+let sharedKeyframesStyleTag: HTMLStyleElement | null = null;
 let keyframeCounter = 0;
+
+function ensureSharedSxStyleTag(): HTMLStyleElement {
+  if (!sharedSxStyleTag || !sharedSxStyleTag.isConnected) {
+    sxRuleCache.clear();
+    sharedSxStyleTag = document.createElement("style");
+    sharedSxStyleTag.dataset.humiteSx = "shared";
+    document.head.appendChild(sharedSxStyleTag);
+  }
+  return sharedSxStyleTag;
+}
+
+function ensureSharedKeyframesStyleTag(): HTMLStyleElement {
+  if (!sharedKeyframesStyleTag || !sharedKeyframesStyleTag.isConnected) {
+    keyframesCache.clear();
+    sharedKeyframesStyleTag = document.createElement("style");
+    sharedKeyframesStyleTag.dataset.humiteKeyframes = "shared";
+    document.head.appendChild(sharedKeyframesStyleTag);
+  }
+  return sharedKeyframesStyleTag;
+}
 
 export function cssVarPath(value: string) {
   const colors: Record<string, string> = {
@@ -269,12 +294,20 @@ export function sxClassName(sx: SxProps | undefined, theme: UiTheme) {
   let hash = 0;
   for (let index = 0; index < serialized.length; index += 1) hash = ((hash << 5) - hash + serialized.charCodeAt(index)) | 0;
   const name = `bk-sx-${Math.abs(hash)}`;
-  if (typeof document !== "undefined" && !styleCache.has(name)) {
-    const tag = document.createElement("style");
-    tag.dataset.humiteSx = name;
-    tag.textContent = buildSxCss(`.${name}`, style);
-    document.head.appendChild(tag);
-    styleCache.add(name);
+  if (typeof document !== "undefined") {
+    const tag = ensureSharedSxStyleTag();
+    if (!sxRuleCache.has(name)) {
+      const css = buildSxCss(`.${name}`, style);
+      if (sxRuleCache.size >= MAX_SX_CACHE_SIZE) {
+        const oldest = sxRuleCache.keys().next().value;
+        if (oldest !== undefined) sxRuleCache.delete(oldest);
+        sxRuleCache.set(name, css);
+        tag.textContent = Array.from(sxRuleCache.values()).join("\n");
+      } else {
+        sxRuleCache.set(name, css);
+        tag.appendChild(document.createTextNode(tag.childNodes.length > 0 ? `\n${css}` : css));
+      }
+    }
   }
   return name;
 }
@@ -618,12 +651,27 @@ export function alpha(color: string, opacity: number) {
 }
 
 export function keyframes(frames: Record<string, CSSProperties>) {
+  const serialized = JSON.stringify(frames);
+  if (typeof document === "undefined") {
+    const existing = keyframesCache.get(serialized);
+    if (existing) return existing.name;
+    const name = `bk-keyframes-${keyframeCounter += 1}`;
+    keyframesCache.set(serialized, { name, css: "" });
+    return name;
+  }
+  const tag = ensureSharedKeyframesStyleTag();
+  const cached = keyframesCache.get(serialized);
+  if (cached) return cached.name;
   const name = `bk-keyframes-${keyframeCounter += 1}`;
-  if (typeof document !== "undefined") {
-    const tag = document.createElement("style");
-    tag.dataset.humiteKeyframes = name;
-    tag.textContent = `@keyframes ${name}{${Object.entries(frames).map(([key, value]) => `${key}{${Object.entries(value).map(([property, propertyValue]) => `${kebabCase(property)}:${propertyValue};`).join("")}}`).join("")}}`;
-    document.head.appendChild(tag);
+  const css = `@keyframes ${name}{${Object.entries(frames).map(([key, value]) => `${key}{${Object.entries(value).map(([property, propertyValue]) => `${kebabCase(property)}:${propertyValue};`).join("")}}`).join("")}}`;
+  if (keyframesCache.size >= MAX_KEYFRAMES_CACHE_SIZE) {
+    const oldest = keyframesCache.keys().next().value;
+    if (oldest !== undefined) keyframesCache.delete(oldest);
+    keyframesCache.set(serialized, { name, css });
+    tag.textContent = Array.from(keyframesCache.values()).map((entry) => entry.css).join("\n");
+  } else {
+    keyframesCache.set(serialized, { name, css });
+    tag.appendChild(document.createTextNode(tag.childNodes.length > 0 ? `\n${css}` : css));
   }
   return name;
 }

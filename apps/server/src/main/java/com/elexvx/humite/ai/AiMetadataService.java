@@ -4,6 +4,11 @@ import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataCandid
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataDraft;
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataSource;
 
+import com.elexvx.humite.catalog.CatalogAiCurationPort;
+import com.elexvx.humite.catalog.knowledge.KnowledgeAiPort;
+import com.elexvx.humite.catalog.knowledge.KnowledgePassage;
+import com.elexvx.humite.catalog.knowledge.KnowledgePoint;
+import com.elexvx.humite.catalog.knowledge.KnowledgeResult;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.Digests;
 import com.elexvx.humite.common.HumiteMessages;
@@ -12,6 +17,7 @@ import com.elexvx.humite.config.HumiteProperties;
 import com.elexvx.humite.config.HumiteProperties.AiProvider;
 import com.elexvx.humite.config.HumiteProperties.AiProviderType;
 import com.elexvx.humite.ingestion.upload.BookUploadRepository;
+import com.elexvx.humite.ingestion.upload.UploadAiMetadataPort;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -51,7 +57,7 @@ import org.springframework.stereotype.Service;
  * candidates until an owner or administrator explicitly applies them.
  */
 @Service
-public class AiMetadataService {
+public class AiMetadataService implements CatalogAiCurationPort, KnowledgeAiPort, UploadAiMetadataPort {
     private static final Logger log = LoggerFactory.getLogger(AiMetadataService.class);
     private static final String SYSTEM_PROMPT_ZH = """
             你是电子书书目匹配助手。你的任务是根据文件中已提取的书名、作者、ISBN等信息，提出可核对的书目候选。
@@ -78,6 +84,10 @@ public class AiMetadataService {
 
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    private static final HttpClient SHARED_HTTP_CLIENT = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .connectTimeout(CONNECT_TIMEOUT)
+            .build();
 
     @FunctionalInterface
     interface DnsResolver {
@@ -126,10 +136,7 @@ public class AiMetadataService {
     }
 
     private static HttpClient defaultHttpClient() {
-        return HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .connectTimeout(CONNECT_TIMEOUT)
-                .build();
+        return SHARED_HTTP_CLIENT;
     }
 
     public List<ProviderInfo> providers() {
@@ -299,9 +306,7 @@ public class AiMetadataService {
                 || lower.contains("javascript:") || lower.contains("<script") || lower.contains("</script");
     }
 
-    public record KnowledgePassage(String locator, String text) {}
-    public record KnowledgePoint(String name, String quote, String locator) {}
-    public record KnowledgeResult(String providerId, List<KnowledgePoint> points) {}
+    // KnowledgePassage, KnowledgePoint, and KnowledgeResult live in catalog.knowledge.
 
     public ModelListResult listModels(FetchModelsInput input) {
         if (input == null) {
@@ -557,7 +562,8 @@ public class AiMetadataService {
         }
     }
 
-    public record StructuredResult(String provider, String model, JsonNode value) {}
+    public record StructuredResult(String provider, String model, JsonNode value)
+            implements CatalogAiCurationPort.StructuredOutputView {}
 
     private String invoke(AiProvider provider, String prompt) throws Exception {
         return invoke(provider, prompt, systemPrompt(messages.currentLocale()));
@@ -972,7 +978,8 @@ public class AiMetadataService {
     public record ProviderInfo(String id, String label, String type, boolean enabled, boolean configured,
                                boolean available, String model) {}
 
-    public record MatchResult(List<MetadataCandidate> candidates, List<String> attemptedProviders, List<String> errors) {}
+    public record MatchResult(List<MetadataCandidate> candidates, List<String> attemptedProviders, List<String> errors)
+            implements UploadAiMetadataPort.MatchResultView {}
 
     public record FetchModelsInput(String id, String type, String baseUrl, String apiKey) {}
 

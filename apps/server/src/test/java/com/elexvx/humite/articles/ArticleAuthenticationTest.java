@@ -156,7 +156,7 @@ class ArticleAuthenticationTest {
         var database = mock(DSLContext.class);
         var users = mock(UserRepository.class);
         var files = mock(PrivateContentStore.class);
-        var guarded = new ArticleService(database, users, null, files, (AiMetadataService) null, null);
+        var guarded = new ArticleService(database, users, null, files, null);
 
         assertAuthRequired(() -> guarded.list(null));
         assertAuthRequired(() -> guarded.get(ARTICLE_ID, null));

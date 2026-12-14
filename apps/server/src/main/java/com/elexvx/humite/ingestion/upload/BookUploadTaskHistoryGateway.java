@@ -1,5 +1,6 @@
 package com.elexvx.humite.ingestion.upload;
 
+import com.elexvx.humite.filemanagement.UploadTaskHistoryPort;
 import com.elexvx.humite.ingestion.upload.BookUploadTaskHistoryModels.UploadSummary;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -9,11 +10,12 @@ import org.springframework.stereotype.Repository;
 
 /** Explicit narrow module gateway for management history; never returns staging paths or private draft data. */
 @Repository
-public class BookUploadTaskHistoryGateway {
+public class BookUploadTaskHistoryGateway implements UploadTaskHistoryPort<UploadSummary> {
     private final DSLContext dsl;
 
     public BookUploadTaskHistoryGateway(DSLContext dsl) { this.dsl = dsl; }
 
+    @Override
     public List<UploadSummary> page(int limit, long offset) {
         return dsl.fetch("""
                 select id, status, nullif(draft_metadata->>'title','') as title, original_filename, created_at, updated_at
@@ -23,5 +25,6 @@ public class BookUploadTaskHistoryGateway {
                 row.get("created_at", OffsetDateTime.class), row.get("updated_at", OffsetDateTime.class)));
     }
 
+    @Override
     public long count() { return dsl.fetchCount(dsl.selectFrom("book_uploads")); }
 }

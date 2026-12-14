@@ -54,8 +54,8 @@ function createArticleRenderer(locale: AppLocale): Renderer {
   const doneLabel = escapeAttribute(translate(locale, "content.markdown.checkboxDone"));
   const todoLabel = escapeAttribute(translate(locale, "content.markdown.checkboxTodo"));
   renderer.checkbox = ({ checked }) => checked
-    ? `<span aria-label="${doneLabel}">☑</span> `
-    : `<span aria-label="${todoLabel}">☐</span> `;
+    ? `<span data-task-state="done" aria-label="${doneLabel}">☑</span> `
+    : `<span data-task-state="todo" aria-label="${todoLabel}">☐</span> `;
   return renderer;
 }
 

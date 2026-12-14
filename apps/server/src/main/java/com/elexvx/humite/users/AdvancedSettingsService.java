@@ -1,7 +1,6 @@
 package com.elexvx.humite.users;
 
 import com.elexvx.humite.audit.AuditService;
-import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.config.HumiteProperties;
 import jakarta.validation.constraints.Max;
@@ -51,7 +50,7 @@ public class AdvancedSettingsService {
     private final ObjectMapper json;
     private final UserRepository users;
     private final AuditService audit;
-    private final RolePermissionService permissions;
+    private final RolePermissionPort permissions;
     private final SiteSettingsService siteSettings;
     private final HumiteProperties properties;
 
@@ -62,7 +61,7 @@ public class AdvancedSettingsService {
             AuditService audit,
             SiteSettingsService siteSettings,
             HumiteProperties properties) {
-        this(db, json, users, audit, (RolePermissionService) null, siteSettings, properties);
+        this(db, json, users, audit, (RolePermissionPort) null, siteSettings, properties);
     }
 
     @Autowired
@@ -71,7 +70,7 @@ public class AdvancedSettingsService {
             ObjectMapper json,
             UserRepository users,
             AuditService audit,
-            ObjectProvider<RolePermissionService> permissions,
+            ObjectProvider<RolePermissionPort> permissions,
             SiteSettingsService siteSettings,
             HumiteProperties properties) {
         this(db, json, users, audit, permissions == null ? null : permissions.getIfAvailable(), siteSettings, properties);
@@ -82,7 +81,7 @@ public class AdvancedSettingsService {
             ObjectMapper json,
             UserRepository users,
             AuditService audit,
-            RolePermissionService permissions,
+            RolePermissionPort permissions,
             SiteSettingsService siteSettings,
             HumiteProperties properties) {
         this.db = db;

@@ -2,7 +2,6 @@ package com.elexvx.humite.ingestion.upload;
 
 import static com.elexvx.humite.ingestion.upload.BookUploadModels.*;
 
-import com.elexvx.humite.ai.AiSettingsService;
 import com.elexvx.humite.catalog.BookFormat;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
@@ -31,26 +30,26 @@ public class BookUploadProcessor {
     private final FileInspector inspector;
     private final BookMetadataExtractor extractor;
     private final MetadataEnrichmentService enrichment;
-    private final AiSettingsService aiSettings;
+    private final UploadAiSettingsPort aiSettings;
     private final HumiteMessages messages;
 
     public BookUploadProcessor(BookUploadRepository uploads, LibraryRootRepository roots, CatalogIngestionRepository catalog,
                                FileInspector inspector, BookMetadataExtractor extractor, MetadataEnrichmentService enrichment,
-                               AiSettingsService aiSettings) {
+                               UploadAiSettingsPort aiSettings) {
         this(uploads, roots, catalog, inspector, extractor, enrichment, aiSettings, (HumiteMessages) null);
     }
 
     @Autowired
     public BookUploadProcessor(BookUploadRepository uploads, LibraryRootRepository roots, CatalogIngestionRepository catalog,
                                FileInspector inspector, BookMetadataExtractor extractor, MetadataEnrichmentService enrichment,
-                               AiSettingsService aiSettings, ObjectProvider<HumiteMessages> messagesProvider) {
+                               UploadAiSettingsPort aiSettings, ObjectProvider<HumiteMessages> messagesProvider) {
         this(uploads, roots, catalog, inspector, extractor, enrichment, aiSettings,
                 messagesProvider == null ? null : messagesProvider.getIfAvailable());
     }
 
     private BookUploadProcessor(BookUploadRepository uploads, LibraryRootRepository roots, CatalogIngestionRepository catalog,
                                 FileInspector inspector, BookMetadataExtractor extractor, MetadataEnrichmentService enrichment,
-                                AiSettingsService aiSettings, HumiteMessages messages) {
+                                UploadAiSettingsPort aiSettings, HumiteMessages messages) {
         this.uploads = uploads;
         this.roots = roots;
         this.catalog = catalog;

@@ -13,7 +13,11 @@ function renamePreview(overrides: Partial<FileOperationPreview> = {}): FileOpera
 }
 
 describe("FileOperationDialog", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
   it("旧移动状态不打开弹窗或请求文件操作", () => {
     const roots = vi.spyOn(api, "listLibraryRoots");
     const prepare = vi.spyOn(api, "previewFileOperation");
@@ -65,15 +69,17 @@ describe("FileOperationDialog", () => {
   });
 
   it("does not check or execute an unchanged or invalid name", async () => {
+    vi.useFakeTimers();
     const prepare = vi.spyOn(api, "previewFileOperation");
     const execute = vi.spyOn(api, "executeFileOperation");
-    render(<TestProviders><FileOperationDialog book={demoBooks[0]} type="RENAME" onClose={vi.fn()} onCompleted={vi.fn()} /></TestProviders>);
+    const mobiBook = { ...demoBooks[0], format: "MOBI" as const, relativePath: `顾远/${demoBooks[0].title}.mobi` };
+    render(<TestProviders><FileOperationDialog book={mobiBook} type="RENAME" onClose={vi.fn()} onCompleted={vi.fn()} /></TestProviders>);
     expect(screen.getByRole("button", { name: "确认重命名" })).toBeDisabled();
     expect(screen.queryByText("书名未变化")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "确认重命名" }));
     fireEvent.change(screen.getByRole("textbox", { name: "新书名" }), { target: { value: "../outside" } });
     expect(screen.getByRole("button", { name: "确认重命名" })).toBeDisabled();
-    await new Promise(resolve => setTimeout(resolve, 450));
+    await vi.advanceTimersByTimeAsync(450);
     expect(prepare).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
   });

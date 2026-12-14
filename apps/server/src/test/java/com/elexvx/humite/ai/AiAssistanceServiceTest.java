@@ -22,7 +22,7 @@ class AiAssistanceServiceTest {
     final KnowledgeTextGateway texts = mock(KnowledgeTextGateway.class);
     final ArticleService articles = mock(ArticleService.class);
     final ArticleCollectionService collections = mock(ArticleCollectionService.class);
-    final AiAssistanceService service = new AiAssistanceService(ai, permissions, books, texts, articles, collections);
+    final AiAssistanceService service = new AiAssistanceService(ai, permissions, books, texts);
     final Principal principal = () -> "reader";
     final UUID id = UUID.randomUUID();
     final String body = "沿河散步时先观察水位，再记录岸边植物的变化。";

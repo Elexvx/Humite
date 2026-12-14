@@ -22,6 +22,7 @@ import java.security.MessageDigest;
 import java.security.Principal;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,12 +32,14 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 // 流式接收字体，校验大小、签名及指纹，未完成上传的字体不可启用。
 // Streams fonts with size, signature and fingerprint checks; incomplete uploads cannot be enabled.
 public class ReaderFontService {
     private static final Logger log = LoggerFactory.getLogger(ReaderFontService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
     private final ReaderFontRepository fonts;
     private final UserRepository users;
     private final HumiteProperties properties;
@@ -102,7 +105,7 @@ public class ReaderFontService {
         ReaderFontRepository.ReaderFont created = fonts.create(id, normalizedName, normalizedName, normalizedKind,
                 format.name(), format.mimeType(), sizeBytes, "pending:" + id, stagingPath, cleanLicense(licenseNote), actor);
         audit.record(actor, "READER_FONT_UPLOAD_STARTED", "READER_FONT", id.toString(), filename, stagingPath,
-                null, null, "SUCCEEDED", "{\"format\":\"" + format.name() + "\"}");
+                null, null, "SUCCEEDED", JSON.writeValueAsString(Map.of("format", format.name())));
         return view(created);
     }
 
@@ -173,7 +176,9 @@ public class ReaderFontService {
             }
             String familyName = internalFamilyName(target, format, font.familyName());
             fonts.received(id, written, fingerprint, root.relativize(target).toString().replace('\\', '/'), familyName);
-            audit.record(actor, "READER_FONT_UPLOADED", "READER_FONT", id.toString(), font.displayName(), root.relativize(target).toString(), null, fingerprint, "SUCCEEDED", "{\"sizeBytes\":" + written + "}");
+            audit.record(actor, "READER_FONT_UPLOADED", "READER_FONT", id.toString(), font.displayName(),
+                    root.relativize(target).toString(), null, fingerprint, "SUCCEEDED",
+                    JSON.writeValueAsString(Map.of("sizeBytes", written)));
             return view(fonts.findById(id).orElseThrow());
         } catch (ApiException exception) {
             deleteQuietly(staging);
@@ -211,8 +216,7 @@ public class ReaderFontService {
                 deleteQuietly(safeChild(root, font.stagingPath()));
                 fonts.delete(font.id());
             } catch (RuntimeException ignored) {
-                // 过期会话清理失败可留待后续任务重试同一路径。
-                // A stale session is best-effort cleanup; a future run retries the exact path.
+                // Best-effort cleanup; future sweeps retry.
             }
         });
     }

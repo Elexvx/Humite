@@ -17,7 +17,12 @@ const upload: BookUpload = {
   expiresAt: '', createdAt: '', updatedAt: '', coverUrl: '/cover.jpg',
   draftMetadata: { title: '测试书籍', authors: ['作者'], translators: [], tags: [], targetPath: '作者/测试书籍.pdf', pageCount: 63, sources: {title: 'FILE'} },
 };
-afterEach(() => { uploadPermissions.canUpload = true; vi.restoreAllMocks(); });
+afterEach(() => {
+  uploadPermissions.canUpload = true;
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 it.each([true, false])('defaults to public, respects the per-book switch (%s), and keeps technical metadata out of the form', async visible => {
   const update = vi.spyOn(api, 'updateBookUploadMetadata').mockResolvedValue(upload);
   const commit = vi.spyOn(api, 'commitBookUpload').mockResolvedValue({...upload,status: 'SUCCEEDED'});

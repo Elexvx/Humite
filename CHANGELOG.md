@@ -2,6 +2,16 @@
 
 本文件记录 Humite 每个正式版本的更新内容。所有版本号遵循 [SemVer](https://semver.org/) 规范。
 
+## v1.3.0 (2026-12-15)
+
+### 优化与性能 (Improvements & Performance)
+- **文章摘要预计算与规范化索引（`V15` 迁移）**：新增 `V15__article_excerpt_and_normalized_term_indexes.sql`，在 `articles` 表持久化预计算摘要并建立可见性索引，同时为 `series` 与 `tags` 添加基于 NFKC 规范化的函数索引，大幅减少列表页全量 HTML 拉取与重复词条查询开销。
+- **发现页布局一致性修复**：统一「发现」页（`/discover`）中「推荐」、「书单」与「文章合集」三个标签页的区块垂直间距（`DISCOVER_SECTION_STACK_SX`），消除切换标签页时标题与空状态卡片间距不一致的问题。
+- **多进程扫描与架构解耦**：通过 PostgreSQL 咨询锁防止 `api` 与 `worker` 重复扫描书库（并在 `compose.yaml` 默认关闭 `api` 侧重复目录监听）；完成前后端模块边界重构，新增 `ArchitectureFitnessTest` 与前端 `pnpm arch:check` 架构适应度门禁（零循环依赖、零跨层反转、共享契约校验）。
+
+### 安全加固 (Security)
+- **登录限流与加密/网络校验收口**：强化登录失败限流按账号与 IP 分桶防护，防止随机用户名洪泛驱逐真实账号限流状态；统一主密钥加解密工具（`MasterKeyTextCipher`）与公网出站地址校验（`PublicNetworkAddressValidator`），并在 `docker/compose.socket-proxy.yaml` 明确单租户/可信运维边界提示。
+
 ## v1.2.2 (2026-12-14)
 
 ### 构建与发布加速 (Build & Release Optimization)

@@ -20,6 +20,7 @@ export interface ReadingPost {
   kind: PostKind;
   sourceId: string;
   sourceTitle: string;
+  sourceCoverUrl?: string | null;
   userId: string;
   authorName: string;
   title: string;

@@ -2,6 +2,7 @@ package com.elexvx.humite.auth;
 
 import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.common.ApiException;
+import com.elexvx.humite.users.SessionRevocationPort;
 import com.elexvx.humite.users.UserRepository;
 import com.elexvx.humite.users.UserRole;
 import jakarta.servlet.http.HttpSession;
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class SessionLifecycleService {
+public class SessionLifecycleService implements SessionRevocationPort {
     private final DSLContext db;
     private final UserRepository users;
     private final AuditService audit;

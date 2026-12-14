@@ -373,6 +373,14 @@ class SecurityAndErrorI18nTest {
                         .content("{\"text\":\"ok\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentType("application/problem+json;charset=UTF-8"))
+                .andExpect(jsonPath("$.type").value("urn:humite:error:csrf_invalid"))
+                .andExpect(jsonPath("$.title").value("Access denied"))
+                .andExpect(jsonPath("$.detail").value("Security verification token is missing or expired. Please refresh and try again."))
+                .andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+
+        mvc.perform(get("/actuator/info").with(user("en_user").roles("MEMBER")))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType("application/problem+json;charset=UTF-8"))
                 .andExpect(jsonPath("$.type").value("urn:humite:error:access_denied"))
                 .andExpect(jsonPath("$.title").value("Access denied"))
                 .andExpect(jsonPath("$.detail").value("You do not have permission to perform this action, or your security session has expired."))

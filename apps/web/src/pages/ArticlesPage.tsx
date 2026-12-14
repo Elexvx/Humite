@@ -2,7 +2,7 @@ import { usePermissions } from "../auth/permissions";
 // 文章列表、导入和校对抽屉共享刷新流程，管理动作由角色与服务端共同约束。
 // Article listing/import/review share refresh flows, with management actions constrained by roles and the server.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { CatalogFilters } from "../components/CatalogFilters";
 import { getActiveLocale } from "../i18n/active-locale";
@@ -67,8 +67,16 @@ export function ArticlesPage() {
   );
   const manager = can("articles.edit");
   const [collectionArticle, setCollectionArticle] = useState<ArticleSummary | null>(null);
-  const [items, setItems] = useState<ArticleSummary[]>([]),
-    [loading, setLoading] = useState(true);
+  const listQuery = useQuery({
+    queryKey: ["articles-list"],
+    queryFn: () => articles.list(),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  const items = listQuery.data ?? [];
+  const loading = listQuery.isPending;
+  const loadFailure = listQuery.isError ? listQuery.error : null;
   const [params, setParams] = useSearchParams();
   const tag = params.get("tag") ?? "ALL";
   const sort = params.get("sort") ?? "recent";
@@ -80,7 +88,6 @@ export function ArticlesPage() {
       return next;
     }, { replace: true });
   };
-  const [loadFailure, setLoadFailure] = useState<unknown>(null);
   const [pageError, setPageError] = useState<ArticleErrorState>(null);
   const [listBusy, setListBusy] = useState(false);
 
@@ -115,42 +122,19 @@ export function ArticlesPage() {
       if (sort === "author") return articleCollator.compare(a.author, b.author) || articleCollator.compare(a.title, b.title);
       return (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0);
     });
-  const loadSeqRef = useRef(0);
-  const hasLoadedRef = useRef(false);
-  const loadFailureRef = useRef<unknown>(null);
-  loadFailureRef.current = loadFailure;
+  const refetchArticles = listQuery.refetch;
+  const load = useCallback(async () => {
+    await refetchArticles();
+    void queryClient.invalidateQueries({ queryKey: ["post-source-articles"] });
+  }, [queryClient, refetchArticles]);
   const lastLocaleRef = useRef(locale);
-
-  const load = useCallback(() => {
-    const seq = ++loadSeqRef.current;
-    setLoading(true);
-    return articles
-      .list()
-      .then(result => {
-        if (seq !== loadSeqRef.current) return;
-        hasLoadedRef.current = true;
-        setItems(result);
-        setLoadFailure(null);
-      })
-      .catch((e: unknown) => {
-        if (seq !== loadSeqRef.current) return;
-        hasLoadedRef.current = false;
-        setLoadFailure(e);
-      })
-      .finally(() => {
-        if (seq === loadSeqRef.current) setLoading(false);
-      });
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
   useEffect(() => {
     if (lastLocaleRef.current === locale) return;
     lastLocaleRef.current = locale;
-    if (!hasLoadedRef.current || loadFailureRef.current !== null) {
-      void load();
+    if (listQuery.isError) {
+      void refetchArticles();
     }
-  }, [load, locale]);
+  }, [listQuery.isError, locale, refetchArticles]);
 
   const runListAction = async (work: () => Promise<void>) => {
     setListBusy(true);
@@ -561,7 +545,7 @@ export function ArticlesPage() {
     }
   };
 
-  if (loadFailure !== null) return <RequestErrorPage error={loadFailure} retrying={loading} onRetry={() => { void load(); }} />;
+  if (loadFailure !== null) return <RequestErrorPage error={loadFailure} retrying={listQuery.isFetching} onRetry={() => { void load(); }} />;
 
   const editingExisting = editDraft !== null && editId !== undefined;
   const activeIndex = importQueue.findIndex(item => item.id === activeItemId && item.status === "READY" && item.draft !== null);

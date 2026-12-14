@@ -1,4 +1,4 @@
-package com.elexvx.humite.ingestion;
+package com.elexvx.humite.filemanagement.formats;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

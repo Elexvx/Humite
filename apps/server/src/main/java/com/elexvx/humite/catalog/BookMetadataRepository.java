@@ -33,42 +33,60 @@ public class BookMetadataRepository {
         this.json = json;
     }
 
+    private static final String SELECT_METADATA_SQL = """
+            select b.*, s.name as series_name,
+                   exists(select 1 from display_catalog_entries e where e.catalog_id = 1 and e.book_id = b.id) as publicly_visible,
+                   coalesce(array(select t.name from book_tags bt join tags t on t.id = bt.tag_id where bt.book_id = b.id order by t.name), array[]::text[]) as tags,
+                   coalesce(array(select a.name from book_authors ba join authors a on a.id = ba.author_id
+                     where ba.book_id = b.id and ba.contributor_role = 'AUTHOR' order by ba.position), array[]::text[]) as authors,
+                   coalesce(array(select a.name from book_authors ba join authors a on a.id = ba.author_id
+                     where ba.book_id = b.id and ba.contributor_role = 'TRANSLATOR' order by ba.position), array[]::text[]) as translators,
+                   coalesce(array(select kt.value from book_knowledge_terms bkt join knowledge_terms kt on kt.id = bkt.term_id
+                     where bkt.book_id = b.id order by lower(kt.label), kt.id), array[]::text[]) as knowledge_terms,
+                   b.identifiers::text as identifiers_text,
+                   b.metadata_sources::text as metadata_sources_text
+              from books b left join series s on s.id = b.series_id
+            """;
+
     public Optional<BookMetadata> find(UUID bookId) {
-        return dsl.fetchOptional("""
-                select b.*, s.name as series_name, exists(select 1 from display_catalog_entries e where e.catalog_id = 1 and e.book_id = b.id) as publicly_visible,
-                       coalesce(array(select t.name from book_tags bt join tags t on t.id = bt.tag_id where bt.book_id = b.id order by t.name), array[]::text[]) as tags,
-                       coalesce(array(select a.name from book_authors ba join authors a on a.id = ba.author_id
-                         where ba.book_id = b.id and ba.contributor_role = 'AUTHOR' order by ba.position), array[]::text[]) as authors,
-                       coalesce(array(select a.name from book_authors ba join authors a on a.id = ba.author_id
-                         where ba.book_id = b.id and ba.contributor_role = 'TRANSLATOR' order by ba.position), array[]::text[]) as translators,
-                       coalesce(array(select kt.value from book_knowledge_terms bkt join knowledge_terms kt on kt.id = bkt.term_id
-                         where bkt.book_id = b.id order by lower(kt.label), kt.id), array[]::text[]) as knowledge_terms,
-                       b.identifiers::text as identifiers_text,
-                       b.metadata_sources::text as metadata_sources_text
-                  from books b left join series s on s.id = b.series_id where b.id = ?
-                """, bookId).map(record -> {
-            String[] tags = record.get("tags", String[].class);
-            String[] authors = record.get("authors", String[].class);
-            String[] translators = record.get("translators", String[].class);
-            String[] knowledgeTerms = record.get("knowledge_terms", String[].class);
-            String[] subjectCodes = record.get("subject_codes", String[].class);
-            String isbn = record.get("isbn", String.class);
-            List<BookIdentifier> identifiers = identifiers(record.get("identifiers_text", String.class), isbn);
-            Integer rating = record.get("rating", Integer.class);
-            return new BookMetadata(bookId, record.get("title", String.class), record.get("subtitle", String.class),
-                    list(authors, record.get("primary_author", String.class)), list(translators, null),
-                    record.get("language", String.class), record.get("publisher", String.class),
-                    record.get("published_date", String.class), isbn, identifiers, rating,
-                    record.get("description", String.class), record.get("series_name", String.class),
-                    record.get("series_index", BigDecimal.class), tags == null ? List.of() : Arrays.asList(tags),
-                    subjectCodes == null ? List.of() : Arrays.asList(subjectCodes),
-                    record.get("cover_cache_key", String.class), "/api/v1/books/" + bookId + "/cover?v="
-                            + record.get("updated_at", java.time.OffsetDateTime.class).toInstant().toEpochMilli(),
-                    sources(record.get("metadata_sources_text", String.class)), record.get("publicly_visible", Boolean.class),
-                    null, null,
-                    record.get("author_biography", String.class), record.get("table_of_contents", String.class),
-                    knowledgeTerms == null ? List.of() : Arrays.asList(knowledgeTerms));
-        });
+        return dsl.fetchOptional(SELECT_METADATA_SQL + " where b.id = ?", bookId).map(this::mapRecord);
+    }
+
+    public Map<UUID, BookMetadata> findAll(java.util.Collection<UUID> bookIds) {
+        if (bookIds == null || bookIds.isEmpty()) return Map.of();
+        UUID[] ids = bookIds.stream().filter(Objects::nonNull).distinct().toArray(UUID[]::new);
+        if (ids.length == 0) return Map.of();
+        Map<UUID, BookMetadata> result = new LinkedHashMap<>();
+        for (var record : dsl.fetch(SELECT_METADATA_SQL + " where b.id = any(?::uuid[])", (Object) ids)) {
+            BookMetadata mapped = mapRecord(record);
+            result.put(mapped.id(), mapped);
+        }
+        return Map.copyOf(result);
+    }
+
+    private BookMetadata mapRecord(org.jooq.Record record) {
+        UUID bookId = record.get("id", UUID.class);
+        String[] tags = record.get("tags", String[].class);
+        String[] authors = record.get("authors", String[].class);
+        String[] translators = record.get("translators", String[].class);
+        String[] knowledgeTerms = record.get("knowledge_terms", String[].class);
+        String[] subjectCodes = record.get("subject_codes", String[].class);
+        String isbn = record.get("isbn", String.class);
+        List<BookIdentifier> identifiers = identifiers(record.get("identifiers_text", String.class), isbn);
+        Integer rating = record.get("rating", Integer.class);
+        return new BookMetadata(bookId, record.get("title", String.class), record.get("subtitle", String.class),
+                list(authors, record.get("primary_author", String.class)), list(translators, null),
+                record.get("language", String.class), record.get("publisher", String.class),
+                record.get("published_date", String.class), isbn, identifiers, rating,
+                record.get("description", String.class), record.get("series_name", String.class),
+                record.get("series_index", BigDecimal.class), tags == null ? List.of() : Arrays.asList(tags),
+                subjectCodes == null ? List.of() : Arrays.asList(subjectCodes),
+                record.get("cover_cache_key", String.class), "/api/v1/books/" + bookId + "/cover?v="
+                        + record.get("updated_at", java.time.OffsetDateTime.class).toInstant().toEpochMilli(),
+                sources(record.get("metadata_sources_text", String.class)), record.get("publicly_visible", Boolean.class),
+                null, null,
+                record.get("author_biography", String.class), record.get("table_of_contents", String.class),
+                knowledgeTerms == null ? List.of() : Arrays.asList(knowledgeTerms));
     }
 
     @Transactional

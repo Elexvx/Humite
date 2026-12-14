@@ -18,10 +18,12 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 // Combines fixed source definitions, deployment availability and persisted enablement.
 public class MetadataProviderSettingsService {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final List<ProviderDefinition> PROVIDERS = List.of(
             new ProviderDefinition(
                     "OPEN_LIBRARY",
@@ -33,7 +35,9 @@ public class MetadataProviderSettingsService {
                     "Wikidata",
                     "ingestion.metadata_provider.wikidata.description",
                     "https://www.wikidata.org/"));
-    private static final Set<String> PROVIDER_IDS = PROVIDERS.stream().map(ProviderDefinition::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    private static final Set<String> PROVIDER_IDS = PROVIDERS.stream()
+            .map(ProviderDefinition::id)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     private final HumiteProperties properties;
     private final MetadataProviderSettingsRepository repository;
@@ -138,9 +142,10 @@ public class MetadataProviderSettingsService {
     }
 
     private String auditDetail(List<MetadataProviderSettingsRepository.ProviderSetting> changes) {
-        String entries = changes.stream().map(setting -> "{\"id\":\"" + setting.providerId()
-                + "\",\"enabled\":" + setting.enabled() + "}").collect(java.util.stream.Collectors.joining(","));
-        return "{\"providers\":[" + entries + "]}";
+        List<ProviderSettingInput> providers = changes.stream()
+                .map(setting -> new ProviderSettingInput(setting.providerId(), setting.enabled()))
+                .toList();
+        return JSON.writeValueAsString(Map.of("providers", providers));
     }
 
     public record ProviderSettingInput(String id, Boolean enabled) {}

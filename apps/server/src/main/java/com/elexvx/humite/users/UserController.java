@@ -1,8 +1,6 @@
 package com.elexvx.humite.users;
 
 import com.elexvx.humite.audit.AuditService;
-import com.elexvx.humite.auth.RolePermissionService;
-import com.elexvx.humite.common.ApiException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -32,191 +30,174 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("api")
 @RequestMapping("/api/v1/users")
 @PreAuthorize("isAuthenticated()")
-// 管理账户状态、临时密码和撤销会话，角色组合的额外限制在各操作中检查。
-// Manages account status, temporary passwords and session revocation with additional role checks per operation.
+// 薄控制器层仅负责 HTTP 绑定、入参校验与 DTO 映射，业务规则委托至 UserService。
+// Thin HTTP controller handling request binding, validation, and DTO mapping while delegating domain rules to UserService.
 public class UserController {
-    private final UserRepository users;
-    private final com.elexvx.humite.auth.SessionLifecycleService sessions;
-    private final PasswordEncoder passwords;
-    private final AuditService audit;
-    private final com.elexvx.humite.auth.PasswordPolicyService passwordPolicy;
-    private final RolePermissionService permissions;
-    private final UserRoleService roles;
+    private final UserService service;
 
-    public UserController(UserRepository users, PasswordEncoder passwords, AuditService audit, com.elexvx.humite.auth.PasswordPolicyService passwordPolicy, com.elexvx.humite.auth.SessionLifecycleService sessions) {
-        this(users, passwords, audit, passwordPolicy, sessions, (RolePermissionService) null, (UserRoleService) null);
-    }
-
-    public UserController(UserRepository users, PasswordEncoder passwords, AuditService audit,
-                          com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
-                          com.elexvx.humite.auth.SessionLifecycleService sessions,
-                          ObjectProvider<RolePermissionService> permissionsProvider) {
-        this(users, passwords, audit, passwordPolicy, sessions,
-                permissionsProvider == null ? null : permissionsProvider.getIfAvailable(),
-                null);
+    public UserController(UserService service) {
+        this.service = service;
     }
 
     @Autowired
-    public UserController(UserRepository users, PasswordEncoder passwords, AuditService audit,
-                          com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
-                          com.elexvx.humite.auth.SessionLifecycleService sessions,
-                          ObjectProvider<RolePermissionService> permissionsProvider,
-                          ObjectProvider<UserRoleService> rolesProvider) {
-        this(users, passwords, audit, passwordPolicy, sessions,
-                permissionsProvider == null ? null : permissionsProvider.getIfAvailable(),
-                rolesProvider == null ? null : rolesProvider.getIfAvailable());
+    public UserController(
+            ObjectProvider<UserService> serviceProvider,
+            ObjectProvider<UserRepository> usersProvider,
+            ObjectProvider<PasswordEncoder> passwordsProvider,
+            ObjectProvider<AuditService> auditProvider,
+            ObjectProvider<TemporaryPasswordPort> passwordPolicyProvider,
+            ObjectProvider<SessionRevocationPort> sessionsProvider,
+            ObjectProvider<RolePermissionPort> permissionsProvider,
+            ObjectProvider<UserRoleService> rolesProvider) {
+        UserService existing = serviceProvider == null ? null : serviceProvider.getIfAvailable();
+        if (existing != null) {
+            this.service = existing;
+            return;
+        }
+        UserRepository users = usersProvider.getObject();
+        AuditService audit = auditProvider.getObject();
+        RolePermissionPort resolvedPermissions = permissionsProvider == null ? null : permissionsProvider.getIfAvailable();
+        UserRoleService resolvedRoles = rolesProvider == null ? null : rolesProvider.getIfAvailable();
+        if (resolvedRoles == null) {
+            resolvedRoles = new UserRoleService(users, audit, resolvedPermissions);
+        }
+        this.service = new UserService(
+                users,
+                passwordsProvider.getObject(),
+                audit,
+                passwordPolicyProvider.getObject(),
+                sessionsProvider.getObject(),
+                resolvedPermissions,
+                resolvedRoles);
     }
 
-    private UserController(UserRepository users, PasswordEncoder passwords, AuditService audit,
-                           com.elexvx.humite.auth.PasswordPolicyService passwordPolicy,
-                           com.elexvx.humite.auth.SessionLifecycleService sessions,
-                           RolePermissionService permissions,
-                           UserRoleService roles) {
-        this.sessions=sessions;
-        this.users = users;
-        this.passwords = passwords;
-        this.audit = audit; this.passwordPolicy=passwordPolicy;
-        this.permissions = permissions;
-        this.roles = roles;
+    public UserController(
+            UserRepository users,
+            PasswordEncoder passwords,
+            AuditService audit,
+            TemporaryPasswordPort passwordPolicy,
+            SessionRevocationPort sessions) {
+        this(
+                new UserService(
+                        users,
+                        passwords,
+                        audit,
+                        passwordPolicy,
+                        sessions,
+                        null,
+                        new UserRoleService(users, audit)));
+    }
+
+    public UserController(
+            UserRepository users,
+            PasswordEncoder passwords,
+            AuditService audit,
+            TemporaryPasswordPort passwordPolicy,
+            SessionRevocationPort sessions,
+            ObjectProvider<? extends RolePermissionPort> permissionsProvider) {
+        this(
+                users,
+                passwords,
+                audit,
+                passwordPolicy,
+                sessions,
+                permissionsProvider,
+                null);
+    }
+
+    public UserController(
+            UserRepository users,
+            PasswordEncoder passwords,
+            AuditService audit,
+            TemporaryPasswordPort passwordPolicy,
+            SessionRevocationPort sessions,
+            ObjectProvider<? extends RolePermissionPort> permissionsProvider,
+            ObjectProvider<UserRoleService> rolesProvider) {
+        RolePermissionPort resolvedPermissions = permissionsProvider == null ? null : permissionsProvider.getIfAvailable();
+        UserRoleService resolvedRoles = rolesProvider == null ? null : rolesProvider.getIfAvailable();
+        if (resolvedRoles == null) {
+            resolvedRoles = new UserRoleService(users, audit, resolvedPermissions);
+        }
+        this.service = new UserService(
+                users,
+                passwords,
+                audit,
+                passwordPolicy,
+                sessions,
+                resolvedPermissions,
+                resolvedRoles);
     }
 
     @GetMapping
     UserList list() {
-        return new UserList(users.findAll().stream().map(ManagedUser::from).toList());
+        return new UserList(service.list().stream().map(ManagedUser::from).toList());
     }
 
     @PostMapping
     CreatedUser create(@Valid @RequestBody CreateUser input, Principal principal) {
-        var actor = actor(principal);
-        if (input.role() == UserRole.OWNER) {
-            throw ApiException.localizedForbidden("OWNER_CREATION_FORBIDDEN", "error.user.owner_creation_forbidden");
-        }
-        if (input.role() == UserRole.GUEST) {
-            throw ApiException.localizedBadRequest("INVALID_USER_ROLE", "error.user.guest_role_not_assignable");
-        }
-        if (input.role() == UserRole.ADMIN && actor.role() != UserRole.OWNER && !hasGrant(principal, "roles.manage")) {
-            throw ApiException.localizedForbidden("OWNER_REQUIRED", "error.user.owner_required_create_admin");
-        }
-        if (users.findByUsername(input.username()).isPresent()) {
-            throw ApiException.localizedConflict("USERNAME_EXISTS", "error.user.username_exists");
-        }
-        String temporaryPassword = temporaryPassword();
-        var user = users.create(input.username(), input.displayName(), passwords.encode(temporaryPassword), input.role(), true);
-        audit.record(actor.id(), "USER_CREATED", "USER", user.id().toString(), null, null, null, null, "SUCCEEDED", "{}");
-        return new CreatedUser(ManagedUser.from(user), temporaryPassword);
+        var created = service.create(input.username(), input.displayName(), input.role(), principal);
+        return new CreatedUser(ManagedUser.from(created.user()), created.temporaryPassword());
     }
 
     @PatchMapping("/{id}/status")
     ManagedUser toggle(@PathVariable UUID id, Principal principal) {
-        var actor = actor(principal);
-        var target = users.findById(id)
-                .orElseThrow(() -> ApiException.localizedNotFound("USER_NOT_FOUND", "error.user.not_found"));
-        ensureCanManage(actor, target, principal);
-        if (target.role() == UserRole.OWNER) {
-            throw ApiException.localizedForbidden("OWNER_DISABLE_FORBIDDEN", "error.user.owner_disable_forbidden");
-        }
-        if (target.id().equals(actor.id())) {
-            throw ApiException.localizedConflict("SELF_DISABLE_FORBIDDEN", "error.user.self_disable_forbidden");
-        }
-        var updated = users.toggleStatus(id);
-        audit.record(actor.id(), "USER_STATUS_CHANGED", "USER", target.id().toString(), null, null, null, null,
-                "SUCCEEDED", "{\"status\":\"" + updated.status().name() + "\"}");
-        return ManagedUser.from(updated);
+        return ManagedUser.from(service.toggleStatus(id, principal));
     }
 
     @PostMapping("/{id}/temporary-password")
     TemporaryPassword resetTemporaryPassword(@PathVariable UUID id, Principal principal) {
-        var actor = actor(principal);
-        var target = users.findById(id)
-                .orElseThrow(() -> ApiException.localizedNotFound("USER_NOT_FOUND", "error.user.not_found"));
-        ensureCanManage(actor, target, principal);
-        if (target.id().equals(actor.id())) {
-            throw ApiException.localizedConflict("SELF_RESET_FORBIDDEN", "error.user.self_reset_forbidden");
-        }
-        String temporaryPassword = temporaryPassword();
-        users.setTemporaryPassword(id, passwords.encode(temporaryPassword));
-        audit.record(actor.id(), "USER_TEMPORARY_PASSWORD_RESET", "USER", id.toString(), null, null, null, null,
-                "SUCCEEDED", "{}");
-        return new TemporaryPassword(target.username(), temporaryPassword);
+        var issued = service.resetTemporaryPassword(id, principal);
+        return new TemporaryPassword(issued.username(), issued.temporaryPassword());
     }
 
     @PostMapping("/{id}/sessions/revoke")
     void revokeSessions(@PathVariable UUID id, Principal principal) {
-        var actor = actor(principal);
-        var target = users.findById(id)
-                .orElseThrow(() -> ApiException.localizedNotFound("USER_NOT_FOUND", "error.user.not_found"));
-        ensureCanManage(actor, target, principal);
-        if (target.id().equals(actor.id())) {
-            throw ApiException.localizedConflict("SELF_REVOKE_FORBIDDEN", "error.user.self_revoke_forbidden");
-        }
-        sessions.requestRevocation(target.username());
-        audit.record(actor.id(), "USER_SESSIONS_REVOKED", "USER", id.toString(), null, null, null, null,
-                "SUCCEEDED", "{}");
+        service.revokeSessions(id, principal);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable UUID id, Principal principal) {
-        var actor = actor(principal);
-        var target = users.findById(id)
-                .orElseThrow(() -> ApiException.localizedNotFound("USER_NOT_FOUND", "error.user.not_found"));
-        ensureCanManage(actor, target, principal);
-        if (target.role() == UserRole.OWNER) {
-            throw ApiException.localizedForbidden("OWNER_DELETE_FORBIDDEN", "error.user.owner_delete_forbidden");
-        }
-        if (target.id().equals(actor.id())) {
-            throw ApiException.localizedConflict("SELF_DELETE_FORBIDDEN", "error.user.self_delete_forbidden");
-        }
-        UUID replacementOwnerId = users.findOwner()
-                .map(HumiteUser::id)
-                .filter(ownerId -> !ownerId.equals(target.id()))
-                .orElse(actor.id());
-        users.deleteUser(target.id(), replacementOwnerId, target.username());
-        audit.record(actor.id(), "USER_DELETED", "USER", target.id().toString(), null, null, null, null,
-                "SUCCEEDED", "{\"username\":" + quotedJsonString(target.username()) + "}");
-    }
-
-    private HumiteUser actor(Principal principal) {
-        return users.findByUsername(principal.getName()).orElseThrow();
-    }
-
-    private void ensureCanManage(HumiteUser actor, HumiteUser target, Principal principal) {
-        if (actor.role() != UserRole.OWNER && !hasGrant(principal, "roles.manage") && target.role() != UserRole.MEMBER) {
-            throw ApiException.localizedForbidden("OWNER_REQUIRED", "error.user.admin_only_members");
-        }
-    }
-
-    private boolean hasGrant(Principal principal, String code) {
-        return permissions != null && permissions.snapshot(principal).grants().contains(code);
-    }
-
-    private String temporaryPassword() {
-        return passwordPolicy.temporaryPassword();
-    }
-
-    private static String quotedJsonString(String value) {
-        if (value == null) return "null";
-        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        service.delete(id, principal);
     }
 
     @PatchMapping("/{id}/role")
     ManagedUser changeRole(@PathVariable UUID id, @Valid @RequestBody RoleChange input, Principal principal) {
-        return ManagedUser.from(roles.change(id, input.expectedRole(), input.role(), principal));
+        return ManagedUser.from(service.changeRole(id, input.expectedRole(), input.role(), principal));
     }
 
     public record RoleChange(@NotNull UserRole expectedRole, @NotNull UserRole role) {}
+
     public record CreateUser(
             @NotBlank @Pattern(regexp = "[a-z0-9._-]{3,80}") String username,
             @NotBlank @Size(max = 120) String displayName,
             @NotNull UserRole role) {}
+
     public record CreatedUser(ManagedUser user, String temporaryPassword) {}
+
     public record TemporaryPassword(String username, String temporaryPassword) {}
+
     public record UserList(List<ManagedUser> items) {}
-    public record ManagedUser(String id, String username, String displayName, UserRole role, UserStatus status,
-                              boolean mustChangePassword, OffsetDateTime createdAt, OffsetDateTime lastLoginAt) {
+
+    public record ManagedUser(
+            String id,
+            String username,
+            String displayName,
+            UserRole role,
+            UserStatus status,
+            boolean mustChangePassword,
+            OffsetDateTime createdAt,
+            OffsetDateTime lastLoginAt) {
         static ManagedUser from(HumiteUser user) {
-            return new ManagedUser(user.id().toString(), user.username(), user.displayName(), user.role(), user.status(),
-                    user.mustChangePassword(), user.createdAt(), user.lastLoginAt());
+            return new ManagedUser(
+                    user.id().toString(),
+                    user.username(),
+                    user.displayName(),
+                    user.role(),
+                    user.status(),
+                    user.mustChangePassword(),
+                    user.createdAt(),
+                    user.lastLoginAt());
         }
     }
 }

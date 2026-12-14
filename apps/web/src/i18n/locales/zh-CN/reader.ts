@@ -154,6 +154,16 @@ const reader = {
     chapterEnd: "本章结束",
     devPreviewQuote: "河面先暗了一层",
   },
+  documentText: {
+    sectionTitle: "第 {title} 节",
+    drmProtectedNotice: "这本 {format} 书籍带有 DRM 加密保护，无法直接在网页解密阅读，可下载原文件后使用对应阅读器打开。",
+    downloadFallbackNotice: "系统已完整收录并整理好这本 {format} 格式原书，点击下方按钮即可下载原文件进行阅读。",
+    downloadOriginal: "下载原书文件",
+    prevPage: "上一页",
+    nextPage: "下一页",
+    prevSection: "上一节",
+    nextSection: "下一节",
+  },
 } as const;
 
 export default reader;

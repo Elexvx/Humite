@@ -1,5 +1,6 @@
 package com.elexvx.humite.users;
 
+import com.elexvx.humite.common.HasPreferredLanguage;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -15,7 +16,7 @@ public record HumiteUser(
         boolean mustChangePassword,
         OffsetDateTime createdAt,
         OffsetDateTime lastLoginAt,
-        String preferredLanguage) {
+        String preferredLanguage) implements HasPreferredLanguage {
 
     public HumiteUser(
             UUID id,

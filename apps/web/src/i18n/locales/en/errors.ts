@@ -73,6 +73,7 @@ const errors = {
   sessionUserChanged: "Signed-in user has changed; progress is preserved for sync when the original user signs back in.",
   fingerprintAborted: "File verification was aborted",
   fingerprintFailed: "File verification failed",
+  invalidBookIdentifier: "Both identifier type and value are required.",
   page: {
     ariaLabel: "Error page",
     connectionFallbackReason: "Temporarily unable to connect to the library service. Please try again later.",

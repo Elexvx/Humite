@@ -4,8 +4,6 @@ import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.common.HumiteMessages;
 import com.elexvx.humite.users.*;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 import java.security.Principal;
 import java.util.*;
 import org.jooq.DSLContext;
@@ -13,11 +11,14 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /** Authoritative role grants. Object ownership, private reading data and NAS checks remain mandatory. */
 @Service
-public class RolePermissionService {
+public class RolePermissionService implements RolePermissionPort {
     public record Definition(
             String code,
             String groupKey,
@@ -74,13 +75,15 @@ public class RolePermissionService {
         };
     }
 
-    public record Snapshot(UserRole role, long revision, Set<String> grants) {}
+    public record Snapshot(UserRole role, long revision, Set<String> grants) implements HasPermissionGrants {}
+
     private final DSLContext dsl;
     private final UserRepository users;
     private final AuditService audit;
     private final HumiteMessages messages;
     private final ObjectMapper json = new ObjectMapper();
     private final List<Definition> definitions;
+    private PlatformTransactionManager transactionManager;
 
     public RolePermissionService(DSLContext dsl, UserRepository users, AuditService audit) {
         this(dsl, users, audit, (HumiteMessages) null);
@@ -103,6 +106,11 @@ public class RolePermissionService {
         try (var stream = new ClassPathResource("role-permissions.json").getInputStream()) {
             definitions = List.copyOf(json.readValue(stream, new TypeReference<List<Definition>>() {}));
         } catch (Exception e) { throw new IllegalStateException("Cannot load permission catalog", e); }
+    }
+
+    @Autowired(required = false)
+    void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
     }
 
     public List<Definition> definitions() { return definitions(messages.currentLocale()); }
@@ -150,15 +158,11 @@ public class RolePermissionService {
                 } else {
                     allowed = defaults(role);
                 }
-                // Old policies have no model marker. Preserve their former catalog/search and download access
-                // exactly once; after the next save, omitted new codes mean intentionally disabled.
                 boolean uncappedRole = role != UserRole.OWNER && role != UserRole.ADMIN && role != UserRole.GUEST;
                 if (!versioned && uncappedRole) {
                     if (allowed.contains("library.view")) allowed.add("library.query");
                     if (allowed.contains("reader.read")) allowed.add("library.download");
                 }
-                // New page scopes retain their former parent access when loading an unversioned or v2 policy.
-                // Once saved as v3, omissions represent intentional revocations.
                 if (modelVersion < 3 && uncappedRole) {
                     inherit(allowed, "library.details.view", "library.view");
                     inherit(allowed, "library.search.view", "library.query");
@@ -182,7 +186,6 @@ public class RolePermissionService {
                     allowed.add("library.upload");
                 }
                 allowed.removeIf(code -> !isAssignableToRole(role, code));
-                // Never allow a stale/invalid persisted action without its prerequisites.
                 boolean changed;
                 do { changed = allowed.removeIf(code -> !allowed.containsAll(definition(code).requires())); } while (changed);
                 grants.put(role, Set.copyOf(allowed));
@@ -211,6 +214,8 @@ public class RolePermissionService {
     private void inherit(Set<String> allowed, String child, String parent) {
         if (allowed.contains(parent)) allowed.add(child);
     }
+
+    @Override
     public Snapshot snapshot(Principal principal) {
         var policy = policy();
         if (principal == null) {
@@ -219,16 +224,25 @@ public class RolePermissionService {
         var user = actor(principal);
         return new Snapshot(user.role(), policy.revision(), policy.grants().get(user.role()));
     }
+
     public HumiteUser actor(Principal principal) {
         if (principal == null) throw ApiException.localizedForbidden("ACCESS_DENIED", "error.roles.access_denied");
         return users.findByUsername(principal.getName()).filter(u -> u.status() == UserStatus.ACTIVE)
             .orElseThrow(() -> ApiException.localizedForbidden("ACCESS_DENIED", "error.roles.access_denied"));
     }
+
     public void require(Principal principal, String code) {
         if (!snapshot(principal).grants().contains(code)) throw ApiException.localizedForbidden("PERMISSION_DENIED", "error.security.permission_denied");
     }
-    @Transactional
+
     public Policy update(Policy input, Principal principal) {
+        if (transactionManager != null) {
+            return new TransactionTemplate(transactionManager).execute(status -> updateInternal(input, principal));
+        }
+        return updateInternal(input, principal);
+    }
+
+    private Policy updateInternal(Policy input, Principal principal) {
         var actor = actor(principal);
         if (actor.role() != UserRole.OWNER && !snapshot(principal).grants().contains("roles.manage")) {
             throw ApiException.localizedForbidden("OWNER_REQUIRED", "error.roles.owner_required");

@@ -1,17 +1,8 @@
 import { lazy, Suspense } from "react";
 import { useI18n } from "../../i18n/I18nContext";
+import type { MarkdownEditorProps } from "./markdown-editor-types";
 
-export type MarkdownEditorProps = {
-  value: string;
-  onChange: (markdown: string) => void;
-  label: string;
-  mode: "article" | "note";
-  disabled?: boolean;
-  maxLength?: number;
-  placeholder?: string;
-  autoFocus?: boolean;
-  onImportFiles?: (files: File[]) => Promise<string | undefined>;
-};
+export type { MarkdownEditorProps } from "./markdown-editor-types";
 
 const MarkdownEditorImpl = lazy(() => import("./MarkdownEditorImpl"));
 

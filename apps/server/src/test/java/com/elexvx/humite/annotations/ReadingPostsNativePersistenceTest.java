@@ -43,7 +43,7 @@ class ReadingPostsNativePersistenceTest {
                     var users=new UserRepository(db);
                     var catalog=new BookRepository(db);
                     var bookService=new BookReviewService(new BookReviewRepository(db),catalog,users);
-                    var articleService=new ArticleService(db,users,null,null,null,new ObjectMapper());
+                    var articleService=new ArticleService(db,users,null,null,new ObjectMapper());
                     var service=new ReadingPostsService(new ArticlePostRepository(db),bookService,catalog,articleService,users);
                     var old=bookService.create(book,"已有读后长文","# 旧内容",null,()->"alice");
                     var sharedBook=service.create(ReadingPostsService.Kind.BOOK,book,"共享书评","# 共享正文",ReviewVisibility.LIBRARY,()->"alice");

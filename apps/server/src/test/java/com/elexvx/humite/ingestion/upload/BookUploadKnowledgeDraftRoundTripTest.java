@@ -2,8 +2,8 @@ package com.elexvx.humite.ingestion.upload;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.elexvx.humite.ai.AiMetadataService;
 import com.elexvx.humite.catalog.knowledge.KnowledgeDraft;
+import com.elexvx.humite.catalog.knowledge.KnowledgePoint;
 import com.elexvx.humite.ingestion.upload.BookUploadModels.MetadataDraft;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 class BookUploadKnowledgeDraftRoundTripTest {
     @Test
     void selectedKnowledgeSurvivesUploadJsonAndVisibilityCopies() throws Exception {
-        var points = List.of(new AiMetadataService.KnowledgePoint("认知偏差",
+        var points = List.of(new KnowledgePoint("认知偏差",
                 "认知偏差会影响人们处理信息时的判断和决策。", "chapter:1"));
         var knowledge = new KnowledgeDraft(points, "sha256:source", 3, 12, "provider");
         var draft = new MetadataDraft("书名", null, List.of("作者"), List.of(), "zh", null, null, null,

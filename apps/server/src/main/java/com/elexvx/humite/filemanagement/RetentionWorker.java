@@ -2,7 +2,8 @@ package com.elexvx.humite.filemanagement;
 
 import com.elexvx.humite.audit.AuditService;
 import com.elexvx.humite.catalog.BookCoverRepository;
-import com.elexvx.humite.ingestion.LibraryRootRepository;
+import com.elexvx.humite.catalog.LibraryRootLookupPort;
+import com.elexvx.humite.catalog.LibraryRootView;
 import com.elexvx.humite.users.UserRepository;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -23,14 +24,14 @@ public class RetentionWorker {
     private final FileVersionRepository versions;
     private final FileOperationRepository operations;
     private final BookCoverRepository covers;
-    private final LibraryRootRepository roots;
+    private final LibraryRootLookupPort<? extends LibraryRootView> roots;
     private final UserRepository users;
     private final FileFingerprints fingerprints;
     private final AuditService audit;
 
     public RetentionWorker(RecycleBinRepository recycleBin, FileVersionRepository versions,
                            FileOperationRepository operations, BookCoverRepository covers,
-                           LibraryRootRepository roots, UserRepository users,
+                           LibraryRootLookupPort<? extends LibraryRootView> roots, UserRepository users,
                            FileFingerprints fingerprints, AuditService audit) {
         this.recycleBin = recycleBin;
         this.versions = versions;
@@ -99,7 +100,7 @@ public class RetentionWorker {
             boolean removed = covers.purgeExpired(cover, () -> {
                 try {
                     var root = roots.findById(cover.libraryRootId()).orElseThrow();
-                    if (!root.canWrite() || root.status() != com.elexvx.humite.ingestion.LibraryRoot.RootStatus.ONLINE)
+                    if (!root.canWrite() || !root.isOnline())
                         throw new IllegalStateException("Cover root is not writable");
                     Path rootPath = Path.of(root.canonicalPath() == null ? root.configuredPath() : root.canonicalPath()).toRealPath();
                     Path path = rootPath.resolve(cover.relativePath()).normalize();
@@ -120,7 +121,9 @@ public class RetentionWorker {
                         if (!actual.equals(cover.fingerprint())) throw new IllegalStateException("Cover fingerprint changed");
                         Files.delete(path);
                     }
-                } catch (Exception exception) { throw new IllegalStateException(exception.getMessage(), exception); }
+                } catch (Exception exception) {
+                    throw new IllegalStateException(exception.getMessage(), exception);
+                }
             });
             if (!removed) return;
             audit.record(ownerId, "COVER_RETENTION_PURGE", "BOOK_COVER_ASSET", cover.id().toString(),

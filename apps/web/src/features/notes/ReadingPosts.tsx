@@ -16,7 +16,7 @@ import { Alert, Chip } from "../../ui/feedback";
 import { Drawer } from "../../ui/overlays";
 import { Box, Stack, Typography } from "../../ui/primitives";
 import { articles } from "../content/api";
-import { reviewMarkdownToHtml } from "../reviews/markdown";
+import { reviewMarkdownToHtml } from "../content/review-markdown";
 import { MarkdownEditor } from "../content/MarkdownEditor";
 import { getPostLabels, postHref, postSections, readingPosts, type PostDraft, type PostFilter, type PostKind, type ReadingPost } from "./posts-api";
 import { formatDate, toLocaleLower } from "../../i18n/format";
@@ -48,10 +48,22 @@ export function PostCard({ post }: { post: ReadingPost }) {
   const labels = getPostLabels(locale);
   const { user } = useAuth();
   const { can } = usePermissions();
+  const hasEmbeddedCover = post.sourceCoverUrl !== undefined;
   const sourceUnavailable = UNAVAILABLE_SOURCE_TITLES.has(post.sourceTitle) || post.sourceTitle === t("notes.posts.sourceUnavailable");
-  const book = useQuery({ queryKey: ["book", post.sourceId, user?.id, locale], queryFn: () => api.getBook(post.sourceId), enabled: post.kind === "BOOK" && !sourceUnavailable && can("library.details.view"), retry: false });
-  const articleList = useQuery({ queryKey: ["post-source-articles", user?.id], queryFn: articles.list, enabled: post.kind === "ARTICLE" && can("articles.view") });
-  const coverUrl = post.kind === "BOOK" ? book.data?.coverUrl : articleList.data?.find(article => article.id === post.sourceId)?.cover_url;
+  const book = useQuery({
+    queryKey: ["book", post.sourceId, user?.id, locale],
+    queryFn: () => api.getBook(post.sourceId),
+    enabled: !hasEmbeddedCover && post.kind === "BOOK" && !sourceUnavailable && can("library.details.view"),
+    retry: false,
+  });
+  const articleList = useQuery({
+    queryKey: ["post-source-articles", user?.id],
+    queryFn: articles.list,
+    enabled: !hasEmbeddedCover && post.kind === "ARTICLE" && can("articles.view"),
+  });
+  const coverUrl = hasEmbeddedCover
+    ? (post.sourceCoverUrl ?? undefined)
+    : (post.kind === "BOOK" ? book.data?.coverUrl : articleList.data?.find(article => article.id === post.sourceId)?.cover_url);
   return <BookCardPresentation variant="article" href={postHref(post)} book={{ id: post.id, title: post.title, author: `${labels[post.kind]} · ${post.sourceTitle}`, coverUrl: coverUrl || undefined }} description={plainExcerpt(post.excerpt, locale)} />;
 }
 
