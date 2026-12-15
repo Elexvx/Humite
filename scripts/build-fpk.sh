@@ -11,6 +11,12 @@ if [[ ! -f "${FNOS_DIR}/manifest" ]]; then
   exit 1
 fi
 
+APPNAME="$(awk -F'=' '/^appname=/ { gsub(/\r/, "", $2); print $2; exit }' "${FNOS_DIR}/manifest")"
+if [[ -z "${APPNAME}" ]]; then
+  echo "Could not determine appname from fnos/manifest" >&2
+  exit 1
+fi
+
 VERSION="${1:-}"
 if [[ -z "${VERSION}" ]]; then
   VERSION="$(awk -F'=' '/^version=/ { gsub(/\r/, "", $2); print $2; exit }' "${FNOS_DIR}/manifest")"
@@ -94,18 +100,19 @@ else
 fi
 
 mkdir -p "${OUT_DIR}"
-rm -f "${OUT_DIR}/humite.fpk" "${OUT_DIR}/humite-v${VERSION}.fpk"
+rm -f "${OUT_DIR}/${APPNAME}.fpk" "${OUT_DIR}/humite.fpk" "${OUT_DIR}/humite-v${VERSION}.fpk"
 
 (
   cd "${OUT_DIR}"
   "${FNPACK_EXEC}" build "${BUILD_ARGS[@]}"
 )
 
-if [[ ! -f "${OUT_DIR}/humite.fpk" ]]; then
-  echo "fnpack did not produce humite.fpk" >&2
+PRODUCED_FPK="${OUT_DIR}/${APPNAME}.fpk"
+if [[ ! -f "${PRODUCED_FPK}" ]]; then
+  echo "fnpack did not produce ${APPNAME}.fpk" >&2
   exit 1
 fi
 
 TARGET_FPK="${OUT_DIR}/humite-v${VERSION}.fpk"
-mv "${OUT_DIR}/humite.fpk" "${TARGET_FPK}"
+mv "${PRODUCED_FPK}" "${TARGET_FPK}"
 echo "Built fnOS package: ${TARGET_FPK}"

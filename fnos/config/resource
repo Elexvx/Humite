@@ -5,7 +5,7 @@
         "name": "Humite",
         "permission": {
           "rw": [
-            "humite"
+            "com.elexvx.humite"
           ]
         }
       }

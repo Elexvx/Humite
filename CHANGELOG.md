@@ -2,6 +2,12 @@
 
 本文件记录 Humite 每个正式版本的更新内容。所有版本号遵循 [SemVer](https://semver.org/) 规范。
 
+## v1.3.1 (2026-12-16)
+
+### 飞牛 fnOS 商店上架适配 (fnOS Store & Signing)
+- **统一注册包名 `com.elexvx.humite`**：将 [fnos/manifest](fnos/manifest)、[fnos/app/ui/config](fnos/app/ui/config) 与 [fnos/config/resource](fnos/config/resource) 中的应用标识、桌面入口 ID 与共享目录授权统一对齐为 `com.elexvx.humite`，并补充 `distributor=elexvx`。
+- **支持正式签名打包**：更新 [scripts/build-fpk.sh](scripts/build-fpk.sh) 按 `manifest` 中的 `appname` 动态读取产物并生成 `humite-v<version>.fpk`，结合本地及 GitHub Secrets 开发者证书产出可直接提交飞牛应用中心审核的正式签名 `.fpk` 安装包。
+
 ## v1.3.0 (2026-12-15)
 
 ### 优化与性能 (Improvements & Performance)

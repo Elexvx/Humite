@@ -1,6 +1,6 @@
 {
   ".url": {
-    "humite.Application": {
+    "com.elexvx.humite.Application": {
       "title": "Humite · 书林",
       "icon": "images/icon_{0}.png",
       "type": "url",
