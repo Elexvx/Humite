@@ -49,7 +49,7 @@ export function compareSemVerDesc(leftTag, rightTag) {
   return 0;
 }
 
-export function buildUpdatesManifest(rawReleases, repository = "johntao2004/Humite", nowIso = new Date().toISOString()) {
+export function buildUpdatesManifest(rawReleases, repository = "elexvx/Humite", nowIso = new Date().toISOString()) {
   const normalized = [];
   for (const item of Array.isArray(rawReleases) ? rawReleases : []) {
     if (!item || item.draft) continue;
@@ -92,7 +92,7 @@ export function buildUpdatesManifest(rawReleases, repository = "johntao2004/Humi
 if (import.meta.url === `file://${process.argv[1]}`) {
   const inputPath = process.argv[2];
   const outputPath = process.argv[3] || "updates.json";
-  const repo = process.argv[4] || process.env.GITHUB_REPOSITORY || "johntao2004/Humite";
+  const repo = process.argv[4] || process.env.GITHUB_REPOSITORY || "elexvx/Humite";
   const rawText = inputPath ? fs.readFileSync(inputPath, "utf8") : fs.readFileSync(0, "utf8");
   const releases = JSON.parse(rawText);
   const manifest = buildUpdatesManifest(releases, repo);

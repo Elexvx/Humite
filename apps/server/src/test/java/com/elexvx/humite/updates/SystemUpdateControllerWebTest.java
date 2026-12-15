@@ -206,7 +206,7 @@ class SystemUpdateControllerWebTest {
                 .andExpect(jsonPath("$.latestRelease.version").value("1.2.0"))
                 .andExpect(jsonPath("$.latestRelease.name").value("Humite v1.2.0"))
                 .andExpect(jsonPath("$.latestRelease.body").value("## Changelog"))
-                .andExpect(jsonPath("$.latestRelease.htmlUrl").value("https://github.com/johntao2004/Humite/releases/tag/v1.2.0"))
+                .andExpect(jsonPath("$.latestRelease.htmlUrl").value("https://github.com/elexvx/Humite/releases/tag/v1.2.0"))
                 .andExpect(jsonPath("$.latestRelease.prerelease").value(false))
                 .andExpect(jsonPath("$.upgradeCapability.supported").value(true))
                 .andExpect(jsonPath("$.upgradeCapability.mode").value("SIMULATED"))
@@ -223,7 +223,7 @@ class SystemUpdateControllerWebTest {
                 false, UpdateChannel.PRERELEASE, 12, NOW, null,
                 CheckStatus.UPDATE_AVAILABLE, null, null, null, "\"etag\"",
                 "v1.2.0", "1.2.0", "Humite v1.2.0", "## Changelog",
-                "https://github.com/johntao2004/Humite/releases/tag/v1.2.0", false, NOW,
+                "https://github.com/elexvx/Humite/releases/tag/v1.2.0", false, NOW,
                 null, ADMIN_ID, NOW
         );
         when(repository.updateSettings(false, UpdateChannel.PRERELEASE, 12, true, false, ADMIN_ID))
@@ -282,7 +282,7 @@ class SystemUpdateControllerWebTest {
                 true, UpdateChannel.STABLE, 24, NOW, null,
                 CheckStatus.RATE_LIMITED, "GITHUB_RATE_LIMITED", "Rate limited", resetAt, "\"etag\"",
                 "v1.2.0", "1.2.0", "Humite v1.2.0", "## Changelog",
-                "https://github.com/johntao2004/Humite/releases/tag/v1.2.0", false, NOW,
+                "https://github.com/elexvx/Humite/releases/tag/v1.2.0", false, NOW,
                 null, ADMIN_ID, NOW
         );
         when(releaseClient.fetchLatest(UpdateChannel.STABLE, "\"etag\""))
@@ -314,7 +314,7 @@ class SystemUpdateControllerWebTest {
                 CheckStatus.RATE_LIMITED, "GITHUB_RATE_LIMITED",
                 "更新检查服务暂时繁忙，系统将在冷却后自动重试。", resetAt, "\"etag\"",
                 "v1.2.0", "1.2.0", "Humite v1.2.0", "## Changelog",
-                "https://github.com/johntao2004/Humite/releases/tag/v1.2.0", false, NOW,
+                "https://github.com/elexvx/Humite/releases/tag/v1.2.0", false, NOW,
                 null, ADMIN_ID, NOW
         );
         when(releaseClient.fetchLatest(UpdateChannel.STABLE, "\"etag\""))
@@ -403,7 +403,7 @@ class SystemUpdateControllerWebTest {
                     true, UpdateChannel.STABLE, 24, NOW, null,
                     item.status(), item.errorCode(), item.staleDetail(), null, "\"etag\"",
                     "v1.2.0", "1.2.0", "Humite v1.2.0", "## Changelog",
-                    "https://github.com/johntao2004/Humite/releases/tag/v1.2.0", false, NOW,
+                    "https://github.com/elexvx/Humite/releases/tag/v1.2.0", false, NOW,
                     null, ADMIN_ID, NOW
             ));
 
@@ -428,7 +428,7 @@ class SystemUpdateControllerWebTest {
                     true, UpdateChannel.STABLE, 24, NOW, null,
                     nonErrorStatus, "GITHUB_TIMEOUT", "stale leak detail", null, "\"etag\"",
                     "v1.2.0", "1.2.0", "Humite v1.2.0", "## Changelog",
-                    "https://github.com/johntao2004/Humite/releases/tag/v1.2.0", false, NOW,
+                    "https://github.com/elexvx/Humite/releases/tag/v1.2.0", false, NOW,
                     null, ADMIN_ID, NOW
             ));
 
@@ -452,7 +452,7 @@ class SystemUpdateControllerWebTest {
                 true, UpdateChannel.STABLE, 24, NOW, null,
                 CheckStatus.UPDATE_AVAILABLE, null, null, null, "\"etag\"",
                 "v1.2.0", "1.2.0", "Humite v1.2.0", "## Changelog",
-                "https://github.com/johntao2004/Humite/releases/tag/v1.2.0", false, NOW,
+                "https://github.com/elexvx/Humite/releases/tag/v1.2.0", false, NOW,
                 "v1.2.0", ADMIN_ID, NOW
         );
         when(repository.dismissTag("v1.2.0", ADMIN_ID)).thenReturn(dismissedState);
@@ -599,7 +599,7 @@ class SystemUpdateControllerWebTest {
                 "1.2.0",
                 "Humite v1.2.0",
                 "## Changelog",
-                "https://github.com/johntao2004/Humite/releases/tag/v1.2.0",
+                "https://github.com/elexvx/Humite/releases/tag/v1.2.0",
                 false,
                 NOW,
                 null,

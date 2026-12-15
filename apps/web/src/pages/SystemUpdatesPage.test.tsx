@@ -79,7 +79,7 @@ function makeUpdateAvailableStatus(overrides: Partial<SystemUpdateStatusView> = 
       version: "1.2.0",
       name: "Humite 1.2.0",
       body: "## Improvements\n- Faster indexing",
-      htmlUrl: "https://github.com/johntao2004/Humite/releases/tag/v1.2.0",
+      htmlUrl: "https://github.com/elexvx/Humite/releases/tag/v1.2.0",
       prerelease: false,
       publishedAt: "2026-11-23T07:00:00Z",
     },

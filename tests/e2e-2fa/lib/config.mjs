@@ -15,12 +15,12 @@ function resolveDefaultJarPath() {
     const pom = fs.readFileSync(path.join(REPO_ROOT, 'apps/server/pom.xml'), 'utf8');
     const match = pom.match(/<artifactId>humite<\/artifactId>\s*<version>([^<]+)<\/version>/);
     if (match?.[1]) {
-      return path.join(REPO_ROOT, `apps/server/target/humite-1.3.1.jar`);
+      return path.join(REPO_ROOT, `apps/server/target/humite-1.0.0.jar`);
     }
   } catch {
     // Fall through to target directory scan.
   }
-  return path.join(REPO_ROOT, 'apps/server/target/humite-1.3.1.jar');
+  return path.join(REPO_ROOT, 'apps/server/target/humite-1.0.0.jar');
 }
 
 export const DEFAULT_JAR_PATH = resolveDefaultJarPath();

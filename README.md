@@ -8,9 +8,9 @@
 
 Self-hosted NAS ebook & article library with 3D Ming Pavilion, dual-engine reader & private spaces
 
-[![Version](https://img.shields.io/badge/Version-v1.3.1-D97706?style=flat-square)](https://github.com/johntao2004/Humite/releases)
-[![GHCR](https://img.shields.io/badge/GHCR-humite-0EA5E9?style=flat-square&logo=docker&logoColor=white)](https://github.com/johntao2004/Humite/pkgs/container/humite)
-[![CI](https://img.shields.io/github/actions/workflow/status/johntao2004/Humite/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/johntao2004/Humite/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/Version-v1.0.0-D97706?style=flat-square)](https://github.com/elexvx/Humite/releases)
+[![GHCR](https://img.shields.io/badge/GHCR-humite-0EA5E9?style=flat-square&logo=docker&logoColor=white)](https://github.com/elexvx/Humite/pkgs/container/humite)
+[![CI](https://img.shields.io/github/actions/workflow/status/elexvx/Humite/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/elexvx/Humite/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-914832?style=flat-square)](LICENSE)
 
 </div>
@@ -34,7 +34,7 @@ Self-hosted NAS ebook & article library with 3D Ming Pavilion, dual-engine reade
 需要 **Docker** 与 **Docker Compose v2**。
 
 ```bash
-git clone https://github.com/johntao2004/Humite.git humite
+git clone https://github.com/elexvx/Humite.git humite
 cd humite
 bash docker/deploy.sh
 ```
@@ -131,7 +131,7 @@ bash docker/deploy.sh
 | `HUMITE_LIBRARY_MAIN` | `./data/library` | 宿主机藏书目录 |
 | `HUMITE_HTTP_PORT` | `8080` | Web 访问端口 |
 | `HUMITE_COOKIE_SECURE` | `false` | 可选：仅经 HTTPS 反代访问时设为 `true` |
-| `HUMITE_IMAGE` | `ghcr.io/johntao2004/humite:latest` | 可选：Docker 镜像地址（可替换为加速源） |
+| `HUMITE_IMAGE` | `ghcr.io/elexvx/humite:latest` | 可选：Docker 镜像地址（可替换为加速源） |
 
 ---
 

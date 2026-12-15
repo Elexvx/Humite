@@ -27,15 +27,15 @@
         "type": "select",
         "field": "wizard_image",
         "label": "容器镜像源",
-        "initValue": "ghcr.io/johntao2004/humite:latest",
+        "initValue": "ghcr.io/elexvx/humite:latest",
         "options": [
           {
-            "label": "GitHub GHCR 官方源 (ghcr.io/johntao2004/humite:latest)",
-            "value": "ghcr.io/johntao2004/humite:latest"
+            "label": "GitHub GHCR 官方源 (ghcr.io/elexvx/humite:latest)",
+            "value": "ghcr.io/elexvx/humite:latest"
           },
           {
-            "label": "南京大学镜像加速 (ghcr.nju.edu.cn/johntao2004/humite:latest)",
-            "value": "ghcr.nju.edu.cn/johntao2004/humite:latest"
+            "label": "南京大学镜像加速 (ghcr.nju.edu.cn/elexvx/humite:latest)",
+            "value": "ghcr.nju.edu.cn/elexvx/humite:latest"
           }
         ]
       },

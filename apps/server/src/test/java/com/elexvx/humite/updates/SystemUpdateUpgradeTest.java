@@ -255,7 +255,7 @@ class SystemUpdateUpgradeTest {
             assertThat(requests).contains(
                     "GET /_ping",
                     "GET /containers/app123/json",
-                    "POST /images/create?fromImage=ghcr.io%2Fjohntao2004%2Fhumite&tag=v1.2.0",
+                    "POST /images/create?fromImage=ghcr.io%2Felexvx%2Fhumite&tag=v1.2.0",
                     "GET /containers/json?all=true",
                     "GET /containers/worker456/json",
                     "POST /containers/worker456/stop?t=15",
@@ -667,11 +667,11 @@ class SystemUpdateUpgradeTest {
                             {"Id":"app123","Name":"/humite-app","Config":{"User":"1000:1000","Env":["A=1"],"Labels":{"com.docker.compose.project":"humite","com.docker.compose.service":"app"}},"HostConfig":{"Binds":[]},"NetworkSettings":{"Networks":{}}}
                             """);
                 }
-                if (methodTarget.equals("POST /images/create?fromImage=ghcr.io%2Fjohntao2004%2Fhumite&tag=v1.2.0")) {
+                if (methodTarget.equals("POST /images/create?fromImage=ghcr.io%2Felexvx%2Fhumite&tag=v1.2.0")) {
                     return "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n"
                             + "{\"message\":\"manifest unknown\"}";
                 }
-                if (methodTarget.equals("POST /images/create?fromImage=ghcr.io%2Fjohntao2004%2Fhumite&tag=1.2.0")) {
+                if (methodTarget.equals("POST /images/create?fromImage=ghcr.io%2Felexvx%2Fhumite&tag=1.2.0")) {
                     if (barePullCalls.incrementAndGet() == 1) {
                         return "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n";
                     }
@@ -706,7 +706,7 @@ class SystemUpdateUpgradeTest {
             verify(repo).updateJobProgress(eq(job.id()), eq(UpgradeJobStatus.APPLYING), eq("APPLYING"), eq(75), anyString());
             verify(repo).updateJobProgress(eq(job.id()), eq(UpgradeJobStatus.RESTARTING), eq("RESTARTING"), eq(95), anyString());
             JsonNode helperJson = new ObjectMapper().readTree(helperCreateBody.get());
-            assertThat(helperJson.path("Image").asString("")).isEqualTo("ghcr.io/johntao2004/humite:1.2.0");
+            assertThat(helperJson.path("Image").asString("")).isEqualTo("ghcr.io/elexvx/humite:1.2.0");
         }
     }
 
@@ -832,7 +832,7 @@ class SystemUpdateUpgradeTest {
                                 {"Id":"app123","Name":"/humite-app","Config":{"User":"1000:1000","Env":["A=1"],"Labels":{"com.docker.compose.project":"humite","com.docker.compose.service":"app"}},"HostConfig":{"Binds":[],"GroupAdd":["999"]},"NetworkSettings":{"Networks":{"humite_default":{"Aliases":["app"]}}}}
                                 """));
                     } else if (methodTarget.startsWith("POST /images/create")) {
-                        String chunk1 = "{\"status\":\"Pulling from ghcr.io/johntao2004/humite\"}\n";
+                        String chunk1 = "{\"status\":\"Pulling from ghcr.io/elexvx/humite\"}\n";
                         String chunk2 = "{\"status\":\"Downloaded newer image\"}\n";
                         writeString(client, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
                                 + Integer.toHexString(chunk1.length()) + "\r\n" + chunk1 + "\r\n");
@@ -920,7 +920,7 @@ class SystemUpdateUpgradeTest {
 
     private static HumiteProperties props(String upgradeMode, String upgradeCommand, String socketPath) {
         var updates = new HumiteProperties.Updates(
-                null, null, null, null, "1.0.0", "ghcr.io/johntao2004/humite:latest",
+                null, null, null, null, "1.0.0", "ghcr.io/elexvx/humite:latest",
                 Duration.ofSeconds(5), Duration.ofMinutes(15), upgradeMode, upgradeCommand, socketPath, "docker"
         );
         return new HumiteProperties(

@@ -113,12 +113,12 @@ class UpdateI18nTest {
                 List.of(
                         new ManualUpgradeStep(
                                 messages.get(Locale.SIMPLIFIED_CHINESE, "updates.manual.docker.pull.title"),
-                                messages.get(Locale.SIMPLIFIED_CHINESE, "updates.manual.docker.pull.description", "ghcr.io/johntao2004/humite:v2.0.0"),
-                                "HUMITE_IMAGE=ghcr.io/johntao2004/humite:v2.0.0 docker compose pull app worker"),
+                                messages.get(Locale.SIMPLIFIED_CHINESE, "updates.manual.docker.pull.description", "ghcr.io/elexvx/humite:v2.0.0"),
+                                "HUMITE_IMAGE=ghcr.io/elexvx/humite:v2.0.0 docker compose pull app worker"),
                         new ManualUpgradeStep(
                                 messages.get(Locale.SIMPLIFIED_CHINESE, "updates.manual.docker.recreate.title"),
                                 messages.get(Locale.SIMPLIFIED_CHINESE, "updates.manual.docker.recreate.description"),
-                                "HUMITE_IMAGE=ghcr.io/johntao2004/humite:v2.0.0 docker compose up -d app worker"),
+                                "HUMITE_IMAGE=ghcr.io/elexvx/humite:v2.0.0 docker compose up -d app worker"),
                         new ManualUpgradeStep(
                                 messages.get(Locale.SIMPLIFIED_CHINESE, "updates.manual.docker.verify.title"),
                                 messages.get(Locale.SIMPLIFIED_CHINESE, "updates.manual.docker.verify.description"),
@@ -144,7 +144,7 @@ class UpdateI18nTest {
         assertThat(enBlocked.manualSteps().get(0).title())
                 .isEqualTo(messages.get(Locale.ENGLISH, "updates.manual.docker.pull.title"));
         assertThat(enBlocked.manualSteps().get(0).description())
-                .isEqualTo(messages.get(Locale.ENGLISH, "updates.manual.docker.pull.description", "ghcr.io/johntao2004/humite:v2.0.0"));
+                .isEqualTo(messages.get(Locale.ENGLISH, "updates.manual.docker.pull.description", "ghcr.io/elexvx/humite:v2.0.0"));
         assertThat(enBlocked.manualSteps().get(1).title())
                 .isEqualTo(messages.get(Locale.ENGLISH, "updates.manual.docker.recreate.title"));
 

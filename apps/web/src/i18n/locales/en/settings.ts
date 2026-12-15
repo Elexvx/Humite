@@ -161,7 +161,7 @@ const settings = {
       issuesDesc: "Submit bug reports, feature requests, or deployment questions.",
       issuesAction: "Open Issues",
       authorProfileTitle: "Author GitHub Profile",
-      authorProfileDesc: "John Tao (@johntao2004)",
+      authorProfileDesc: "John Tao (@elexvx)",
       authorProfileAction: "View Profile",
       siteEmailTitle: "Site Public Contact Email",
       siteEmailDesc: "Configured in Site Settings for visitors and members.",

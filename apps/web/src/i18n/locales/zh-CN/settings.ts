@@ -158,7 +158,7 @@ const settings = {
       issuesDesc: "提交 Bug 报告、功能需求或部署问题讨论。",
       issuesAction: "提交 Issue",
       authorProfileTitle: "作者 GitHub 主页",
-      authorProfileDesc: "John Tao (@johntao2004)",
+      authorProfileDesc: "John Tao (@elexvx)",
       authorProfileAction: "查看主页",
       siteEmailTitle: "站点公开联系邮箱",
       siteEmailDesc: "当前站点配置的公开联系地址，可在「网站设置」中修改。",

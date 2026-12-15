@@ -97,7 +97,7 @@ class GitHubReleaseClientTest {
         assertThat(notMod.status()).isEqualTo(FetchStatus.NOT_MODIFIED);
         assertThat(notMod.etag()).isEqualTo("\"cached-etag\"");
         HttpRequest sent = capturedRequest.get();
-        assertThat(sent.uri().toString()).isEqualTo("http://127.0.0.1:9999/repos/johntao2004/Humite/releases?per_page=30");
+        assertThat(sent.uri().toString()).isEqualTo("http://127.0.0.1:9999/repos/elexvx/Humite/releases?per_page=30");
         assertThat(sent.headers().firstValue("Authorization")).contains("Bearer secret-token-xyz");
         assertThat(sent.headers().firstValue("If-None-Match")).contains("\"cached-etag\"");
         assertThat(sent.headers().firstValue("Accept")).contains("application/vnd.github+json");
@@ -348,7 +348,7 @@ class GitHubReleaseClientTest {
                     assertThat(call).isEqualTo(1);
                     return textResponse(req, 200, page1Json.toString(), Map.of(
                             "ETag", List.of("\"page1-etag\""),
-                            "Link", List.of("<https://api.github.com/repos/johntao2004/Humite/releases?per_page=30&page=2>; rel=\"next\"")
+                            "Link", List.of("<https://api.github.com/repos/elexvx/Humite/releases?per_page=30&page=2>; rel=\"next\"")
                     ));
                 });
 
@@ -374,7 +374,7 @@ class GitHubReleaseClientTest {
                                 Map.of());
                     }
                     return textResponse(req, 200, page1Json.toString(), Map.of(
-                            "Link", List.of("<https://api.github.com/repos/johntao2004/Humite/releases?per_page=30&page="
+                            "Link", List.of("<https://api.github.com/repos/elexvx/Humite/releases?per_page=30&page="
                                     + (n + 1) + ">; rel=\"next\"")));
                 });
         var fallbackClient = new GitHubReleaseClient(
@@ -490,7 +490,7 @@ class GitHubReleaseClientTest {
                     "tagName": "v1.1.0",
                     "name": "Humite v1.1.0",
                     "body": "## Release 1.1.0\\n- Keyless updates",
-                    "htmlUrl": "https://github.com/johntao2004/Humite/releases/tag/v1.1.0",
+                    "htmlUrl": "https://github.com/elexvx/Humite/releases/tag/v1.1.0",
                     "prerelease": false,
                     "publishedAt": "2026-12-06T12:00:00Z"
                   },
@@ -498,7 +498,7 @@ class GitHubReleaseClientTest {
                     "tagName": "v1.2.0-rc.1",
                     "name": "Humite v1.2.0-rc.1",
                     "body": "RC notes",
-                    "htmlUrl": "https://github.com/johntao2004/Humite/releases/tag/v1.2.0-rc.1",
+                    "htmlUrl": "https://github.com/elexvx/Humite/releases/tag/v1.2.0-rc.1",
                     "prerelease": true,
                     "publishedAt": "2026-12-06T15:00:00Z"
                   }
@@ -520,7 +520,7 @@ class GitHubReleaseClientTest {
         assertThat(stable.etag()).isEqualTo("m:\"m-v1\"");
         assertThat(stable.latestRelease().tagName()).isEqualTo("v1.1.0");
         assertThat(requests.getFirst().uri().toString())
-                .isEqualTo("https://raw.githubusercontent.com/johntao2004/Humite/updates/updates.json");
+                .isEqualTo("https://raw.githubusercontent.com/elexvx/Humite/updates/updates.json");
         assertThat(requests.getFirst().headers().firstValue("Authorization")).isEmpty();
 
         FetchOutcome notModified = client.fetchLatest(UpdateChannel.PRERELEASE, stable.etag());
@@ -543,14 +543,14 @@ class GitHubReleaseClientTest {
                   <entry>
                     <id>tag:github.com,2008:Repository/1/v1.2.0-rc.1</id>
                     <updated>2026-12-06T16:00:00Z</updated>
-                    <link rel="alternate" type="text/html" href="https://github.com/johntao2004/Humite/releases/tag/v1.2.0-rc.1"/>
+                    <link rel="alternate" type="text/html" href="https://github.com/elexvx/Humite/releases/tag/v1.2.0-rc.1"/>
                     <title>Humite v1.2.0 RC1</title>
                     <content type="html">&lt;p&gt;Preview build&lt;/p&gt;</content>
                   </entry>
                   <entry>
                     <id>tag:github.com,2008:Repository/1/v1.1.0</id>
                     <updated>2026-12-06T14:00:00Z</updated>
-                    <link rel="alternate" type="text/html" href="https://github.com/johntao2004/Humite/releases/tag/v1.1.0"/>
+                    <link rel="alternate" type="text/html" href="https://github.com/elexvx/Humite/releases/tag/v1.1.0"/>
                     <title>Humite v1.1.0</title>
                     <content type="html">&lt;h2&gt;Highlights&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;One-click NAS upgrade&lt;/li&gt;&lt;/ul&gt;</content>
                   </entry>
@@ -578,8 +578,8 @@ class GitHubReleaseClientTest {
         assertThat(stable.latestRelease().tagName()).isEqualTo("v1.1.0");
         assertThat(stable.latestRelease().body()).contains("Highlights").contains("One-click NAS upgrade");
         assertThat(uris).containsExactly(
-                "https://raw.githubusercontent.com/johntao2004/Humite/updates/updates.json",
-                "https://github.com/johntao2004/Humite/releases.atom");
+                "https://raw.githubusercontent.com/elexvx/Humite/updates/updates.json",
+                "https://github.com/elexvx/Humite/releases.atom");
 
         FetchOutcome notModAtom = client.fetchLatest(UpdateChannel.STABLE, stable.etag());
         assertThat(notModAtom.status()).isEqualTo(FetchStatus.NOT_MODIFIED);
@@ -611,13 +611,13 @@ class GitHubReleaseClientTest {
         String manifest = """
                 {
                   "schemaVersion": 1,
-                  "repository": "johntao2004/Humite",
+                  "repository": "elexvx/Humite",
                   "stable": {
                     "tagName": "v1.1.2",
                     "version": "1.1.2",
                     "name": "Humite v1.1.2",
-                    "body": "**Full Changelog**: https://github.com/johntao2004/Humite/compare/v1.1.1...v1.1.2",
-                    "htmlUrl": "https://github.com/johntao2004/Humite/releases/tag/v1.1.2",
+                    "body": "**Full Changelog**: https://github.com/elexvx/Humite/compare/v1.1.1...v1.1.2",
+                    "htmlUrl": "https://github.com/elexvx/Humite/releases/tag/v1.1.2",
                     "prerelease": false,
                     "publishedAt": "2026-12-06T20:04:37Z"
                   },
@@ -629,13 +629,13 @@ class GitHubReleaseClientTest {
                 <feed xmlns="http://www.w3.org/2005/Atom">
                   <entry>
                     <id>tag:github.com,2008:Grit::Commit/239d1c4354df5bf9d45c439c3f6cb0a83c5b02c3</id>
-                    <link rel="alternate" href="https://github.com/johntao2004/Humite/commit/239d1c4354df5bf9d45c439c3f6cb0a83c5b02c3"/>
+                    <link rel="alternate" href="https://github.com/elexvx/Humite/commit/239d1c4354df5bf9d45c439c3f6cb0a83c5b02c3"/>
                     <title>fix(docker,updates): bake image version…</title>
                     <content type="html">&lt;pre&gt;fix(docker,updates): bake image version into /app/VERSION&lt;/pre&gt;</content>
                   </entry>
                   <entry>
                     <id>tag:github.com,2008:Grit::Commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608</id>
-                    <link rel="alternate" href="https://github.com/johntao2004/Humite/commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608"/>
+                    <link rel="alternate" href="https://github.com/elexvx/Humite/commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608"/>
                     <title>ci(docker,web): merge current release</title>
                     <content type="html">&lt;pre&gt;ci(docker,web): merge current release&lt;/pre&gt;</content>
                   </entry>
@@ -646,7 +646,7 @@ class GitHubReleaseClientTest {
                 <feed xmlns="http://www.w3.org/2005/Atom">
                   <entry>
                     <id>tag:github.com,2008:Grit::Commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608</id>
-                    <link rel="alternate" href="https://github.com/johntao2004/Humite/commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608"/>
+                    <link rel="alternate" href="https://github.com/elexvx/Humite/commit/54e40012e0d9c0fff704f6935de3aeb90d6a2608"/>
                     <title>ci(docker,web): merge current release</title>
                     <content type="html">&lt;pre&gt;ci(docker,web): merge current release&lt;/pre&gt;</content>
                   </entry>
@@ -676,14 +676,14 @@ class GitHubReleaseClientTest {
         assertThat(outcome.status()).isEqualTo(FetchStatus.OK);
         assertThat(outcome.latestRelease()).isNotNull();
         assertThat(outcome.latestRelease().body())
-                .contains("- fix(docker,updates): bake image version into /app/VERSION ([`239d1c4`](https://github.com/johntao2004/Humite/commit/239d1c4354df5bf9d45c439c3f6cb0a83c5b02c3))")
-                .contains("**Full Changelog**: https://github.com/johntao2004/Humite/compare/v1.1.1...v1.1.2")
+                .contains("- fix(docker,updates): bake image version into /app/VERSION ([`239d1c4`](https://github.com/elexvx/Humite/commit/239d1c4354df5bf9d45c439c3f6cb0a83c5b02c3))")
+                .contains("**Full Changelog**: https://github.com/elexvx/Humite/compare/v1.1.1...v1.1.2")
                 .doesNotContain("merge current release");
     }
 
     private static HumiteProperties properties(String baseUrl, String token) {
         var updates = new HumiteProperties.Updates(
-                "johntao2004", "Humite", baseUrl, token, "", null,
+                "elexvx", "Humite", baseUrl, token, "", null,
                 Duration.ofSeconds(5), Duration.ofMinutes(15), "auto", "", "/var/run/docker.sock", ""
         );
         return new HumiteProperties(

@@ -14,9 +14,9 @@ import {
 import { Stack, Typography } from "../ui/primitives";
 import "./settings-page.css";
 
-const REPOSITORY_SLUG = "johntao2004/Humite";
+const REPOSITORY_SLUG = "elexvx/Humite";
 const AUTHOR_NAME = "John Tao";
-const AUTHOR_URL = "https://github.com/johntao2004";
+const AUTHOR_URL = "https://github.com/elexvx";
 const REPOSITORY_URL = `https://github.com/${REPOSITORY_SLUG}`;
 const ISSUES_URL = `${REPOSITORY_URL}/issues`;
 const LICENSE_URL = `${REPOSITORY_URL}/blob/main/LICENSE`;

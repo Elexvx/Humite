@@ -6,11 +6,11 @@ import { TestProviders } from "../test/TestProviders";
 import { SystemAboutPage } from "./SystemAboutPage";
 
 const expectedExternalLinks = [
-  "https://github.com/johntao2004",
-  "https://github.com/johntao2004/Humite",
-  "https://github.com/johntao2004/Humite/issues",
-  "https://github.com/johntao2004/Humite/blob/main/LICENSE",
-  "https://github.com/johntao2004/Humite/blob/main/apps/web/public/fonts/FONT_SOURCES.md",
+  "https://github.com/elexvx",
+  "https://github.com/elexvx/Humite",
+  "https://github.com/elexvx/Humite/issues",
+  "https://github.com/elexvx/Humite/blob/main/LICENSE",
+  "https://github.com/elexvx/Humite/blob/main/apps/web/public/fonts/FONT_SOURCES.md",
 ];
 
 describe("SystemAboutPage", () => {

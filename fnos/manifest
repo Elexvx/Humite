@@ -1,11 +1,11 @@
 appname=com.elexvx.humite
-version=1.3.1
+version=1.0.0
 display_name=Humite · 书林
 desc=自托管 NAS 私人与家庭数字藏书阁，支持 EPUB/PDF/MOBI/AZW3/FB2/TXT/CBZ 与网页文章收藏、双引擎纸感阅读器、三维观文藏阁与账号隔离笔记。
 platform=all
 source=thirdparty
-maintainer=johntao2004
-maintainer_url=https://github.com/johntao2004/Humite
+maintainer=elexvx
+maintainer_url=https://github.com/elexvx/Humite
 distributor=elexvx
 os_min_version=1.2.0
 service_port=8080

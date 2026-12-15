@@ -56,10 +56,10 @@ class HumitePropertiesBindingTest {
     void providesSensibleDefaultsWhenUpdatesPropertiesOmitted() {
         contextRunner.run(ctx -> {
             HumiteProperties.Updates updates = ctx.getBean(HumiteProperties.class).updates();
-            assertThat(updates.githubOwner()).isEqualTo("johntao2004");
+            assertThat(updates.githubOwner()).isEqualTo("elexvx");
             assertThat(updates.githubRepo()).isEqualTo("Humite");
             assertThat(updates.githubApiBaseUrl()).isEqualTo("https://api.github.com");
-            assertThat(updates.dockerImage()).isEqualTo("ghcr.io/johntao2004/humite");
+            assertThat(updates.dockerImage()).isEqualTo("ghcr.io/elexvx/humite");
             assertThat(updates.manifestUrl()).isEmpty();
             assertThat(updates.requestTimeout()).isEqualTo(Duration.ofSeconds(10));
             assertThat(updates.dockerPullTimeout()).isEqualTo(Duration.ofMinutes(15));
@@ -75,16 +75,16 @@ class HumitePropertiesBindingTest {
                 null, null, null, null, null, "///",
                 Duration.ofSeconds(10), Duration.ofMinutes(15), null, null, null, null
         );
-        assertThat(defaultUpdates.dockerImage()).isEqualTo("ghcr.io/johntao2004/humite");
-        assertThat(defaultUpdates.dockerImageWithTag(null)).isEqualTo("ghcr.io/johntao2004/humite:latest");
-        assertThat(defaultUpdates.dockerImageWithTag("")).isEqualTo("ghcr.io/johntao2004/humite:latest");
-        assertThat(defaultUpdates.dockerImageWithTag("   ")).isEqualTo("ghcr.io/johntao2004/humite:latest");
+        assertThat(defaultUpdates.dockerImage()).isEqualTo("ghcr.io/elexvx/humite");
+        assertThat(defaultUpdates.dockerImageWithTag(null)).isEqualTo("ghcr.io/elexvx/humite:latest");
+        assertThat(defaultUpdates.dockerImageWithTag("")).isEqualTo("ghcr.io/elexvx/humite:latest");
+        assertThat(defaultUpdates.dockerImageWithTag("   ")).isEqualTo("ghcr.io/elexvx/humite:latest");
 
         var hostPortOnly = new HumiteProperties.Updates(
                 null, null, null, null, null, "localhost:5000",
                 Duration.ofSeconds(10), Duration.ofMinutes(15), null, null, null, null
         );
-        assertThat(hostPortOnly.dockerImage()).isEqualTo("ghcr.io/johntao2004/humite");
+        assertThat(hostPortOnly.dockerImage()).isEqualTo("ghcr.io/elexvx/humite");
 
         var withTagAndDigest = new HumiteProperties.Updates(
                 null, null, null, null, null, "registry:5000/org/humite:v1@sha256:abc",

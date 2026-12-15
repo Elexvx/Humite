@@ -186,7 +186,7 @@ export async function demoCheckSystemUpdates(user: SessionUser | null): Promise<
       version: "1.2.0-rc.1",
       name: "Humite 1.2.0-rc.1",
       body: "## Pre-release Highlights\n- Experimental reader layout\n- [x] Verified migration",
-      htmlUrl: "https://github.com/johntao2004/Humite/releases/tag/v1.2.0-rc.1",
+      htmlUrl: "https://github.com/elexvx/Humite/releases/tag/v1.2.0-rc.1",
       prerelease: true,
       publishedAt: "2026-11-22T12:00:00Z",
     }
@@ -195,7 +195,7 @@ export async function demoCheckSystemUpdates(user: SessionUser | null): Promise<
       version: "1.1.0",
       name: "Humite 1.1.0",
       body: "## Release Highlights\n- Improved catalog indexing\n- Security updates",
-      htmlUrl: "https://github.com/johntao2004/Humite/releases/tag/v1.1.0",
+      htmlUrl: "https://github.com/elexvx/Humite/releases/tag/v1.1.0",
       prerelease: false,
       publishedAt: "2026-11-20T10:00:00Z",
     };

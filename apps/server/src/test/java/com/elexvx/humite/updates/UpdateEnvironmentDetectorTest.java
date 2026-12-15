@@ -62,7 +62,7 @@ class UpdateEnvironmentDetectorTest {
             assertThat(cap.runtime()).isEqualTo("DOCKER");
             assertThat(cap.manualSteps()).hasSize(3);
             assertThat(cap.manualSteps().getFirst().command()).contains("docker compose pull");
-            assertThat(cap.manualSteps().getFirst().command()).contains("ghcr.io/johntao2004/humite:v1.2.0");
+            assertThat(cap.manualSteps().getFirst().command()).contains("ghcr.io/elexvx/humite:v1.2.0");
 
             switch (status) {
                 case MISSING -> assertThat(cap.reasonCode()).isEqualTo("DOCKER_SOCKET_MISSING");
@@ -453,7 +453,7 @@ class UpdateEnvironmentDetectorTest {
             String socketPath,
             String runtimeOverride) {
         var updates = new HumiteProperties.Updates(
-                null, null, null, null, null, "ghcr.io/johntao2004/humite:latest",
+                null, null, null, null, null, "ghcr.io/elexvx/humite:latest",
                 Duration.ofSeconds(5), Duration.ofMinutes(15), upgradeMode, upgradeCommand, socketPath, runtimeOverride
         );
         return new HumiteProperties(

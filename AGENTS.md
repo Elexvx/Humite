@@ -19,4 +19,4 @@
    - 构建飞牛 `.fpk` 安装包：`bash scripts/build-fpk.sh`
 4. **必须生成并发布 Docker 镜像与飞牛 `.fpk` 到 GitHub**：
    - 提交代码后创建带注释的 Git Tag（如 `git tag -a v<X.Y.Z> -m "Release Humite v<X.Y.Z>"`），再将 `main` 分支与 `v<X.Y.Z>` Tag 推送到 `origin`。
-   - `.github/workflows/docker.yml` 只做纯粹的打包与发布：验证版本号与 `CHANGELOG.md`、通过 `--platform=$BUILDPLATFORM` 单次交叉编译构建并推送多架构 Docker 镜像（`ghcr.io/johntao2004/humite:<X.Y.Z>`、`v<X.Y.Z>`、`latest`）、构建飞牛 `humite-v<X.Y.Z>.fpk`，并将 `.fpk`、`updates.json` 及更新日志一起发布到 GitHub Release。
+   - `.github/workflows/docker.yml` 只做纯粹的打包与发布：验证版本号与 `CHANGELOG.md`、通过 `--platform=$BUILDPLATFORM` 单次交叉编译构建并推送多架构 Docker 镜像（`ghcr.io/elexvx/humite:<X.Y.Z>`、`v<X.Y.Z>`、`latest`）、构建飞牛 `humite-v<X.Y.Z>.fpk`，并将 `.fpk`、`updates.json` 及更新日志一起发布到 GitHub Release。

@@ -106,7 +106,7 @@ public record HumiteProperties(
             String runtimeOverride) {
 
         private static final String DEFAULT_GITHUB_API_BASE_URL = "https://api.github.com";
-        private static final String DEFAULT_DOCKER_IMAGE = "ghcr.io/johntao2004/humite";
+        private static final String DEFAULT_DOCKER_IMAGE = "ghcr.io/elexvx/humite";
         private static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(10);
         private static final Duration DEFAULT_DOCKER_PULL_TIMEOUT = Duration.ofMinutes(15);
         private static final Duration DEFAULT_POLL_DELAY = Duration.ofMinutes(15);
@@ -144,7 +144,7 @@ public record HumiteProperties(
 
         @ConstructorBinding
         public Updates {
-            githubOwner = isBlank(githubOwner) ? "johntao2004" : githubOwner.strip();
+            githubOwner = isBlank(githubOwner) ? "elexvx" : githubOwner.strip();
             githubRepo = isBlank(githubRepo) ? "Humite" : githubRepo.strip();
             String normalizedApiBaseUrl = isBlank(githubApiBaseUrl)
                     ? ""

@@ -114,7 +114,7 @@ class UnixSocketDockerClientTest {
             List<String> lines = new ArrayList<>();
             UnixSocketDockerClient.DockerHttpResponse resp = client.postStreaming(
                     "http://127.0.0.1:" + port,
-                    "/images/create?fromImage=ghcr.io%2Fjohntao2004%2Fhumite&tag=v1.2.0",
+                    "/images/create?fromImage=ghcr.io%2Felexvx%2Fhumite&tag=v1.2.0",
                     "",
                     Duration.ofSeconds(5),
                     lines::add

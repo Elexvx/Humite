@@ -24,7 +24,7 @@ DB_PASS="${wizard_db_password:-}"
 if [[ -z "$DB_PASS" ]]; then
   DB_PASS="$(rand_hex 16)"
 fi
-IMAGE="${wizard_image:-ghcr.io/johntao2004/humite:latest}"
+IMAGE="${wizard_image:-ghcr.io/elexvx/humite:latest}"
 
 SHARE_MAIN="${TRIM_DATA_SHARE_PATHS:-}"
 SHARE_MAIN="${SHARE_MAIN%%:*}"

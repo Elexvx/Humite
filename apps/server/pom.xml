@@ -11,7 +11,7 @@
 
   <groupId>com.elexvx</groupId>
   <artifactId>humite</artifactId>
-  <version>1.3.1</version>
+  <version>1.0.0</version>
   <name>Humite</name>
   <description>Self-hosted NAS ebook library</description>
 

@@ -15,7 +15,7 @@ describe("ReleaseNotesMarkdown", () => {
       "const version = '1.2.0';",
       "```",
       "",
-      "See [release notes](https://github.com/johntao2004/Humite/releases/tag/v1.2.0) or [jump](#changes).",
+      "See [release notes](https://github.com/elexvx/Humite/releases/tag/v1.2.0) or [jump](#changes).",
     ].join("\n");
 
     const { container, unmount } = render(
@@ -30,7 +30,7 @@ describe("ReleaseNotesMarkdown", () => {
     expect(container.querySelector("pre code")).toBeInTheDocument();
 
     const externalLink = screen.getByRole("link", { name: "release notes" });
-    expect(externalLink).toHaveAttribute("href", "https://github.com/johntao2004/Humite/releases/tag/v1.2.0");
+    expect(externalLink).toHaveAttribute("href", "https://github.com/elexvx/Humite/releases/tag/v1.2.0");
     expect(externalLink).toHaveAttribute("target", "_blank");
     expect(externalLink).toHaveAttribute("rel", "noreferrer noopener");
 
@@ -118,7 +118,7 @@ describe("ReleaseNotesMarkdown", () => {
             version: "1.3.0-rc.1",
             name: "Humite 1.3.0-rc.1",
             body: "## RC Notes\n<script>alert(1)</script>",
-            htmlUrl: "https://github.com/johntao2004/Humite/releases/tag/v1.3.0-rc.1",
+            htmlUrl: "https://github.com/elexvx/Humite/releases/tag/v1.3.0-rc.1",
             prerelease: true,
             publishedAt: "2026-11-23T09:00:00Z",
           }}
@@ -131,7 +131,7 @@ describe("ReleaseNotesMarkdown", () => {
     expect(dialog.querySelector("script")).toBeNull();
     expect(screen.getByRole("link", { name: "在 GitHub 查看" })).toHaveAttribute(
       "href",
-      "https://github.com/johntao2004/Humite/releases/tag/v1.3.0-rc.1",
+      "https://github.com/elexvx/Humite/releases/tag/v1.3.0-rc.1",
     );
 
     rerender(
