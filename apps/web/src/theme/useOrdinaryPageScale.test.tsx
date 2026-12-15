@@ -77,3 +77,24 @@ it("keeps the background scrollbar lane reserved when resizing with a drawer ope
   expect(root.style.getPropertyValue("--app-page-width")).toBe("3060px");
   unmount();
 });
+
+it("keeps the active scrollbar lane reserved when resizing with a modal scroll lock", () => {
+  const root = document.documentElement;
+  vi.stubGlobal("innerWidth", 1118);
+  let measuredWidth = 1103;
+  vi.spyOn(root, "getBoundingClientRect").mockImplementation(() => ({ width: measuredWidth }) as DOMRect);
+  const { unmount } = renderHook(({ enabled }) => useOrdinaryPageScale(enabled), { initialProps: { enabled: false } });
+  expect(root.style.getPropertyValue("--app-page-width")).toBe("1103px");
+
+  document.body.classList.add("ant-scrolling-effect");
+  measuredWidth = 1440;
+  act(() => {
+    vi.stubGlobal("innerWidth", 1440);
+    window.dispatchEvent(new Event("resize"));
+  });
+  expect(root.style.getPropertyValue("--app-page-width")).toBe("1425px");
+  expect(root.style.getPropertyValue("--app-viewport-width")).toBe("1440px");
+
+  document.body.classList.remove("ant-scrolling-effect");
+  unmount();
+});

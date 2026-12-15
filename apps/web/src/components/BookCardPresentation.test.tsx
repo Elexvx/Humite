@@ -67,6 +67,7 @@ describe("BookCardPresentation isolated collections", () => {
       book={{ id: "book-cls", title: "分类书", author: "作者" }}
     /></TestProviders>);
     expect(container.querySelector(".bk-catalog-card.bk-catalog-card--book")).toBeInTheDocument();
+    expect(container.querySelector(".ant-card-bordered")).toBeNull();
     expect(container.querySelector(".bk-catalog-card__cover")).toBeInTheDocument();
     expect(container.querySelector(".bk-catalog-card__body")).toBeInTheDocument();
     expect(container.querySelector(".bk-catalog-card__meta")).toBeInTheDocument();
@@ -77,6 +78,7 @@ describe("BookCardPresentation isolated collections", () => {
       book={{ id: "article-cls", title: "分类文章", author: "作者" }}
     /></TestProviders>);
     expect(container.querySelector(".bk-catalog-card.bk-catalog-card--article")).toBeInTheDocument();
+    expect(container.querySelector(".ant-card-bordered")).toBeNull();
   });
 
   it("renders English article cover placeholder and menu action when locale is en", async () => {

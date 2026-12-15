@@ -98,18 +98,12 @@ select {
 html {
   background: var(--color-canvas);
   color: var(--color-text-primary);
-  scrollbar-gutter: stable;
 }
 
-/* Keep the measured page width while portals lock scrolling; their own
-   scrollbar compensation must not subtract the reserved lane a second time. */
+/* Keep the measured page width while portals lock scrolling so hiding an active
+   scrollbar cannot shift page content or subtract its width a second time. */
 html body {
   width: var(--app-page-width, 100%) !important;
-}
-
-/* Let fixed drawers paint over the scrollbar lane without widening the body. */
-html:has(.ant-drawer-open) {
-  scrollbar-gutter: auto;
 }
 
 /* Drawers cover the full viewport without resizing the page behind them. */
@@ -117,7 +111,7 @@ html:has(.ant-drawer-open) {
   width: var(--app-viewport-width, 100vw);
 }
 
-/* Portals span the viewport, including the page's reserved scrollbar lane. */
+/* Portals span the full viewport, including any hidden scrollbar lane. */
 .ant-modal-mask,
 .ant-modal-wrap {
   width: var(--app-viewport-width, 100vw);

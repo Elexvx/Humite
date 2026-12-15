@@ -15,10 +15,10 @@ export function useOrdinaryPageScale(enabled: boolean) {
         root.style.zoom = String(scale);
         root.style.setProperty("--app-ui-scale", String(scale));
       }
-      // A drawer temporarily releases the root gutter to reach the screen
-      // edge. Retain the last measured lane so its background never reflows,
-      // including when the viewport is resized with a drawer still open.
-      if (!document.querySelector(".ant-drawer-open")) {
+      // A portal scroll lock (drawer or modal) hides the active viewport scrollbar.
+      // Retain the last measured scrollbar width so the underlying page never reflows,
+      // including when the viewport is resized while the overlay remains open.
+      if (!document.querySelector(".ant-drawer-open") && !document.body?.classList.contains("ant-scrolling-effect")) {
         const pageWidth = root.getBoundingClientRect().width;
         scrollbarWidth = pageWidth > 0 ? Math.max(0, window.innerWidth - pageWidth) : 0;
       }
