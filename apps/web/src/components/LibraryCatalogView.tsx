@@ -3,14 +3,15 @@ import { useCallback, useMemo, type ReactNode, type RefObject } from "react";
 import { Alert, CircularProgress } from "@/ui/feedback";
 import { Button } from "@/ui/buttons";
 import { Box, Stack, Typography } from "@/ui/primitives";
+import { useAuth } from "../auth/AuthContext";
 import { useCatalogFilterParams } from "../hooks/useCatalogFilterParams";
 import { useInfiniteScrollTrigger } from "../hooks/useInfiniteScrollTrigger";
+import { useIsMobileViewport } from "../hooks/useIsMobileViewport";
 import { useI18n } from "../i18n/I18nContext";
-import { tokens } from "../theme/tokens";
 import { BookCatalogEmptyState } from "./BookCatalogEmptyState";
 import { bookGridSx } from "./bookGrid";
 import { BookGridSkeleton } from "./BookGridSkeleton";
-import { CatalogAdvancedFilters, CatalogAdvancedFilterToggle } from "./CatalogAdvancedFilters";
+import { CatalogAdvancedFilters, CatalogAdvancedFilterToggle, CatalogSubjectFilterField } from "./CatalogAdvancedFilters";
 import { CatalogFilters } from "./CatalogFilters";
 import { CatalogSection } from "./CatalogSection";
 import { LibraryPageHeader, LibraryScopeFilter } from "./LibraryPageHeader";
@@ -125,6 +126,8 @@ export function LibraryCatalogView<TBook extends { id: string }>({
   afterContainer,
 }: LibraryCatalogViewProps<TBook>) {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const isMobile = useIsMobileViewport();
   const resolvedLoadingMoreLabel = loadingMoreLabel ?? t("catalog.library.loadingMoreLabel");
   const formatFilterOptions = useMemo(() => [
     { value: "ALL", label: t("catalog.filters.formatAll") },
@@ -145,40 +148,56 @@ export function LibraryCatalogView<TBook extends { id: string }>({
     { value: "author", label: t("catalog.filters.sortAuthor") },
   ], [t]);
   const { categoryId, subjectCode, format, sort, updateParam, clearFilters, activeCount } = filterParams;
+  const hasFilterControls = Boolean(user) || canQuery;
+  const formatControl = canQuery ? {
+    id: "catalog-format",
+    label: t("catalog.filters.formatLabel"),
+    value: format,
+    onChange: (value: string) => updateParam("format", value, "ALL"),
+    options: formatFilterOptions,
+  } : undefined;
+  const sortControl = canQuery ? {
+    id: "catalog-sort",
+    label: t("catalog.filters.sortLabel"),
+    value: sort,
+    onChange: (value: string) => updateParam("sort", value, "recent"),
+    options: sortOptions,
+  } : undefined;
+  const extraFilterCount = Number(Boolean(subjectCode)) + Number(Boolean(categoryId));
+  const badgeCount = extraFilterCount + (canQuery ? Number(format !== "ALL") + Number(sort !== "recent") : 0);
 
   return (
     <>
       <PageContainer>
-        <LibraryPageHeader />
+        <LibraryPageHeader action={actions} />
         {beforeSection}
         <CatalogSection
           title={sectionTitle}
-          tools={
+          tools={isMobile ? (
             <CatalogFilters
-              extraFilterCount={Number(Boolean(subjectCode)) + Number(Boolean(categoryId))}
-              extraTools={(
-                <Stack direction="row" sx={{ flexWrap: "wrap", gap: `${tokens.spacing[3]}px` }}>
-                  <LibraryScopeFilter />
-                  {canQuery && <CatalogAdvancedFilterToggle />}
+              extraFilterCount={extraFilterCount}
+              extraTools={hasFilterControls ? (
+                <Stack spacing={2}>
+                  {user && <LibraryScopeFilter showLabel fullWidth />}
+                  {canQuery && <CatalogSubjectFilterField />}
+                  {canQuery && activeCount > 0 && (
+                    <Button variant="outlined" fullWidth onClick={clearFilters}>{t("catalog.filters.reset")}</Button>
+                  )}
                 </Stack>
-              )}
-              actions={actions}
-              filter={canQuery ? {
-                label: t("catalog.filters.formatLabel"),
-                value: format,
-                onChange: value => updateParam("format", value, "ALL"),
-                options: formatFilterOptions,
-              } : undefined}
-              sort={canQuery ? {
-                label: t("catalog.filters.sortLabel"),
-                value: sort,
-                onChange: value => updateParam("sort", value, "recent"),
-                options: sortOptions,
-              } : undefined}
+              ) : undefined}
+              filter={formatControl}
+              sort={sortControl}
             />
-          }
+          ) : (hasFilterControls ? <CatalogAdvancedFilterToggle badgeCount={badgeCount} /> : undefined)}
         >
-          {canQuery && <CatalogAdvancedFilters />}
+          {!isMobile && hasFilterControls && (
+            <CatalogAdvancedFilters
+              canQuery={canQuery}
+              showScope={Boolean(user)}
+              filter={formatControl}
+              sort={sortControl}
+            />
+          )}
           {activeCount > 0 && summaryText && (
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{summaryText}</Typography>
           )}

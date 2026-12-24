@@ -188,7 +188,6 @@ export function BookUploadDialog({ open, initialRootId, onClose }: {
     <DialogTitle>{t("metadata.upload.dialogTitle")}</DialogTitle>
     <DialogContent>
       <Stack spacing={2}>
-        {rootId && <Typography color="text.secondary">{t("metadata.upload.rootFreeSpace", { free: formatBytes(writableRoots.find(root => root.id === rootId)?.freeBytes, locale) })}</Typography>}
         {rootsQuery.isError && <Alert severity="error">{t("metadata.upload.rootLoadError")}</Alert>}
         {!rootsQuery.isPending && writableRoots.length === 0 && <Alert severity="warning">{t("metadata.upload.noWritableRoot")}</Alert>}
         <Box

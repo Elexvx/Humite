@@ -2,7 +2,7 @@
 // Confirms session state and preserves the attempted destination, supporting direct sign-in as well as 2FA challenge and step-up enrollment.
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api, ApiRequestError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { setupStatusQueryOptions } from "../auth/setup-status";
@@ -23,6 +23,7 @@ import type { AppLocale } from "../i18n/types";
 import { Form, Input, Skeleton } from "../ui/antd";
 import { Button, IconButton } from "../ui/buttons";
 import { Alert } from "../ui/feedback";
+import { FeedbackBubble } from "../ui/notifications";
 import { VisibilityOffOutlined, VisibilityOutlined } from "../ui/icons";
 import { Stack, Typography } from "../ui/primitives";
 import { OneTimeCodeInput, RecoveryCodeInput } from "../ui/VerificationDialog";
@@ -51,7 +52,10 @@ export function LoginPage() {
   const { login, verifyLoginTwoFactor, completeTwoFactorLogin, user, ready, sessionError, sessionErrorCause, retrySession } = useAuth();
   const { locale, t } = useI18n();
   const location = useLocation();
-  const returnTo = (location.state as { from?: string } | null)?.from ?? "/library";
+  const navigate = useNavigate();
+  const locationState = location.state as { from?: string; registered?: boolean } | null;
+  const returnTo = locationState?.from ?? "/library";
+  const [showRegisteredNotice, setShowRegisteredNotice] = useState(() => Boolean(locationState?.registered));
   const defaults = getLoginDefaults(api.isDemo, locale);
   const [loginForm] = Form.useForm<{ username: string; password: string }>();
   const [showPassword, setShowPassword] = useState(false);
@@ -81,6 +85,16 @@ export function LoginPage() {
       setConfirmedBackup(null);
     };
   }, [loginForm]);
+
+  useEffect(() => {
+    if (!ready || user || sessionError || !locationState?.registered) return;
+    setShowRegisteredNotice(true);
+    const { registered: _registered, ...restState } = locationState;
+    navigate(`${location.pathname}${location.search}${location.hash}`, {
+      replace: true,
+      state: Object.keys(restState).length > 0 ? restState : null,
+    });
+  }, [ready, user, sessionError, locationState, location.pathname, location.search, location.hash, navigate]);
 
   const registration = useQuery({
     queryKey: ["registration-status"],
@@ -378,7 +392,11 @@ export function LoginPage() {
 
   return (
     <AuthFrame title={frameTitle}>
-      {(location.state as {registered?:boolean} | null)?.registered && <Alert severity="success">{t("auth.login.registeredNotice")}</Alert>}
+      {showRegisteredNotice && (
+        <FeedbackBubble severity="success" onClose={() => setShowRegisteredNotice(false)}>
+          {t("auth.login.registeredNotice")}
+        </FeedbackBubble>
+      )}
       <Form
         form={loginForm}
         layout="vertical"

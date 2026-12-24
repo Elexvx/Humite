@@ -46,6 +46,12 @@ describe("createHumiteTheme", () => {
       expect(antd.components.Button.onlyIconSize).toBe(tokens.layout.iconSize);
       expect(antd.components.Button.onlyIconSizeSM).toBe(tokens.layout.iconSize);
       expect(antd.components.Button.onlyIconSizeLG).toBe(tokens.layout.iconSize);
+      expect(antd.components.Button.controlHeight).toBe(tokens.layout.controlHeight);
+      expect(antd.components.Button.controlHeightSM).toBe(tokens.layout.controlHeight);
+      expect(antd.components.Button.controlHeightLG).toBe(tokens.layout.controlHeight);
+      expect(antd.components.Button.paddingInline).toBe(tokens.spacing[5]);
+      expect(antd.components.Button.paddingInlineSM).toBe(tokens.spacing[5]);
+      expect(antd.components.Button.paddingInlineLG).toBe(tokens.spacing[5]);
       expect(antd.components.Select.fontSizeSM).toBe(selectFontSize);
       expect(antd.components.Select.fontSizeLG).toBe(selectFontSize);
     }

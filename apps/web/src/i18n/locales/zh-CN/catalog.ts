@@ -11,8 +11,6 @@ const catalog = {
     buttonWithCount: "筛选 ({count})",
     sheetTitle: "筛选与排序",
     done: "完成",
-    advancedToggle: "高级筛选",
-    advancedRegionAriaLabel: "高级筛选",
     reset: "重置",
     formatLabel: "格式",
     formatAll: "全部格式",

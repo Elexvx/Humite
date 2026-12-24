@@ -107,7 +107,6 @@ const metadata = {
   },
   upload: {
     dialogTitle: "上传书籍",
-    rootFreeSpace: "书籍书库 · 可用 {free}",
     rootLoadError: "无法加载书库，请关闭后重试。",
     noWritableRoot: "没有可上传的书库。",
     promptMobile: "点击选择 EPUB、PDF、MOBI、AZW3、FB2、TXT 等电子书",

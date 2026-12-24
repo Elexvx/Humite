@@ -250,7 +250,7 @@ export function DiscoverRecommendationsTab({
                   tools={(
                     <Stack direction="row" sx={{ gap: `${tokens.spacing[2]}px`, alignItems: "center", flexWrap: "nowrap" }}>
                       {shelf.items.length > INLINE_ITEMS_LIMIT ? (
-                        <Button variant="text" size="small" onClick={() => toggleExpand(shelf.id)}>
+                        <Button variant="text" onClick={() => toggleExpand(shelf.id)}>
                           {expanded
                             ? t("catalog.discover.recommendations.collapse")
                             : t("catalog.discover.recommendations.expandMore", { count: shelf.items.length })}
@@ -261,7 +261,6 @@ export function DiscoverRecommendationsTab({
                         to={detailUrl}
                         state={{ returnTo, shelf, locale }}
                         variant="outlined"
-                        size="small"
                         endIcon={<ArrowForwardRounded />}
                       >
                         {t("catalog.discover.recommendations.openShelf")}

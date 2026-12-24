@@ -34,7 +34,7 @@ it("automatically uploads on LAN HTTP and confirms into a persistent editor rout
 });
 
 it('lets the upload surface open the picker by click or keyboard without extra divider or subtitle', async () => {
-  vi.spyOn(api, 'listLibraryRoots').mockResolvedValue([{ id: 'root', name: '主书库', status: 'ONLINE', canWrite: true, canStage: true } as any]);
+  vi.spyOn(api, 'listLibraryRoots').mockResolvedValue([{ id: 'root', name: '主书库', status: 'ONLINE', canWrite: true, canStage: true, freeBytes: 80_400_000_000 } as any]);
   vi.spyOn(api, 'listBookUploads').mockResolvedValue([]);
   render(<TestProviders><BookUploadDialog open onClose={vi.fn()} onCompleted={vi.fn()} /></TestProviders>);
   const surface = await screen.findByRole('button', { name: '点击或拖入 EPUB、PDF、MOBI、AZW3、FB2、TXT 等电子书' });
@@ -45,6 +45,7 @@ it('lets the upload surface open the picker by click or keyboard without extra d
   fireEvent.keyDown(surface, {key: ' '});
   expect(picker).toHaveBeenCalledTimes(3);
   expect(screen.queryByText('选择或拖入文件即可自动上传。')).not.toBeInTheDocument();
+  expect(screen.queryByText(/书籍书库 · 可用/)).not.toBeInTheDocument();
   expect(document.querySelector('.bk-dialog-content')).not.toHaveStyle({borderTop: '1px solid var(--color-border)'});
 });
 
@@ -127,7 +128,7 @@ it("renders English upload dialog copy when locale is en", async () => {
   vi.spyOn(api, "listBookUploads").mockResolvedValue([]);
   render(<TestProviders locale="en"><BookUploadDialog open onClose={vi.fn()} onCompleted={vi.fn()} /></TestProviders>);
   expect(await screen.findByRole("dialog", { name: "Upload Books" })).toBeInTheDocument();
-  expect(await screen.findByText("Book Library · 2.5 GB available")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start Upload" })).toBeEnabled());
+  expect(screen.queryByText(/Book Library · .*available/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Click or drop EPUB, PDF, MOBI, AZW3, FB2, TXT or other e-books" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Start Upload" })).toBeEnabled();
 });

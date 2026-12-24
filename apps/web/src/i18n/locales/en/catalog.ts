@@ -14,8 +14,6 @@ const catalog = {
     buttonWithCount: "Filter ({count})",
     sheetTitle: "Filter & Sort",
     done: "Done",
-    advancedToggle: "Filters",
-    advancedRegionAriaLabel: "Filters",
     reset: "Reset",
     formatLabel: "Format",
     formatAll: "All Formats",

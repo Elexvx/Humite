@@ -166,8 +166,10 @@ html body {
 
 /* Router links use the same visual button variants as Ant controls. */
 .bk-button:not(.ant-btn) {
-  padding: var(--spacing-2) var(--spacing-4);
+  height: var(--layout-control-height);
+  padding: 0 var(--spacing-5);
   border: 1px solid transparent;
+  line-height: var(--typography-line-height-button);
   text-decoration: none;
 }
 
@@ -777,16 +779,12 @@ html body {
   text-decoration: underline;
 }
 
-.ant-btn-sm {
-  min-height: 32px;
-  padding-inline: var(--spacing-sm);
-  border-radius: var(--radius-sm);
-  font-size: var(--typography-font-size-button);
-}
-
-.ant-btn-lg {
-  min-height: 48px;
-  padding-inline: var(--spacing-lg);
+.ant-btn-sm:not(.ant-btn-icon-only):not(.bk-icon-button),
+.ant-btn-lg:not(.ant-btn-icon-only):not(.bk-icon-button) {
+  min-height: var(--layout-control-height);
+  height: var(--layout-control-height);
+  padding-inline: var(--spacing-5);
+  border-radius: var(--radius-md);
   font-size: var(--typography-font-size-button);
 }
 

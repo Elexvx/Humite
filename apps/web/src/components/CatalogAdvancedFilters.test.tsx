@@ -22,11 +22,17 @@ describe("catalog advanced filters", () => {
 
   it("opens on demand, combines Thema/search/format/sort without custom categories, and retains filters when collapsed", async () => {
     render(<TestProviders initialPath="/library/all?format=PDF&sort=title&q=诗"><LibraryPage /><Location /></TestProviders>);
-    expect(screen.queryByRole("region", { name: "高级筛选" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "筛选与排序" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "馆藏范围" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "格式" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "排序" })).not.toBeInTheDocument();
     expect(api.listCategories).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "高级筛选" }));
-    const panel = screen.getByRole("region", { name: "高级筛选" });
+    fireEvent.click(screen.getByRole("button", { name: "筛选 (2)" }));
+    const panel = screen.getByRole("region", { name: "筛选与排序" });
+    expect(within(panel).getByRole("combobox", { name: "馆藏范围" })).toBeInTheDocument();
+    expect(within(panel).getByRole("combobox", { name: "格式" })).toBeInTheDocument();
+    expect(within(panel).getByRole("combobox", { name: "排序" })).toBeInTheDocument();
     expect(within(panel).queryByRole("textbox", { name: "关键词" })).not.toBeInTheDocument();
     expect(within(panel).queryByText("自定义分类")).not.toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: /管理分类|创建分类/ })).not.toBeInTheDocument();
@@ -43,8 +49,8 @@ describe("catalog advanced filters", () => {
     })));
     expect(api.listCategories).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "高级筛选" }));
-    expect(screen.queryByRole("region", { name: "高级筛选" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "筛选 (3)" }));
+    expect(screen.queryByRole("region", { name: "筛选与排序" })).not.toBeInTheDocument();
     expect(screen.getByTestId("url")).toHaveTextContent("subject=UNCLASSIFIED");
     expect(screen.getByTestId("url")).toHaveTextContent("advanced=0");
 
@@ -82,8 +88,8 @@ describe("catalog advanced filters", () => {
 
   it("renders English advanced filters, Thema label, and Unspecified subject option when locale is en, and matches UNCLASSIFIED searches in both locales", async () => {
     const zhView = render(<TestProviders locale="zh-CN" initialPath="/library/all"><LibraryPage /></TestProviders>);
-    fireEvent.click(screen.getByRole("button", { name: "高级筛选" }));
-    const zhPanel = screen.getByRole("region", { name: "高级筛选" });
+    fireEvent.click(screen.getByRole("button", { name: "筛选" }));
+    const zhPanel = screen.getByRole("region", { name: "筛选与排序" });
     const zhSelect = await within(zhPanel).findByRole("combobox", { name: "学科分类" });
     fireEvent.mouseDown(zhSelect);
     fireEvent.change(zhSelect, { target: { value: "未指定" } });
@@ -92,8 +98,8 @@ describe("catalog advanced filters", () => {
     zhView.unmount();
 
     render(<TestProviders locale="en" initialPath="/library/all"><LibraryPage /></TestProviders>);
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = screen.getByRole("region", { name: "Filters" });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const panel = screen.getByRole("region", { name: "Filter & Sort" });
     expect(within(panel).getByRole("button", { name: "Reset" })).toBeInTheDocument();
     const select = await within(panel).findByRole("combobox", { name: "Subjects" });
     fireEvent.mouseDown(select);

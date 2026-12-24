@@ -64,6 +64,7 @@ it("switches private/public scopes while retaining catalog filters", async () =>
   const privateBooks = vi.spyOn(api, "listBooks").mockResolvedValue({ items: [] });
   const publicBooks = vi.spyOn(api, "listDisplayBooks").mockResolvedValue({ items: [], revision: 1 });
   render(<TestProviders initialPath="/library?format=PDF&q=river&sort=title"><><LibraryPage /><RouteSearch /></></TestProviders>);
+  fireEvent.click(await screen.findByRole("button", { name: "筛选 (2)" }));
   fireEvent.mouseDown(await screen.findByRole("combobox", { name: "馆藏范围" }));
   fireEvent.click(await screen.findByText("公开藏书", { exact: true }));
   expect(await screen.findByRole("heading", { name: "公开藏书" })).toBeInTheDocument();

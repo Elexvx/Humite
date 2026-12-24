@@ -152,14 +152,13 @@ export function DiscoverPage() {
   const headerAction = (canCreateBooklist || canCreateCollection) ? (
     <Stack direction="row" sx={{ gap: 1, flexWrap: "nowrap", alignItems: "center" }}>
       {canCreateBooklist ? (
-        <Button variant="contained" size="small" sx={{ whiteSpace: "nowrap" }} onClick={() => setCreateBooklistOpen(true)}>
+        <Button variant="contained" sx={{ whiteSpace: "nowrap" }} onClick={() => setCreateBooklistOpen(true)}>
           {t("catalog.discover.createBooklist")}
         </Button>
       ) : null}
       {canCreateCollection ? (
         <Button
           variant={canCreateBooklist ? "outlined" : "contained"}
-          size="small"
           sx={{ whiteSpace: "nowrap" }}
           onClick={() => setCreateCollectionOpen(true)}
         >

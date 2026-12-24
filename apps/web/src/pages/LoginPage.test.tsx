@@ -1,7 +1,7 @@
 // 覆盖真实/演示登录边界、初始化与注册入口条件，问候辅助函数测试不代表页面显示问候。
 // Covers real/demo login boundaries and setup/signup availability; greeting-helper tests do not imply visible greeting copy.
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Route, Routes } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, vi } from "vitest";
 import { api, ApiRequestError } from "../api/client";
 import { TestProviders } from "../test/TestProviders";
@@ -33,6 +33,7 @@ describe("LoginPage", () => {
     mockMobileViewport(false);
   });
   afterEach(() => {
+    vi.useRealTimers();
     localStorage.clear();
     sessionStorage.clear();
     Object.defineProperty(window, "matchMedia", {
@@ -354,5 +355,42 @@ describe("LoginPage", () => {
     expect(screen.queryByRole("heading", { name: "绑定身份验证器" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("身份验证器绑定密钥")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows registration success notice as an auto-dismissing bubble outside main", async () => {
+    vi.useFakeTimers();
+
+    function RegisterTrigger() {
+      const navigate = useNavigate();
+      return (
+        <button type="button" onClick={() => navigate("/login", { replace: true, state: { registered: true } })}>
+          完成注册
+        </button>
+      );
+    }
+
+    render(
+      <TestProviders initialPath="/register">
+        <Routes>
+          <Route path="/register" element={<RegisterTrigger />} />
+          <Route path="/login" element={<LoginPage />} />
+        </Routes>
+      </TestProviders>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "完成注册" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    const noticeText = screen.getByText("注册成功，请登录。");
+    expect(noticeText.closest(".ant-notification-notice")).not.toBeNull();
+    expect(within(screen.getByRole("main")).queryByText("注册成功，请登录。")).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500);
+    });
+
+    expect(screen.queryByText("注册成功，请登录。")).not.toBeInTheDocument();
   });
 });

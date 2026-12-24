@@ -110,7 +110,6 @@ const metadata = {
   },
   upload: {
     dialogTitle: "Upload Books",
-    rootFreeSpace: "Book Library · {free} available",
     rootLoadError: "Unable to load library roots. Please close and try again.",
     noWritableRoot: "No writable library root available for upload.",
     promptMobile: "Tap to select EPUB, PDF, MOBI, AZW3, FB2, TXT or other e-books",
