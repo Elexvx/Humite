@@ -1,45 +1,43 @@
 name: humite
 
-x-humite-common: &humite-common
-  image: ${HUMITE_IMAGE:-ghcr.io/elexvx/humite:latest}
-  restart: unless-stopped
-  user: "${HUMITE_UID:-1000}:${HUMITE_GID:-1000}"
-  environment: &humite-environment
-    HUMITE_DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-humite}
-    HUMITE_DATABASE_USER: ${POSTGRES_USER:-humite}
-    HUMITE_DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
-    HUMITE_COOKIE_SECURE: ${HUMITE_COOKIE_SECURE:-false}
-    HUMITE_PUBLIC_BASE_URL: ${HUMITE_PUBLIC_BASE_URL:-http://localhost:8080}
-    HUMITE_AI_SETTINGS_ENCRYPTION_KEY: ${HUMITE_AI_SETTINGS_ENCRYPTION_KEY:-}
-    HUMITE_TWO_FACTOR_ENCRYPTION_KEY: ${HUMITE_TWO_FACTOR_ENCRYPTION_KEY:-}
-    HUMITE_STORAGE_ROOTS_0_NAME: ${HUMITE_LIBRARY_NAME:-主书库}
-    HUMITE_STORAGE_ROOTS_0_PATH: /library/main
-    HUMITE_FONT_STORAGE_PATH: /var/lib/humite/fonts
-    HUMITE_CONTENT_STORAGE_PATH: /var/lib/humite/content
-    HUMITE_KEY_STORAGE_PATH: /var/lib/humite/keys
-    TZ: ${TZ:-Asia/Shanghai}
-  volumes:
-    - ${HUMITE_LIBRARY_MAIN:-./library}:/library/main
-    - ${HUMITE_DATA_DIR:-./data}:/var/lib/humite
-  tmpfs:
-    - /tmp/humite:size=512m,mode=1777
-  security_opt:
-    - no-new-privileges:true
-  depends_on:
-    postgres:
-      condition: service_healthy
-
 services:
-  app:
-    <<: *humite-common
+  com-elexvx-humite-app:
+    image: "${wizard_image:-ghcr.io/elexvx/humite:latest}"
+    container_name: com-elexvx-humite-app
+    restart: unless-stopped
+    user: "${TRIM_UID:-1000}:${TRIM_GID:-1000}"
     environment:
-      <<: *humite-environment
+      HUMITE_DATABASE_URL: jdbc:postgresql://com-elexvx-humite-postgres:5432/humite
+      HUMITE_DATABASE_USER: humite
+      HUMITE_DATABASE_PASSWORD: "${wizard_db_password:-humite-internal-db}"
+      HUMITE_COOKIE_SECURE: "false"
+      HUMITE_PUBLIC_BASE_URL: "http://localhost:${wizard_http_port:-8080}"
+      HUMITE_STORAGE_ROOTS_0_NAME: 主书库
+      HUMITE_STORAGE_ROOTS_0_PATH: /library/main
+      HUMITE_FONT_STORAGE_PATH: /var/lib/humite/fonts
+      HUMITE_CONTENT_STORAGE_PATH: /var/lib/humite/content
+      HUMITE_KEY_STORAGE_PATH: /var/lib/humite/keys
+      TZ: "${TRIM_SYS_TIMEZONE:-Asia/Shanghai}"
       SPRING_PROFILES_ACTIVE: api
       HUMITE_API_PORT: 8080
-      HUMITE_IMAGE: ${HUMITE_IMAGE:-ghcr.io/elexvx/humite:latest}
-      HUMITE_UPDATES_DOCKER_PULL_TIMEOUT: ${HUMITE_UPDATES_DOCKER_PULL_TIMEOUT:-15m}
+      HUMITE_IMAGE: "${wizard_image:-ghcr.io/elexvx/humite:latest}"
+      HUMITE_UPDATES_DOCKER_PULL_TIMEOUT: 15m
     ports:
-      - "${HUMITE_HTTP_PORT:-8080}:8080"
+      - "0.0.0.0:${wizard_http_port:-8080}:8080"
+    volumes:
+      - "${TRIM_DATA_SHARE_PATHS:-./library}:/library/main"
+      - "${TRIM_PKGVAR:-./data}:/var/lib/humite"
+    tmpfs:
+      - /tmp/humite:size=512m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - trim-default
+    depends_on:
+      com-elexvx-humite-postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/actuator/health/readiness"]
       interval: 15s
@@ -47,28 +45,62 @@ services:
       retries: 10
       start_period: 45s
 
-  worker:
-    <<: *humite-common
+  com-elexvx-humite-worker:
+    image: "${wizard_image:-ghcr.io/elexvx/humite:latest}"
+    container_name: com-elexvx-humite-worker
+    restart: unless-stopped
+    user: "${TRIM_UID:-1000}:${TRIM_GID:-1000}"
     environment:
-      <<: *humite-environment
+      HUMITE_DATABASE_URL: jdbc:postgresql://com-elexvx-humite-postgres:5432/humite
+      HUMITE_DATABASE_USER: humite
+      HUMITE_DATABASE_PASSWORD: "${wizard_db_password:-humite-internal-db}"
+      HUMITE_COOKIE_SECURE: "false"
+      HUMITE_PUBLIC_BASE_URL: "http://localhost:${wizard_http_port:-8080}"
+      HUMITE_STORAGE_ROOTS_0_NAME: 主书库
+      HUMITE_STORAGE_ROOTS_0_PATH: /library/main
+      HUMITE_FONT_STORAGE_PATH: /var/lib/humite/fonts
+      HUMITE_CONTENT_STORAGE_PATH: /var/lib/humite/content
+      HUMITE_KEY_STORAGE_PATH: /var/lib/humite/keys
+      TZ: "${TRIM_SYS_TIMEZONE:-Asia/Shanghai}"
       SPRING_PROFILES_ACTIVE: worker
+    volumes:
+      - "${TRIM_DATA_SHARE_PATHS:-./library}:/library/main"
+      - "${TRIM_PKGVAR:-./data}:/var/lib/humite"
+    tmpfs:
+      - /tmp/humite:size=512m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - trim-default
+    depends_on:
+      com-elexvx-humite-postgres:
+        condition: service_healthy
     healthcheck:
       disable: true
 
-  postgres:
+  com-elexvx-humite-postgres:
     image: postgres:18-alpine
+    container_name: com-elexvx-humite-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-humite}
-      POSTGRES_USER: ${POSTGRES_USER:-humite}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
-      TZ: ${TZ:-Asia/Shanghai}
+      POSTGRES_DB: humite
+      POSTGRES_USER: humite
+      POSTGRES_PASSWORD: "${wizard_db_password:-humite-internal-db}"
+      TZ: "${TRIM_SYS_TIMEZONE:-Asia/Shanghai}"
     volumes:
-      - ${HUMITE_POSTGRES_DIR:-./postgres}:/var/lib/postgresql
+      - "${TRIM_PKGVAR:-./data}/postgres:/var/lib/postgresql"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-humite} -d ${POSTGRES_DB:-humite}"]
+      test: ["CMD-SHELL", "pg_isready -U humite -d humite"]
       interval: 5s
       timeout: 5s
       retries: 20
     security_opt:
       - no-new-privileges:true
+    networks:
+      - trim-default
+
+networks:
+  trim-default:
+    external: true

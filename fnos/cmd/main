@@ -1,58 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_ROOT="${TRIM_APPDEST:-$(cd "$SCRIPT_DIR/.." && pwd)}"
-if [[ -n "${TRIM_APPDEST:-}" ]]; then
-  COMPOSE_DIR="${TRIM_APPDEST}/docker"
-else
-  COMPOSE_DIR="$APP_ROOT/app/docker"
-fi
-COMPOSE_FILE="$COMPOSE_DIR/docker-compose.yaml"
-ENV_FILE="$COMPOSE_DIR/.env"
+CONTAINER_NAME="com-elexvx-humite-app"
 
-ensure_env() {
-  if [[ -f "$ENV_FILE" ]]; then
-    return 0
-  fi
-  if [[ -x "$SCRIPT_DIR/install_callback" ]]; then
-    bash "$SCRIPT_DIR/install_callback"
-  fi
-}
-
-compose_cmd() {
-  if [[ -f "$ENV_FILE" ]]; then
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
-  else
-    docker compose -f "$COMPOSE_FILE" "$@"
-  fi
+is_running() {
+  [[ "$(docker inspect -f '{{.State.Status}}' "$CONTAINER_NAME" 2>/dev/null || true)" == "running" ]]
 }
 
 case "${1:-}" in
   start)
-    ensure_env
-    compose_cmd up -d
     exit 0
     ;;
   stop)
-    if [[ ! -f "$ENV_FILE" ]]; then
-      exit 0
-    fi
-    compose_cmd stop
     exit 0
     ;;
   status)
-    if [[ ! -f "$ENV_FILE" ]]; then
-      exit 3
-    fi
-    running_count="$(compose_cmd ps --status running -q 2>/dev/null | wc -l | tr -d ' ')"
-    if [[ "${running_count:-0}" -gt 0 ]]; then
+    if is_running; then
       exit 0
     fi
     exit 3
     ;;
   *)
-    echo "Usage: $0 {start|stop|status}" >&2
+    if [[ -n "${TRIM_TEMP_LOGFILE:-}" ]]; then
+      echo "Unknown command: ${1:-}" > "$TRIM_TEMP_LOGFILE"
+    else
+      echo "Usage: $0 {start|stop|status}" >&2
+    fi
     exit 1
     ;;
 esac

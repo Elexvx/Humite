@@ -1,2 +1,47 @@
 #!/usr/bin/env bash
+set -euo pipefail
+
+write_error() {
+  local msg="$1"
+  if [[ -n "${TRIM_TEMP_LOGFILE:-}" ]]; then
+    printf '%s\n' "$msg" > "$TRIM_TEMP_LOGFILE"
+  else
+    printf '%s\n' "$msg" >&2
+  fi
+}
+
+HTTP_PORT="${wizard_http_port:-}"
+if [[ -n "$HTTP_PORT" ]]; then
+  if ! [[ "$HTTP_PORT" =~ ^[1-9][0-9]{1,4}$ ]] || (( 10#$HTTP_PORT < 10 || 10#$HTTP_PORT > 65535 )); then
+    write_error "安装校验失败：Web 访问端口须为 10–65535 之间的整数。"
+    exit 1
+  fi
+fi
+
+IMAGE_VALUE="${wizard_image:-}"
+if [[ -n "$IMAGE_VALUE" ]]; then
+  case "$IMAGE_VALUE" in
+    ghcr.io/elexvx/humite:latest|ghcr.nju.edu.cn/elexvx/humite:latest)
+      ;;
+    *)
+      write_error "安装校验失败：所选容器镜像源不受支持。"
+      exit 1
+      ;;
+  esac
+fi
+
+DB_PASS="${wizard_db_password:-}"
+if [[ -n "$DB_PASS" ]]; then
+  case "$DB_PASS" in
+    *[[:cntrl:][:space:]]*|*\"*|*\'*|*\\*|*\$*)
+      write_error "安装校验失败：数据库密码不能包含空白、引号、反斜杠、美元符号或控制字符。"
+      exit 1
+      ;;
+  esac
+  if (( ${#DB_PASS} > 128 )); then
+    write_error "安装校验失败：数据库密码长度不能超过 128 个字符。"
+    exit 1
+  fi
+fi
+
 exit 0

@@ -2,12 +2,7 @@
   "data-share": {
     "shares": [
       {
-        "name": "Humite",
-        "permission": {
-          "rw": [
-            "com.elexvx.humite"
-          ]
-        }
+        "name": "Humite"
       }
     ]
   },
