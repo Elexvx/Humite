@@ -28,7 +28,7 @@ public class AiSettingsRepository {
         return dsl.fetch("select * from ai_provider_settings order by provider_id").map(this::mapProvider);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void save(GlobalSettings global, List<ProviderSettings> providers, UUID actor) {
         dsl.execute("""
                 insert into ai_settings(id, enabled, auto_match, max_candidates, timeout_seconds, updated_by, updated_at)

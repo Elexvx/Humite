@@ -100,7 +100,7 @@ public class BooklistRepository {
         return new BrowseBookPage(items, hasMore ? String.valueOf(offset + limit) : null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RawBooklist create(UUID ownerId, BooklistKind kind, BooklistVisibility visibility,
                               String title, String description) {
         Record nextOrderRecord = kind == BooklistKind.OFFICIAL
@@ -116,7 +116,7 @@ public class BooklistRepository {
         return findRaw(id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RawBooklist update(UUID id, String title, String description, BooklistVisibility visibility, long revision) {
         lockAndCheck(id, revision);
         dsl.execute("""
@@ -126,13 +126,13 @@ public class BooklistRepository {
         return findRaw(id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(UUID id, long revision) {
         lockAndCheck(id, revision);
         dsl.execute("delete from booklists where id = ?", id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RawBooklist addBooks(UUID id, List<UUID> bookIds, long revision) {
         lockAndCheck(id, revision);
         List<UUID> distinct = bookIds.stream().distinct().toList();
@@ -153,7 +153,7 @@ public class BooklistRepository {
         return findRaw(id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RawBooklist removeBook(UUID id, UUID bookId, long revision) {
         lockAndCheck(id, revision);
         if (dsl.execute("delete from booklist_entries where booklist_id = ? and book_id = ?", id, bookId) > 0) {
@@ -163,7 +163,7 @@ public class BooklistRepository {
         return findRaw(id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RawBooklist reorder(UUID id, List<UUID> orderedBookIds, long revision) {
         lockAndCheck(id, revision);
         List<UUID> current = allBookIds(id);

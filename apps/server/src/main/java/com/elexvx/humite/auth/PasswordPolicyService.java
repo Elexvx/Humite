@@ -61,7 +61,7 @@ public class PasswordPolicyService implements TemporaryPasswordPort {
         return new Policy(r.get("min_length",Integer.class),r.get("require_uppercase",Boolean.class),
             r.get("require_lowercase",Boolean.class),r.get("require_digit",Boolean.class),r.get("require_special",Boolean.class));
     }
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Policy save(String username, Policy policy) {
         var actor=users.findByUsername(username).orElseThrow();
         boolean allowed = permissions != null

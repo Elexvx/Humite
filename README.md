@@ -8,7 +8,7 @@
 
 Self-hosted NAS ebook & article library with 3D Ming Pavilion, dual-engine reader & private spaces
 
-[![Version](https://img.shields.io/badge/Version-v1.0.0-D97706?style=flat-square)](https://github.com/elexvx/Humite/releases)
+[![Version](https://img.shields.io/badge/Version-v1.0.1-D97706?style=flat-square)](https://github.com/elexvx/Humite/releases)
 [![GHCR](https://img.shields.io/badge/GHCR-humite-0EA5E9?style=flat-square&logo=docker&logoColor=white)](https://github.com/elexvx/Humite/pkgs/container/humite)
 [![CI](https://img.shields.io/github/actions/workflow/status/elexvx/Humite/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/elexvx/Humite/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-914832?style=flat-square)](LICENSE)

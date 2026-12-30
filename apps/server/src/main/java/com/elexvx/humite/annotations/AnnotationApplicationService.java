@@ -15,7 +15,7 @@ public class AnnotationApplicationService {
         this.annotations = annotations;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Annotation create(UUID userId, UUID bookId, AnnotationType type, String locator, String quote, String note,
                              AnnotationStyle style, String color) {
         return annotations.create(userId, bookId, type, locator, quote, note, style, color);

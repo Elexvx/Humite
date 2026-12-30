@@ -1,6 +1,7 @@
 import { HttpErrorPage, pageFailure } from "./HttpErrorPage";
 import { groupAnnotations, sameAnnotationSelection } from "../domain/annotation-groups";
 import { bindAnnotationNoteActivation } from "../components/readers/annotation-activation";
+import { renderAnnotatedText } from "../components/readers/renderAnnotatedText";
 import { readMingLibraryReaderState } from './ming-library-view';
 import { usePermissions } from "../auth/permissions";
 import { AiAssistantButton } from "../features/ai/AiAssistant";
@@ -63,7 +64,7 @@ import { useReaderVisibleHeight } from "../components/readers/use-reader-visible
 import { usePageTurnTransition } from "../components/readers/use-page-turn-transition";
 import { readerWidthSx } from "../components/PageHeader";
 import { getDemoChapter } from "../data/demo";
-import { annotationColorHex, getHighlightColorPresets, highlightColorPresets, readerHighlightStyle, type AnnotationTextTheme } from "../domain/annotation-colors";
+import { annotationColorHex, getHighlightColorPresets, highlightColorPresets, readerHighlightStyle } from "../domain/annotation-colors";
 import type { Annotation, AnnotationStyle, Book, DisplayBook, HighlightColor } from "../domain/types";
 import { getActiveLocale } from "../i18n/active-locale";
 import { useI18n } from "../i18n/I18nContext";
@@ -82,6 +83,18 @@ const DocumentTextReader = lazy(() => import("../components/readers/DocumentText
 
 function isPrivateBook(book: Book | DisplayBook): book is Book {
   return "progress" in book;
+}
+
+/** Keeps a short trailing parenthetical (such as a Chinese date) intact across line wraps. */
+function renderTocLabel(label: string) {
+  const match = /^(.*?)(\s*[（(][^（）()]{1,24}[）)])$/.exec(label);
+  if (!match || !match[1]) return label;
+  return (
+    <>
+      {match[1]}
+      <Box component="span" sx={{ whiteSpace: "nowrap" }}>{match[2]}</Box>
+    </>
+  );
 }
 
 export function ReaderPage() {
@@ -413,7 +426,7 @@ export function ReaderWorkspace({ source }: { source?: IndependentReaderSource }
               ? <PdfDocumentReader bookId={bookId} annotations={annotations} onAnnotationActivate={openAnnotationNotes} theme={currentTheme} fontSize={fontSize} fontFamily={fontFamily} pageTurnEnabled={readerSettings.pageTurnEnabled} fontSourceUrl={!guest && currentFont.source === "CUSTOM" ? `/api/v1/reader-fonts/${currentFont.id}/content` : undefined} contentUrl={source?.contentUrl ?? (guest ? `/api/v1/display-books/${bookId}/content` : undefined)} readOnly={Boolean(source) || guest} target={readerTarget} targetRevision={targetRevision} onNavigation={handleNavigation} onSelect={handleReaderSelection} onPosition={handlePosition} />
               : book.format === "EPUB" || Boolean(source)
                 ? <EpubDocumentReader onAnnotationDismiss={dismissAnnotationTools} flow={source?.flow} contentLabel={source?.label} bookId={bookId} annotations={annotations} onAnnotationActivate={openAnnotationNotes} theme={currentTheme} fontSize={fontSize} fontFamily={fontFamily} pageTurnEnabled={readerSettings.pageTurnEnabled} fontSourceUrl={!guest && currentFont.source === "CUSTOM" ? `/api/v1/reader-fonts/${currentFont.id}/content` : undefined} contentUrl={source?.contentUrl ?? (guest ? `/api/v1/display-books/${bookId}/content` : undefined)} readOnly={Boolean(source) || guest} target={readerTarget} targetRevision={targetRevision} onNavigation={handleNavigation} onSelect={handleReaderSelection} onPosition={handlePosition} />
-                : <DocumentTextReader bookId={bookId} bookTitle={book.title} format={book.format} guest={guest} theme={currentTheme} fontSize={fontSize} fontFamily={fontFamily} target={readerTarget} targetRevision={targetRevision} onNavigation={handleNavigation} onPosition={handlePosition} onSelect={captureSelection} />}
+                : <DocumentTextReader bookId={bookId} bookTitle={book.title} format={book.format} guest={guest} annotations={annotations} onAnnotationActivate={openAnnotationNotes} theme={currentTheme} fontSize={fontSize} fontFamily={fontFamily} target={readerTarget} targetRevision={targetRevision} onNavigation={handleNavigation} onPosition={handlePosition} onSelect={captureSelection} />}
           </Suspense>
         ) : <DemoPagedSurface bookTitle={book.title} format={book.format} theme={currentTheme} night={readerTheme === "NIGHT"} fontFamily={fontFamily} fontSize={fontSize} pageTurnEnabled={readerSettings.pageTurnEnabled} paragraphs={getDemoChapter(locale)} annotations={annotations} hasSelection={Boolean(selection)} onAnnotationActivate={openAnnotationNotes} onMouseUp={captureSelection} />}
       </Box>
@@ -562,7 +575,7 @@ export function ReaderWorkspace({ source }: { source?: IndependentReaderSource }
           {tocItems.length === 0 && bookmarks.length === 0 && <EmptyState compact title={t("reader.toc.empty")} />}
           <List sx={{ p: 0 }}>
             {tocItems.map((item, index) => <Box key={`${item.href}-${index}`} sx={{ display: "flex", alignItems: "center" }}>
-              <ListItemButton onClick={() => { jumpTo(item.href); setTocOpen(false); }} sx={{ flex: 1, minWidth: 0, pl: { xs: 2 + Math.min(item.depth, 3) * 2, sm: 3 + Math.min(item.depth, 3) * 2 }, pr: { xs: 2, sm: 3 } }}><ListItemText primary={item.label} /></ListItemButton>
+              <ListItemButton onClick={() => { jumpTo(item.href); setTocOpen(false); }} sx={{ flex: 1, minWidth: 0, pl: { xs: 2 + Math.min(item.depth, 3) * 2, sm: 3 + Math.min(item.depth, 3) * 2 }, pr: { xs: 2, sm: 3 } }}><ListItemText primary={renderTocLabel(item.label)} sx={{ "& .bk-list-item-primary": { textWrap: "pretty", lineHeight: 1.5 } }} /></ListItemButton>
               {bookmarks.map((saved, bookmarkIndex) => bookmarkSections[bookmarkIndex] === index && <Tooltip key={saved.id} title={t("reader.bookmarks.jumpTitle", { label: item.label })}><IconButton aria-label={t("reader.bookmarks.jumpAriaLabel", { label: item.label, index: bookmarkIndex + 1 })} color="primary" onClick={() => { jumpTo(saved.locator); setTocOpen(false); }}><BookmarkRounded /></IconButton></Tooltip>)}
             </Box>)}
             {bookmarks.map((saved, index) => bookmarkSections[index] < 0 && <ListItemButton key={saved.id} onClick={() => { jumpTo(saved.locator); setTocOpen(false); }}>
@@ -658,50 +671,6 @@ function AnnotationColorSwatches({ value, onChange, disabled, compact = false, a
 function annotationLabel(annotation: Annotation, t: ReturnType<typeof useI18n>["t"]) {
   if (annotation.type === "NOTE") return t("reader.annotations.noteType");
   return t(`reader.annotations.styles.${annotation.style}`);
-}
-
-function renderAnnotatedText(paragraph: string, annotations: Annotation[], theme: AnnotationTextTheme, viewNoteAriaLabel: string) {
-  const ranges = annotations
-    .filter((annotation) => annotation.quote && paragraph.includes(annotation.quote))
-    .map((annotation) => ({ annotation, start: paragraph.indexOf(annotation.quote!), end: paragraph.indexOf(annotation.quote!) + annotation.quote!.length }))
-    .sort((left, right) => left.start - right.start || right.end - left.end)
-    .filter((range, index, all) => index === 0 || range.start >= all[index - 1].end);
-  if (ranges.length === 0) return paragraph;
-
-  const pieces: React.ReactNode[] = [];
-  let cursor = 0;
-  ranges.forEach(({ annotation, start, end }) => {
-    if (start > cursor) pieces.push(paragraph.slice(cursor, start));
-    const style = annotation.style;
-    pieces.push(
-      <Box
-        component="mark"
-        key={annotation.id}
-        data-annotation-id={annotation.id}
-        role={annotation.note?.trim() ? "button" : undefined}
-        aria-label={annotation.note?.trim() ? viewNoteAriaLabel : undefined}
-        tabIndex={annotation.note?.trim() ? 0 : undefined}
-        data-highlight-color={annotation.color ?? "YELLOW"}
-        sx={{
-          ...(style === "HIGHLIGHT" ? readerHighlightStyle(annotation.color, theme) : { color: "inherit", background: "transparent" }),
-          borderRadius: style === "HIGHLIGHT" ? "var(--radius-md)" : 0,
-          fontWeight: style === "BOLD" ? 700 : "inherit",
-          textDecoration: style === "UNDERLINE" ? "underline" : "none",
-          textDecorationColor: style === "UNDERLINE" ? annotationColorHex(annotation.color) : undefined,
-          textDecorationThickness: style === "UNDERLINE" ? "3px" : undefined,
-          textUnderlineOffset: style === "UNDERLINE" ? "4px" : undefined,
-          textDecorationSkipInk: style === "UNDERLINE" ? "none" : undefined,
-          boxDecorationBreak: "clone",
-          cursor: annotation.note?.trim() ? "pointer" : undefined,
-        }}
-      >
-        {paragraph.slice(start, end)}
-      </Box>,
-    );
-    cursor = end;
-  });
-  if (cursor < paragraph.length) pieces.push(paragraph.slice(cursor));
-  return pieces;
 }
 
 function DemoPagedSurface({ bookTitle, format, theme, night, fontFamily, fontSize, pageTurnEnabled, paragraphs, annotations, hasSelection = false, onMouseUp, onAnnotationActivate }: { bookTitle: string; format: Book["format"]; theme: { background: string; foreground: string; muted: string }; night: boolean; fontFamily: string; fontSize: number; pageTurnEnabled: boolean; paragraphs: string[]; annotations: Annotation[]; hasSelection?: boolean; onMouseUp: () => void; onAnnotationActivate: (id: string, rect?: DOMRect) => void }) {

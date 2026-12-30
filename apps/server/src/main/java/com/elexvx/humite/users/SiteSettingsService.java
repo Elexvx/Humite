@@ -118,7 +118,7 @@ public class SiteSettingsService implements SiteDefaultLocaleLookup {
                 normalizedLanguage);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Settings save(String username, Settings settings) {
         var actor = users.findByUsername(username).orElseThrow();
         boolean allowed = permissions != null
@@ -133,7 +133,7 @@ public class SiteSettingsService implements SiteDefaultLocaleLookup {
         return clean;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void updateVirtualLibraryEnabled(boolean enabled) {
         var current = current();
         var updated = new Settings(

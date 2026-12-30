@@ -63,7 +63,7 @@ public class CatalogIngestionRepository {
 
     // 每份文件独立提交；一份书解析或入库失败不回滚已处理的其他书籍。
     // Each file commits independently so one ingestion failure does not roll back previously processed books.
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public UpsertResult upsert(UUID rootId, String relativePath, String normalizedPath, BookFormat format,
                                BasicFileAttributes attributes, String quickFingerprint, String fingerprint,
                                Inspection inspection, ExtractedBook metadata, UUID scanId) {
@@ -117,7 +117,7 @@ public class CatalogIngestionRepository {
         return new UpsertResult(true, null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public UUID createUploaded(UUID bookId, UUID actorId, UUID rootId, String relativePath, String normalizedPath,
                                BookFormat format, BasicFileAttributes attributes, String fingerprint, Inspection inspection,
                                ExtractedBook metadata, String metadataSourcesJson, String[] manualOverrides,

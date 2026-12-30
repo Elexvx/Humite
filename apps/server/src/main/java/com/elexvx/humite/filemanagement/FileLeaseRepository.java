@@ -23,7 +23,7 @@ public class FileLeaseRepository {
         return exists("select exists(select 1 from file_leases where book_file_id = ? and lease_type = 'READ' and expires_at > now())", bookFileId);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Lease acquireRead(UUID bookFileId, String holder, Duration ttl) {
         lock(bookFileId);
         dsl.execute("delete from file_leases where expires_at <= now()");
@@ -39,7 +39,7 @@ public class FileLeaseRepository {
         return new Lease(bookFileId, holder);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Optional<Lease> tryAcquireWrite(UUID bookFileId, String holder, Duration ttl) {
         lock(bookFileId);
         dsl.execute("delete from file_leases where expires_at <= now()");

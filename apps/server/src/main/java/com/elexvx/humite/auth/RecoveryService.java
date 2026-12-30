@@ -159,7 +159,7 @@ public class RecoveryService {
                 twoFactorCrypto != null && twoFactorCrypto.configured());
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
+    @Transactional(noRollbackFor = ApiException.class, rollbackFor = Exception.class)
     public void resetWithTwoFactor(String username, String code, boolean recovery, String newPassword) {
         if (twoFactorCrypto == null || !twoFactorCrypto.configured() || twoFactor == null) {
             throw ApiException.localizedConflict("TWO_FACTOR_UNCONFIGURED", "error.two_factor.unconfigured");
@@ -322,7 +322,7 @@ public class RecoveryService {
 
     // 消费令牌与更新身份处于同一事务；密码或绑定邮箱变化会使旧重置链接失效。
     // Token consumption and identity updates share a transaction; changed passwords or bound email invalidate old reset links.
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void consume(String token, String purpose, String newPassword) {
         String digest = hash(token);
         var candidate = db.fetchOptional("select user_id from recovery_tokens where token_hash=?", digest)

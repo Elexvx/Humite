@@ -44,7 +44,7 @@ public class DisplayCatalogService {
         return display.contains(bookId);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public DisplayCatalogRepository.DisplayBook add(UUID bookId, long revision, Principal principal) {
         HumiteUser actor = actor(principal);
         if (!books.exists(bookId)) throw ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.display_catalog.book_must_exist");
@@ -53,7 +53,7 @@ public class DisplayCatalogService {
         return result;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public boolean remove(UUID bookId, long revision, Principal principal) {
         HumiteUser actor = actor(principal);
         boolean removed = display.remove(bookId, revision);
@@ -61,7 +61,7 @@ public class DisplayCatalogService {
         return removed;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public DisplayCatalogRepository.DisplayBookPage reorder(List<UUID> bookIds, long revision, Principal principal) {
         HumiteUser actor = actor(principal);
         var result = display.reorder(bookIds, revision);
@@ -69,13 +69,13 @@ public class DisplayCatalogService {
         return result;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public DisplayCatalogRepository.DisplayBook publish(UUID bookId, UUID actorId) {
         books.findPreferredFile(bookId).orElseThrow(() -> ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.display_catalog.publish_available_required"));
         return display.publish(bookId, actorId);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void setVisibility(UUID bookId, boolean visible, Principal principal) {
         HumiteUser actor = actor(principal);
         if (!books.exists(bookId)) throw ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found");

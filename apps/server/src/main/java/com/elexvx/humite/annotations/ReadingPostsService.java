@@ -143,7 +143,7 @@ public class ReadingPostsService {
         return decorate(post, title, coverUrl, true);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Post create(
             Kind kind,
             UUID sourceId,
@@ -162,7 +162,7 @@ public class ReadingPostsService {
         return decorate(saved, sourceTitle, coverUrl, true);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Post update(
             Kind kind,
             UUID id,
@@ -198,6 +198,21 @@ public class ReadingPostsService {
                         visibility == null ? ReviewVisibility.PRIVATE : visibility)
                 .orElseThrow(() -> ApiException.localizedConflict("REVISION_CONFLICT", "error.posts.revision_conflict"));
         return decorate(article(saved), label, coverUrl, true);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(Kind kind, UUID id, Principal principal) {
+        var user = actor(principal);
+        if (kind == Kind.BOOK) {
+            books.delete(id, principal);
+            return;
+        }
+        if (kind != Kind.ARTICLE) {
+            throw ApiException.localizedBadRequest("POST_KIND_INVALID", "error.posts.kind_invalid");
+        }
+        if (!articles.delete(id, user.id())) {
+            throw missing();
+        }
     }
 
     private String singleSourceCoverUrl(Kind kind, UUID id, Principal principal) {

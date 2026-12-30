@@ -63,24 +63,24 @@ public class MetadataEditingService {
         this(metadata, display, filenames, null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void update(UUID bookId, BookMetadataRepository.MetadataPatch patch, Boolean publiclyVisible, Principal principal) {
         update(bookId, patch, publiclyVisible, null, null, principal);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void update(UUID bookId, BookMetadataRepository.MetadataPatch patch, Boolean publiclyVisible,
                        KnowledgeDraft knowledgeDraft, Principal principal) {
         update(bookId, patch, publiclyVisible, knowledgeDraft, null, principal);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void update(UUID bookId, BookMetadataRepository.MetadataPatch patch, Boolean publiclyVisible,
                        KnowledgeDraft knowledgeDraft, List<String> knowledgeTerms, Principal principal) {
         update(bookId, patch, publiclyVisible, knowledgeDraft, knowledgeTerms, principal, false);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void update(UUID bookId, BookMetadataRepository.MetadataPatch patch, Boolean publiclyVisible,
                        KnowledgeDraft knowledgeDraft, List<String> knowledgeTerms, Principal principal,
                        boolean skipRenameOnConflict) {

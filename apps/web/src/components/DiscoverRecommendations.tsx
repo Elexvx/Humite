@@ -44,7 +44,9 @@ export function formatRecommendationShelfMeta(
   t: (
     key:
       | "catalog.discover.recommendations.shelfMeta"
+      | "catalog.discover.recommendations.shelfMetaBooksOnlyOne"
       | "catalog.discover.recommendations.shelfMetaBooksOnly"
+      | "catalog.discover.recommendations.shelfMetaArticlesOnlyOne"
       | "catalog.discover.recommendations.shelfMetaArticlesOnly",
     params?: Record<string, string | number>,
   ) => string,
@@ -56,13 +58,19 @@ export function formatRecommendationShelfMeta(
     });
   }
   if (shelf.bookCount > 0) {
-    return t("catalog.discover.recommendations.shelfMetaBooksOnly", {
-      books: shelf.bookCount,
-    });
+    return t(
+      shelf.bookCount === 1
+        ? "catalog.discover.recommendations.shelfMetaBooksOnlyOne"
+        : "catalog.discover.recommendations.shelfMetaBooksOnly",
+      { books: shelf.bookCount },
+    );
   }
-  return t("catalog.discover.recommendations.shelfMetaArticlesOnly", {
-    articles: shelf.articleCount,
-  });
+  return t(
+    shelf.articleCount === 1
+      ? "catalog.discover.recommendations.shelfMetaArticlesOnlyOne"
+      : "catalog.discover.recommendations.shelfMetaArticlesOnly",
+    { articles: shelf.articleCount },
+  );
 }
 
 function toBrowseBook(item: RecommendationItem): BrowseBook {

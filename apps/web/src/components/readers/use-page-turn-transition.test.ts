@@ -3,11 +3,32 @@
 import { describe, expect, it } from "vitest";
 import { tokens } from "../../theme/tokens";
 import {
+  desktopPageTurnKeyframes,
   pageCurlShadeKeyframes,
   pageTurnKeyframes,
   pageTurnShadeKeyframes,
   resolvePageSurfaceBackground,
 } from "./use-page-turn-transition";
+
+describe("desktopPageTurnKeyframes", () => {
+  it("slides and fades gently horizontally without 3D folding", () => {
+    const exitNext = desktopPageTurnKeyframes("NEXT", "EXIT");
+    const enterNext = desktopPageTurnKeyframes("NEXT", "ENTER");
+    const exitPrev = desktopPageTurnKeyframes("PREVIOUS", "EXIT");
+    const enterPrev = desktopPageTurnKeyframes("PREVIOUS", "ENTER");
+
+    expect(exitNext).toEqual([
+      { transform: "translateX(0px)", opacity: 1 },
+      { transform: "translateX(-28px)", opacity: 0 },
+    ]);
+    expect(enterNext).toEqual([
+      { transform: "translateX(28px)", opacity: 0 },
+      { transform: "translateX(0px)", opacity: 1 },
+    ]);
+    expect(exitPrev[1]).toEqual({ transform: "translateX(28px)", opacity: 0 });
+    expect(enterPrev[0]).toEqual({ transform: "translateX(-28px)", opacity: 0 });
+  });
+});
 
 describe("pageTurnKeyframes", () => {
   it("folds the current page to a narrow paper edge and opens the next page from the other spine", () => {

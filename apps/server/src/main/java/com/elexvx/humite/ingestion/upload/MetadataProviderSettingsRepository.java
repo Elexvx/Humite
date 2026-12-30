@@ -25,7 +25,7 @@ public class MetadataProviderSettingsRepository {
         return Map.copyOf(result);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void save(List<ProviderSetting> settings, UUID actorId) {
         for (ProviderSetting setting : settings) {
             dsl.execute("""

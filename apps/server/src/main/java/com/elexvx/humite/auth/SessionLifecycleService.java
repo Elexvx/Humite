@@ -33,7 +33,7 @@ public class SessionLifecycleService implements SessionRevocationPort {
     public int maxMinutes() {
         return db.fetchOne("select session_max_minutes from security_settings where id=1").get(0,Integer.class);
     }
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public int savePolicy(String username, int minutes) {
         var actor=users.findByUsername(username).orElseThrow();
         boolean allowed = permissions != null
@@ -83,7 +83,7 @@ public class SessionLifecycleService implements SessionRevocationPort {
     }
     // 仅为现存会话设置短暂保存窗口，不撤销之后新建的登录会话。
     // Existing sessions get a short save window; a later login is never revoked.
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void requestRevocation(String username) {
         db.execute("insert into session_revocation(session_primary_id,revoke_at) select primary_id,? from spring_session where principal_name=? on conflict(session_primary_id) do nothing",System.currentTimeMillis()+30_000,username);
     }

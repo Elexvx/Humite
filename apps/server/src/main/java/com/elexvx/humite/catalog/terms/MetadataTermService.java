@@ -58,7 +58,7 @@ public class MetadataTermService {
         return repository.search(kind, query.strip(), limit);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public MetadataTerm create(MetadataTermKind kind, TermInput input, Principal principal) {
         requireManager(principal);
         UUID actorId = actorId(principal);
@@ -68,7 +68,7 @@ public class MetadataTermService {
     }
 
     /** Creates or reuses terms in input order under one database transaction. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public List<MetadataTerm> ensure(MetadataTermKind kind, List<TermInput> inputs, Principal principal) {
         requireManager(principal);
         UUID actorId = actorId(principal);
@@ -81,7 +81,7 @@ public class MetadataTermService {
         return List.copyOf(result);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void saveBookKnowledgeTerms(UUID bookId, List<String> values, Principal principal) {
         permissions.require(principal, "library.edit");
         if (values == null) return;
@@ -89,7 +89,7 @@ public class MetadataTermService {
     }
 
     /** Upload commit calls this inside its existing ingestion transaction after it authorized the upload owner. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void saveUploadedBookKnowledgeTerms(UUID bookId, List<String> values) {
         if (values != null) repository.replaceBookKnowledgeTerms(bookId, knowledgeTerms(values));
     }
@@ -109,7 +109,7 @@ public class MetadataTermService {
     }
 
     /** Adds evidence-backed graph names to the shared dictionary without manufacturing evidence or manual links. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void registerKnowledgePoints(List<KnowledgePoint> points) {
         if (points == null) return;
         for (KnowledgePoint point : points) {
@@ -121,7 +121,7 @@ public class MetadataTermService {
     }
 
     /** Ensures each value already written to the legacy comma-separated language field is searchable. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void ensureLanguages(String serialized) {
         for (String raw : MetadataTermText.splitLanguages(serialized)) {
             MetadataTermText.LanguageValue language;
@@ -132,17 +132,17 @@ public class MetadataTermService {
     }
 
     /** Returns the existing catalog spelling, inserting a reusable term when this metadata edit introduces it. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public String canonicalSeries(String raw) {
         return resolveCanonicalSeries(raw);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public List<String> canonicalTags(List<String> raw) {
         return resolveCanonicalTags(raw);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BookMetadataRepository.MetadataPatch canonicalizeMetadataTerms(BookMetadataRepository.MetadataPatch patch) {
         Set<String> fields = patch.manualFields() == null ? Set.of()
                 : new HashSet<>(Arrays.asList(patch.manualFields()));

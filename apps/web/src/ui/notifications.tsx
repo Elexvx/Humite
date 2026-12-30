@@ -10,7 +10,7 @@ const NoticeContext = createContext<NoticeApi | null>(null);
 export function useFeedback() { return useContext(NoticeContext); }
 
 export function FeedbackProvider({ children }: PropsWithChildren) {
-  const [api, holder] = notification.useNotification({ placement: "topRight" });
+  const [api, holder] = notification.useNotification({ placement: "top" });
   const notificationHolder = isVitestEnv
     ? <ConfigProvider theme={{ token: { motion: false } }}>{holder}</ConfigProvider>
     : holder;

@@ -89,7 +89,7 @@ export function CatalogFilters({ actions, filter, sort, extraTools, extraFilterC
     alignItems: "center", flexWrap: "wrap", gap: `${tokens.spacing[3]}px`,
   }}>
     {actions && <Stack direction="row" sx={{ width: { xs: "100%", sm: "auto" }, gap: `${tokens.spacing[3]}px`, "& > button": { flex: { xs: 1, sm: "0 0 auto" } } }}>{actions}</Stack>}
-    {controls.map((control) => <FormControl key={control.label} sx={{ minWidth: 0, width: tokens.spacing[20] * 2, flex: { xs: "1 1 0", sm: "0 0 auto" } }}>
+    {controls.map((control) => <FormControl key={control.label} sx={{ minWidth: { xs: 0, sm: tokens.spacing[20] * 2 }, width: "auto", flex: { xs: "1 1 0", sm: "0 0 auto" } }}>
       <Select label={control.label} value={control.value} onChange={(event: { target: { value: string } }) => control.onChange(event.target.value)}>
         {control.options.map(option => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}
       </Select>

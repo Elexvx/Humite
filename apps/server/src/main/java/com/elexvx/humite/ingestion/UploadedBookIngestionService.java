@@ -46,7 +46,7 @@ public class UploadedBookIngestionService {
         this(catalog, knowledge, null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public UUID createUploaded(UUID bookId, UUID actorId, UUID rootId, String relativePath, String normalizedPath,
                                BookFormat format, BasicFileAttributes attributes, String fingerprint,
                                Inspection inspection, ExtractedBook metadata, String metadataSourcesJson,
@@ -56,7 +56,7 @@ public class UploadedBookIngestionService {
                 inspection, metadata, metadataSourcesJson, manualOverrides, coverAsset, knowledgeDraft, null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public UUID createUploaded(UUID bookId, UUID actorId, UUID rootId, String relativePath, String normalizedPath,
                                BookFormat format, BasicFileAttributes attributes, String fingerprint,
                                Inspection inspection, ExtractedBook metadata, String metadataSourcesJson,

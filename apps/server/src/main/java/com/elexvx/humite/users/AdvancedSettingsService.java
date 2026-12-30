@@ -133,7 +133,7 @@ public class AdvancedSettingsService {
         return current().updatesManifestUrl();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Settings save(String username, Settings input) {
         var actor = users.findByUsername(username).orElseThrow();
         boolean allowed = permissions != null

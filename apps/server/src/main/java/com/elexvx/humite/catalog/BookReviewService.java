@@ -40,7 +40,7 @@ public class BookReviewService {
         return review;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BookReviewRepository.BookReview create(UUID bookId, String title, String markdown,
                                                   ReviewVisibility visibility, Principal principal) {
         var user = actor(principal);
@@ -50,7 +50,7 @@ public class BookReviewService {
                 visibility == null ? ReviewVisibility.PRIVATE : visibility);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BookReviewRepository.BookReview update(UUID id, String title, String markdown,
                                                   ReviewVisibility visibility, long revision, Principal principal) {
         var user = actor(principal);
@@ -60,6 +60,14 @@ public class BookReviewService {
         if (updated.isPresent()) return updated.get();
         if (!reviews.ownedBy(id, user.id())) throw notFound();
         throw ApiException.localizedConflict("REVISION_CONFLICT", "error.review.revision_conflict");
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(UUID id, Principal principal) {
+        var user = actor(principal);
+        if (!reviews.delete(id, user.id())) {
+            throw notFound();
+        }
     }
 
     private void requireBook(UUID bookId) {

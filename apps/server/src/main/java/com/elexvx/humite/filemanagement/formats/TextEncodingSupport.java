@@ -1,6 +1,7 @@
 package com.elexvx.humite.filemanagement.formats;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -48,11 +49,13 @@ public final class TextEncodingSupport {
     }
 
     public static String readString(Path path) throws IOException {
-        long size = Files.size(path);
-        if (size > MAX_TXT_BYTES) {
+        byte[] bytes;
+        try (InputStream input = Files.newInputStream(path)) {
+            bytes = input.readNBytes((int) MAX_TXT_BYTES + 1);
+        }
+        if (bytes.length > MAX_TXT_BYTES) {
             throw new IOException("TXT file exceeds safety size limit");
         }
-        byte[] bytes = Files.readAllBytes(path);
         if (bytes.length >= 2) {
             if ((bytes[0] & 0xFF) == 0xFE && (bytes[1] & 0xFF) == 0xFF) {
                 return new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_16BE);

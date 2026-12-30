@@ -88,7 +88,7 @@ public class TwoFactorService {
         return new Policy(enabled, crypto.configured(), revision);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Policy savePolicy(boolean enabled, long revision, Principal principal) {
         var actor = permissions.actor(principal);
         if (!permissions.snapshot(principal).grants().contains("settings.security.edit")) {
@@ -115,7 +115,7 @@ public class TwoFactorService {
                 : row.get("login_two_factor_revision", Long.class);
         return new Policy(enabled, crypto.configured(), revision);
     }
-    @Transactional public Policy saveLoginPolicy(boolean enabled, Long revision, Principal principal) {
+    @Transactional(rollbackFor = Exception.class) public Policy saveLoginPolicy(boolean enabled, Long revision, Principal principal) {
         var actor = permissions.actor(principal);
         if (!permissions.snapshot(principal).grants().contains("settings.security.edit")) {
             throw ApiException.localizedForbidden("OWNER_REQUIRED", "error.login_two_factor.owner_required");
@@ -313,7 +313,7 @@ public class TwoFactorService {
         return new BindingResult(version, new Bound(List.copyOf(codes)));
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
+    @Transactional(noRollbackFor = ApiException.class, rollbackFor = Exception.class)
     public Enrollment begin(String password, Principal principal) {
         var actor = actor(principal);
         requireConfigured();
@@ -326,7 +326,7 @@ public class TwoFactorService {
         return createPendingEnrollment(actor);
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
+    @Transactional(noRollbackFor = ApiException.class, rollbackFor = Exception.class)
     public Bound confirm(UUID enrollmentId, String code, Principal principal, HttpSession session) {
         var actor = actor(principal);
         requireConfigured();
@@ -340,7 +340,7 @@ public class TwoFactorService {
         return result.bound();
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
+    @Transactional(noRollbackFor = ApiException.class, rollbackFor = Exception.class)
     public Status verify(String code, boolean recovery, Principal principal, HttpSession session) {
         var actor = vaultActor(principal);
         var policy = available();
@@ -351,7 +351,7 @@ public class TwoFactorService {
         audit(actor.id(), recovery ? "TWO_FACTOR_RECOVERY" : "TWO_FACTOR_VERIFY", "SUCCEEDED");
         return status(principal, session);
     }
-    @Transactional(noRollbackFor=ApiException.class)
+    @Transactional(noRollbackFor=ApiException.class, rollbackFor = Exception.class)
     public void verifyForLogin(UUID userId, String code, boolean recovery) {
         requireConfigured();
         var row = db.fetchOne("select * from two_factor_credentials where user_id=? for update", userId);
@@ -362,7 +362,7 @@ public class TwoFactorService {
         validate(row, userId, code, recovery);
         audit(userId, recovery ? "TWO_FACTOR_RECOVERY" : "TWO_FACTOR_VERIFY", "SUCCEEDED");
     }
-    @Transactional(noRollbackFor=ApiException.class)
+    @Transactional(noRollbackFor=ApiException.class, rollbackFor = Exception.class)
     public Enrollment beginForPendingLogin(HumiteUser actor) {
         requireConfigured();
         var row = lockCredential(actor.id());
@@ -371,7 +371,7 @@ public class TwoFactorService {
         }
         return createPendingEnrollment(actor);
     }
-    @Transactional(noRollbackFor=ApiException.class)
+    @Transactional(noRollbackFor=ApiException.class, rollbackFor = Exception.class)
     public Bound confirmForPendingLogin(UUID enrollmentId, String code, HumiteUser actor) {
         requireConfigured();
         var row = lockCredential(actor.id());
@@ -381,7 +381,7 @@ public class TwoFactorService {
         }
         return completePendingEnrollment(row, enrollmentId, code, actor).bound();
     }
-    @Transactional(noRollbackFor=ApiException.class)
+    @Transactional(noRollbackFor=ApiException.class, rollbackFor = Exception.class)
     void verifyForPasswordReset(UUID userId, String code, boolean recovery, Runnable afterVerified) {
         requireConfigured();
         var row = db.fetchOne("select * from two_factor_credentials where user_id=? for update", userId);
@@ -458,7 +458,7 @@ public class TwoFactorService {
         db.execute("update two_factor_credentials set attempts=0 where user_id=?", user);
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
+    @Transactional(noRollbackFor = ApiException.class, rollbackFor = Exception.class)
     public void reset(String password, String code, boolean recovery, Principal principal, HttpSession session) {
         var actor = actor(principal);
         requireConfigured();

@@ -14,7 +14,7 @@ public class BookCoverRepository {
     private final DSLContext dsl;
     public BookCoverRepository(DSLContext dsl) { this.dsl = dsl; }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public UUID activate(UUID bookId, UUID rootId, String relativePath, String fingerprint, int width, int height, UUID actorId) {
         var currentRecord = dsl.fetchOne("select cover_asset_id from books where id = ?", bookId);
         UUID current = currentRecord == null ? null : currentRecord.get(0, UUID.class);
@@ -37,7 +37,7 @@ public class BookCoverRepository {
         return id;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void reset(UUID bookId) {
         var currentRecord = dsl.fetchOne("select cover_asset_id from books where id = ?", bookId);
         UUID current = currentRecord == null ? null : currentRecord.get(0, UUID.class);
@@ -64,7 +64,7 @@ public class BookCoverRepository {
 
     // 清理时锁定记录防止重新启用，避免删除当前正在使用的封面。
     /** Lock against reactivation so a queued cleanup cannot delete a current cover. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public boolean purgeExpired(ExpiredCoverAsset asset, Runnable removeFile) {
         var eligible = dsl.fetchOne("""
                 select id from book_cover_assets a

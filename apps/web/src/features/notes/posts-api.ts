@@ -47,5 +47,6 @@ export const readingPosts = {
   update: (post: ReadingPost, draft: PostDraft) => request<ReadingPost>(`/reading-posts/${post.kind}/${encodeURIComponent(post.id)}`, {
     method: "PUT", body: JSON.stringify({ title: draft.title, markdown: draft.markdown, visibility: draft.visibility, revision: post.revision }),
   }),
+  remove: (post: Pick<ReadingPost, "kind" | "id">) => request<void>(`/reading-posts/${post.kind}/${encodeURIComponent(post.id)}`, { method: "DELETE" }),
 };
 export const postHref = (post: Pick<ReadingPost, "kind" | "id">) => `/annotations/posts/${post.kind.toLowerCase()}/${post.id}`;

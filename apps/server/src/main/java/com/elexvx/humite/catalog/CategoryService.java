@@ -56,25 +56,25 @@ public class CategoryService {
         return categories.books(id, query, format, sort, cursor, limit, actor == null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CategoryRepository.CategoryDetail create(String name, String description, Principal principal) {
         HumiteUser actor = manager(principal);
         return categories.create(cleanName(name), cleanDescription(description), actor.id());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CategoryRepository.CategoryDetail update(UUID id, String name, String description, Principal principal) {
         manager(principal);
         return categories.update(id, cleanName(name), cleanDescription(description));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(UUID id, Principal principal) {
         manager(principal);
         categories.delete(id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CategoryRepository.CategoryList reorder(List<UUID> ids, Principal principal) {
         manager(principal);
         return categories.reorder(ids);
@@ -86,7 +86,7 @@ public class CategoryService {
         return categories.assignedToBook(bookId, canOrganize(principal, actor));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CategoryRepository.CategoryList replaceBookCategories(UUID bookId, List<UUID> categoryIds, Principal principal) {
         HumiteUser actor = manager(principal);
         if (!books.exists(bookId)) throw ApiException.localizedNotFound("BOOK_NOT_FOUND", "error.catalog.book_not_found");

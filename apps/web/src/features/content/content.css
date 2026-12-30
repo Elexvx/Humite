@@ -310,6 +310,13 @@
   background: var(--color-primary-soft);
 }
 
+.bk-import-queue-item[data-active="true"] .bk-import-queue-tag-active.ant-tag {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
 .bk-import-queue-item-head {
   display: flex;
   align-items: flex-start;

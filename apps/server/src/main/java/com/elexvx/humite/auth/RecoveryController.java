@@ -8,7 +8,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.security.Principal;
 import java.util.Locale;
-import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
@@ -65,7 +64,8 @@ public class RecoveryController {
         mail.send(input.email(), messages.get("mail.test.subject"), messages.get("mail.test.body"));
     }
     @GetMapping("/auth/recovery-email")
-    Map<String,String> email(Principal p) { return Map.of("email",recovery.email(users.findByUsername(p.getName()).orElseThrow().id())); }
+    RecoveryEmailResponse email(Principal p) { return new RecoveryEmailResponse(recovery.email(users.findByUsername(p.getName()).orElseThrow().id())); }
+    record RecoveryEmailResponse(String email) {}
     @PostMapping("/auth/recovery-email")
     void bind(@Valid @RequestBody BindInput input, Principal p, HttpServletRequest req) {
         limit("bind:"+req.getRemoteAddr()); recovery.bind(users.findByUsername(p.getName()).orElseThrow(),input.email(),input.password());

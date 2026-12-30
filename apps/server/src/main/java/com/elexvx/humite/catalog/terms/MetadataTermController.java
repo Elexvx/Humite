@@ -1,5 +1,6 @@
 package com.elexvx.humite.catalog.terms;
 
+import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
@@ -20,11 +21,11 @@ public class MetadataTermController {
         return new Items(service.search(kind, q, limit, principal));
     }
     @PostMapping
-    MetadataTerm create(@RequestBody Input input, Principal principal) {
+    MetadataTerm create(@Valid @RequestBody Input input, Principal principal) {
         return service.create(input.kind(), new MetadataTermService.TermInput(input.value(), input.label()), principal);
     }
     @PostMapping("/ensure")
-    Items ensure(@RequestBody Batch input, Principal principal) {
+    Items ensure(@Valid @RequestBody Batch input, Principal principal) {
         return new Items(service.ensure(input.kind(), input.items(), principal));
     }
 }

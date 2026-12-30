@@ -109,7 +109,7 @@ public class AiSettingsService implements UploadAiSettingsPort {
         return new AiAvailabilityView(current.enabled(), configuredProvider, enabledProvider);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AiSettingsView update(AiSettingsInput input, String username) {
         HumiteUser actor = users.findByUsername(username)
                 .orElseThrow(() -> ApiException.localizedForbidden("OWNER_REQUIRED", "error.ai.settings.owner_required"));

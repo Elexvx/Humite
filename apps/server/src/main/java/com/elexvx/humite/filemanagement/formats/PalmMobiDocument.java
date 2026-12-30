@@ -2,6 +2,7 @@ package com.elexvx.humite.filemanagement.formats;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.Charset;
@@ -41,11 +42,13 @@ public final class PalmMobiDocument {
     private PalmMobiDocument() {}
 
     public static ParsedMobi parse(Path path, boolean includeText) throws IOException {
-        long size = Files.size(path);
-        if (size < 78 || size > MAX_FILE_BYTES) {
+        byte[] data;
+        try (InputStream input = Files.newInputStream(path)) {
+            data = input.readNBytes(MAX_FILE_BYTES + 1);
+        }
+        if (data.length < 78 || data.length > MAX_FILE_BYTES) {
             return invalid();
         }
-        byte[] data = Files.readAllBytes(path);
         String typeCreator = new String(data, 60, 8, StandardCharsets.US_ASCII);
         boolean mobiType = "BOOKMOBI".equals(typeCreator) || "TEXtREAd".equals(typeCreator);
         if (!mobiType) {

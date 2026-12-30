@@ -103,13 +103,13 @@ public class BookUploadRepository {
         return dsl.fetch(SELECT + " where u.requested_by = ? and (u.status = 'READY_FOR_REVIEW' or (u.status = 'ENRICHING' and u.expires_at > now()) or u.created_at > now() - interval '7 days') order by u.created_at desc", actorId).map(this::map);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void received(UUID id, long bytes, String fingerprint) {
         persistReceived(id, bytes, fingerprint, false);
     }
 
     /** Completes a claimed receive only while it is still the same incomplete session. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public boolean receivedClaimed(UUID id, long bytes, String fingerprint) {
         return persistReceived(id, bytes, fingerprint, true);
     }
@@ -188,7 +188,7 @@ public class BookUploadRepository {
                 """, source.name(), relativePath, id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public UploadEntity beginCommit(UUID id, UUID actorId, String idempotencyKey) {
         var current = findOwned(id, actorId).orElseThrow();
         if (current.status() == BookUploadStatus.SUCCEEDED && idempotencyKey.equals(current.idempotencyKey())) return current;

@@ -1,5 +1,7 @@
 package com.elexvx.humite.ingestion;
 
+
+import jakarta.validation.Valid;
 import com.elexvx.humite.auth.RolePermissionService;
 import com.elexvx.humite.common.ApiException;
 import com.elexvx.humite.filemanagement.ContentStorageService;
@@ -80,14 +82,14 @@ public class LibraryRootController {
 
     @PostMapping("/preview")
     @PreAuthorize("isAuthenticated()")
-    Object preview(@RequestBody Location input, Principal principal) {
+    Object preview(@Valid @RequestBody Location input, Principal principal) {
         if (permissions != null) permissions.require(principal, "settings.roots.edit");
         return withLocationErrorMapping(() -> registration.preview(input.path()));
     }
 
     @PostMapping
     @PreAuthorize("isAuthenticated()")
-    LibraryRoot create(@RequestBody Registration input, Principal principal) {
+    LibraryRoot create(@Valid @RequestBody Registration input, Principal principal) {
         if (permissions != null) permissions.require(principal, "settings.roots.edit");
         return withLocationErrorMapping(() -> registration.create(
                 input.name(), input.path(), input.expectedFingerprint(), input.idempotencyKey()));

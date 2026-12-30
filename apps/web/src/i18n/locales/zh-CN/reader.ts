@@ -97,7 +97,7 @@ const reader = {
     fontPreview: "在正文中预览这款字体",
     fontSize: "字号",
     pageTurnTitle: "翻页效果",
-    pageTurnMobileHint: "仅在移动端模拟纸张翻动",
+    pageTurnMobileHint: "桌面端轻滑过渡，移动端模拟纸张翻动",
     pageTurnDirectHint: "关闭后直接切换页面",
     pageTurnAriaLabel: "启用翻页效果",
     themeSection: "阅读主题",

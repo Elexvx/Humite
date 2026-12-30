@@ -20,7 +20,7 @@ public class ProfileService {
     public ProfileService(UserRepository users, PasswordEncoder passwords, AuditService audit) {
         this.users = users; this.passwords = passwords; this.audit = audit;
     }
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public HumiteUser update(String actor, String username, String displayName, String currentPassword) {
         var user = users.findByUsername(actor).orElseThrow(() -> ApiException.localizedForbidden("AUTH_REQUIRED", "error.security.relogin_required"));
         if (!passwords.matches(currentPassword, user.passwordHash()))

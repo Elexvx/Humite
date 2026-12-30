@@ -64,7 +64,7 @@ public class ArticleCollectionService {
         return new ListResponse(List.copyOf(items));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Detail create(String title, String description, String visibility, Principal principal) {
         var viewer = actor(principal);
         var cleanTitle = validTitle(title);
@@ -81,7 +81,7 @@ public class ArticleCollectionService {
         return detail(row, viewer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Detail update(String id, String title, String description, String visibility, long revision, Principal principal) {
         var viewer = actor(principal);
         var row = editable(id, viewer);
@@ -104,7 +104,7 @@ public class ArticleCollectionService {
         return detailById(row.id(), viewer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(String id, long revision, Principal principal) {
         var viewer = actor(principal);
         var row = editable(id, viewer);
@@ -113,7 +113,7 @@ public class ArticleCollectionService {
         // The FK cascade removes only collection membership rows; article and reading data are independent.
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Detail addArticles(String id, List<UUID> articleIds, long revision, Principal principal) {
         var viewer = actor(principal);
         var row = editable(id, viewer);
@@ -149,7 +149,7 @@ public class ArticleCollectionService {
         return detailById(row.id(), viewer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Detail removeArticle(String id, String articleId, long revision, Principal principal) {
         var viewer = actor(principal);
         var row = editable(id, viewer);
@@ -162,7 +162,7 @@ public class ArticleCollectionService {
         return detailById(row.id(), viewer);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Detail reorder(String id, List<UUID> articleIds, long revision, Principal principal) {
         var viewer = actor(principal);
         var row = editable(id, viewer);

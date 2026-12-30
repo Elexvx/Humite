@@ -3,6 +3,7 @@ package com.elexvx.humite.filemanagement.formats;
 import com.elexvx.humite.filemanagement.FileInspector;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,11 +41,13 @@ public final class FictionBookDocument {
     private FictionBookDocument() {}
 
     public static ParsedFb2 parse(Path path, boolean includeText) throws IOException {
-        long size = Files.size(path);
-        if (size <= 0 || size > MAX_FB2_BYTES) {
+        byte[] bytes;
+        try (InputStream input = Files.newInputStream(path)) {
+            bytes = input.readNBytes((int) MAX_FB2_BYTES + 1);
+        }
+        if (bytes.length == 0 || bytes.length > MAX_FB2_BYTES) {
             throw new IOException("FB2 file size is invalid");
         }
-        byte[] bytes = Files.readAllBytes(path);
         try {
             Document doc = FileInspector.secureXmlFactory().newDocumentBuilder().parse(new ByteArrayInputStream(bytes));
             Element titleInfo = firstElement(doc, "title-info");

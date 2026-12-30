@@ -42,6 +42,10 @@ public class ArticlePostRepository {
                 """, title, markdown, visibility.name(), id, userId, revision).map(this::map);
     }
 
+    public boolean delete(UUID id, UUID userId) {
+        return db.execute("delete from article_posts where id=? and user_id=?", id, userId) > 0;
+    }
+
     private ArticlePost map(Record row) {
         return new ArticlePost(row.get("id", UUID.class), row.get("article_id", UUID.class), row.get("user_id", UUID.class),
                 row.get("author_name", String.class), row.get("title", String.class), row.get("markdown", String.class),

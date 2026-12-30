@@ -56,7 +56,7 @@ export function BookCardPresentation({ book, variant = "book", href, description
         sx={{ width: "100%", aspectRatio: coverAspectRatio, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: `${tokens.radius.lg}px`, overflow: variant === "book" ? "visible" : "hidden", "&:hover": { opacity: 1 } }}
       >
         {variant === "book" ? <BookCover src={book.coverUrl} alt={t("catalog.card.coverAlt", { title: book.title })} title={book.title} sx={{ opacity: available ? 1 : 0.62 }} /> : book.coverUrl && !coverFailed ? (
-          <Box component="img" src={book.coverUrl} alt={t("catalog.card.coverAlt", { title: book.title })} loading="lazy" decoding="async" onError={() => setFailedCoverUrl(book.coverUrl)} sx={{ width: "100%", height: "100%", maxWidth: "100%", maxHeight: "100%", display: "block", objectFit: "cover", borderRadius: `${tokens.radius.lg}px`, bgcolor: "background.paper", boxShadow: tokens.shadow.cover, opacity: available ? 1 : 0.62 }} />
+          <Box component="img" src={book.coverUrl} alt={t("catalog.card.coverAlt", { title: book.title })} loading="lazy" decoding="async" onError={() => setFailedCoverUrl(book.coverUrl)} sx={{ width: "100%", height: "100%", maxWidth: "100%", maxHeight: "100%", display: "block", objectFit: "cover", objectPosition: "center 30%", borderRadius: `${tokens.radius.lg}px`, bgcolor: "background.paper", boxShadow: tokens.shadow.cover, opacity: available ? 1 : 0.62 }} />
         ) : (
           <Box className="bk-catalog-card__placeholder" sx={{ width: "100%", aspectRatio: coverAspectRatio, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: `${tokens.spacing[4]}px`, p: `${tokens.spacing[4]}px`, bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: `${tokens.radius.lg}px`, opacity: available ? 1 : 0.62 }}>
             {variant === "article" ? <DescriptionOutlined /> : <MenuBookRounded />}
@@ -73,7 +73,13 @@ export function BookCardPresentation({ book, variant = "book", href, description
             className="bk-catalog-card__title"
             sx={variant === "article" ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, minHeight: "2lh", overflow: "hidden", overflowWrap: "anywhere" } : undefined}
           >
-            {book.title}
+            {available ? (
+              onOpen ? (
+                <Box component="button" type="button" tabIndex={-1} aria-hidden="true" onClick={onOpen} sx={{ appearance: "none", border: 0, bgcolor: "transparent", p: 0, font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer", width: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: variant === "article" ? "normal" : "nowrap" }}>{book.title}</Box>
+              ) : (
+                <Box component={Link} to={destination} tabIndex={-1} aria-hidden="true" sx={{ color: "inherit", textDecoration: "none", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: variant === "article" ? "normal" : "nowrap", "&:hover": { textDecoration: "underline" } }}>{book.title}</Box>
+              )
+            ) : book.title}
           </Typography>
           <Stack direction="row" className="bk-catalog-card__submeta" sx={{ alignItems: "baseline", gap: `${tokens.spacing[2]}px`, minWidth: 0 }}>
             <Typography variant="body2" color="text.secondary" noWrap title={book.author} className="bk-catalog-card__author" sx={{ minWidth: 0, flex: 1 }}>{book.author}</Typography>

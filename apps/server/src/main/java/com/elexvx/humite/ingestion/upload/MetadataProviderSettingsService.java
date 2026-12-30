@@ -74,7 +74,7 @@ public class MetadataProviderSettingsService {
         return view(stored);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public MetadataProviderSettingsView update(List<ProviderSettingInput> requested, Principal principal) {
         HumiteUser actor = authorize(principal, "settings.metadata.edit");
         if (requested == null || requested.isEmpty() || requested.size() > PROVIDERS.size()) {

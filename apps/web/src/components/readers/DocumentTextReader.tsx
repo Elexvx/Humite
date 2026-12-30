@@ -3,9 +3,11 @@ import { Button } from "@/ui/buttons";
 import { NavigateBeforeRounded, NavigateNextRounded } from "@/ui/icons";
 import { Box, Stack, Typography } from "@/ui/primitives";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
-import type { BookFormat } from "../../domain/types";
+import type { Annotation, BookFormat } from "../../domain/types";
+import { bindAnnotationNoteActivation } from "./annotation-activation";
+import { renderAnnotatedText } from "./renderAnnotatedText";
 import type { TocItem } from "./types";
 import { useI18n } from "../../i18n/I18nContext";
 import { tokens } from "../../theme/tokens";
@@ -15,6 +17,8 @@ interface DocumentTextReaderProps {
   bookTitle: string;
   format: BookFormat;
   guest: boolean;
+  annotations?: Annotation[];
+  onAnnotationActivate?: (id: string, rect?: DOMRect) => void;
   theme: { background: string; foreground: string; muted: string };
   fontSize: number;
   fontFamily: string;
@@ -30,6 +34,8 @@ export function DocumentTextReader({
   bookTitle,
   format,
   guest,
+  annotations = [],
+  onAnnotationActivate,
   theme,
   fontSize,
   fontFamily,
@@ -42,6 +48,28 @@ export function DocumentTextReader({
   const { t } = useI18n();
   const [sectionIndex, setSectionIndex] = useState(0);
   const [comicPageIndex, setComicPageIndex] = useState(0);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+
+  const sectionLocator = `text:section=${sectionIndex + 1}`;
+  const visibleAnnotations = useMemo(
+    () =>
+      annotations.filter(
+        (item) =>
+          item.type !== "BOOKMARK" &&
+          (!item.locator || !item.locator.startsWith("text:section=") || item.locator === sectionLocator),
+      ),
+    [annotations, sectionLocator],
+  );
+
+  useEffect(() => {
+    const container = contentRef.current;
+    if (!container || !onAnnotationActivate) return;
+    return bindAnnotationNoteActivation(
+      container,
+      (id) => visibleAnnotations.find((item) => item.id === id),
+      onAnnotationActivate,
+    );
+  }, [onAnnotationActivate, visibleAnnotations]);
 
   const query = useQuery({
     queryKey: ["book-readable-content", bookId, guest],
@@ -150,6 +178,7 @@ export function DocumentTextReader({
   return (
     <Stack sx={{ height: "100%", bgcolor: theme.background, color: theme.foreground, overflow: "hidden" }}>
       <Box
+        ref={contentRef}
         onMouseUp={onSelect}
         onTouchEnd={onSelect}
         sx={{
@@ -171,7 +200,9 @@ export function DocumentTextReader({
         <Typography variant="overline" sx={{ color: theme.muted, display: "block", mb: 2 }}>
           {bookTitle} · {format}
         </Typography>
-        {chapter?.text}
+        {chapter?.text
+          ? renderAnnotatedText(chapter.text, visibleAnnotations, theme, t("reader.annotations.viewNoteAriaLabel"))
+          : null}
       </Box>
       {totalSections > 1 && (
         <Stack direction="row" sx={{ py: 1.5, px: 3, borderTop: 1, borderColor: "divider", alignItems: "center", justifyContent: "center", gap: 2 }}>

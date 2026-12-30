@@ -60,6 +60,10 @@ public class BookReviewRepository {
                 """, title, markdown, visibility.name(), id, userId, revision).map(this::map);
     }
 
+    public boolean delete(UUID id, UUID userId) {
+        return db.execute("delete from book_reviews where id = ? and user_id = ?", id, userId) > 0;
+    }
+
     public boolean ownedBy(UUID id, UUID userId) {
         var row = db.fetchOne("select exists(select 1 from book_reviews where id = ? and user_id = ?)", id, userId);
         return row != null && Boolean.TRUE.equals(row.get(0, Boolean.class));

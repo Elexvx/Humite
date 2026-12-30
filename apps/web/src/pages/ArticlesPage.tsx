@@ -840,7 +840,7 @@ export function ArticlesPage() {
                               </Tag>
                             )}
                             {item.status === "READY" && (
-                              <Tag color={isActive ? "blue" : "default"}>
+                              <Tag color={isActive ? undefined : "default"} className={isActive ? "bk-import-queue-tag-active" : undefined}>
                                 {isActive ? t("content.articles.capture.statusActive") : t("content.articles.capture.statusReady")}
                               </Tag>
                             )}

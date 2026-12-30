@@ -1,7 +1,7 @@
 openapi: 3.1.1
 info:
   title: Humite API
-  version: 1.0.0
+  version: 1.0.1
   description: 家庭 NAS 电子图书馆的浏览、阅读、用户与受控文件事务 API。
 servers:
   - url: /api/v1
@@ -46,9 +46,9 @@ paths:
                   key: { type: string, description: Base64 编码的 32 字节内容密钥，不持久缓存 }
                   envelope: { type: string }
                   revision: { type: integer, format: int64 }
-        '401': { description: 未登录 }
-        '403': { description: 无权限或当前会话未通过有效的 2FA }
-        '409': { description: 服务器实例密钥不可用，或非空旧库缺少原内容密钥 }
+        '401': { description: 未登录, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '403': { description: 无权限或当前会话未通过有效的 2FA, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: 服务器实例密钥不可用，或非空旧库缺少原内容密钥, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /vault/key/migrate:
     post:
       tags: [Vault]
@@ -66,8 +66,8 @@ paths:
                 revision: { type: integer, format: int64 }
       responses:
         '200': { description: 已迁移或相同密钥幂等重试，返回与 open 相同的 no-store 密钥响应 }
-        '403': { description: 无权限或 2FA 授权已失效 }
-        '409': { description: 原密钥校验失败或配置修订冲突，原数据保留 }
+        '403': { description: 无权限或 2FA 授权已失效, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: 原密钥校验失败或配置修订冲突，原数据保留, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /vault/config:
     get:
       tags: [Vault]
@@ -681,7 +681,7 @@ paths:
       operationId: getRolePermissionPolicy
       responses:
         '200': { description: Owner-only role policy, content: { application/json: { schema: { $ref: '#/components/schemas/RolePermissionPolicy' } } } }
-        '403': { description: Owner required }
+        '403': { description: Owner required, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     put:
       tags: [Auth]
       operationId: updateRolePermissionPolicy
@@ -689,9 +689,9 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RolePermissionPolicy' } } } }
       responses:
         '200': { description: Updated policy, content: { application/json: { schema: { $ref: '#/components/schemas/RolePermissionPolicy' } } } }
-        '400': { description: Invalid or incomplete policy or dependency }
-        '403': { description: Owner required or grant outside role ceiling }
-        '409': { description: Policy revision conflict }
+        '400': { description: Invalid or incomplete policy or dependency, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '403': { description: Owner required or grant outside role ceiling, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: Policy revision conflict, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /role-permissions/definitions:
     get:
       tags: [Auth]
@@ -704,7 +704,7 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/PermissionDefinition' }
-        '403': { description: Owner required }
+        '403': { description: Owner required, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /users/{id}/role:
     patch:
       tags: [Users]
@@ -724,8 +724,8 @@ paths:
                 expectedRole: { $ref: '#/components/schemas/UserRole' }
       responses:
         '200': { description: Updated account, content: { application/json: { schema: { $ref: '#/components/schemas/ManagedUser' } } } }
-        '403': { description: Owner required or immutable owner role }
-        '409': { description: User role changed concurrently }
+        '403': { description: Owner required or immutable owner role, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: User role changed concurrently, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /auth/password:
     put:
       tags: [Auth]
@@ -734,8 +734,8 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ChangePasswordRequest' } } } }
       responses:
         '200': { description: Updated session, content: { application/json: { schema: { $ref: '#/components/schemas/SessionUser' } } } }
-        '400': { description: 'Current password is required or invalid, or the new password fails policy validation' }
-        '409': { description: The credential or account state changed during the request }
+        '400': { description: 'Current password is required or invalid, or the new password fails policy validation', content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '409': { description: The credential or account state changed during the request, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /auth/logout:
     post:
       tags: [Auth]
@@ -977,7 +977,7 @@ paths:
                 - { $ref: '#/components/schemas/ArticleCollectionRevision' }
       responses:
         '200': { description: 更新合集, content: { application/json: { schema: { $ref: '#/components/schemas/ArticleCollectionDetail' } } } }
-        '409': { description: 修订冲突或共享合集包含私有文章 }
+        '409': { description: 修订冲突或共享合集包含私有文章, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     delete:
       tags: [ArticleCollections]
       operationId: deleteArticleCollection
@@ -985,7 +985,7 @@ paths:
       parameters: [{ name: revision, in: query, required: true, schema: { type: integer, format: int64, minimum: 0 } }]
       responses:
         '204': { description: 已删除合集 }
-        '409': { description: 合集已变更 }
+        '409': { description: 合集已变更, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /article-collections/{id}/articles:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
@@ -994,7 +994,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ArticleCollectionMembership' } } } }
       responses:
         '200': { description: 原子加入所选文章, content: { application/json: { schema: { $ref: '#/components/schemas/ArticleCollectionDetail' } } } }
-        '409': { description: 修订冲突、重复文章、超限或文章不可共享 }
+        '409': { description: 修订冲突、重复文章、超限或文章不可共享, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /article-collections/{id}/articles/{articleId}:
     parameters:
       - { $ref: '#/components/parameters/Id' }
@@ -1005,7 +1005,7 @@ paths:
       operationId: removeArticleCollectionArticle
       responses:
         '200': { description: 仅移除合集中的文章关系, content: { application/json: { schema: { $ref: '#/components/schemas/ArticleCollectionDetail' } } } }
-        '409': { description: 合集已变更 }
+        '409': { description: 合集已变更, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /article-collections/{id}/order:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     put:
@@ -1014,7 +1014,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ArticleCollectionMembership' } } } }
       responses:
         '200': { description: 原子保存完整且无重复的文章顺序, content: { application/json: { schema: { $ref: '#/components/schemas/ArticleCollectionDetail' } } } }
-        '409': { description: 修订冲突或排序与当前成员不一致 }
+        '409': { description: 修订冲突或排序与当前成员不一致, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /booklists:
     get:
       tags: [Booklists]
@@ -1323,7 +1323,7 @@ paths:
       description: Current user's three most recently saved available books, newest book added within the server calendar week, and private reading statistics. Article and vault records are excluded.
       responses:
         '200': { description: Private reading overview, content: { application/json: { schema: { $ref: '#/components/schemas/ReadingOverview' } } } }
-        '401': { description: Authentication required }
+        '401': { description: Authentication required, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   /books/{id}/status:
     patch:
       tags: [Catalog]

@@ -102,6 +102,46 @@ describe("reading posts", () => {
     await waitFor(() => expect(readingPosts.create).toHaveBeenCalledWith(expect.objectContaining({ kind: "ARTICLE", sourceId: "article-1", title: "文章读后感" })));
   });
 
+  it("switches source kind from book to article and saves the selected article post", async () => {
+    const user = userEvent.setup();
+    const articleItem = {
+      id: "article-1",
+      title: "功能测试文章",
+      author: "测试作者",
+      source_url: "",
+      published_at: "",
+      visibility: "PRIVATE" as const,
+      tags: "",
+      created_at: "2026-12-31T00:00:00Z",
+      updated_at: "2026-12-31T00:00:00Z",
+    };
+    vi.mocked(articles.list).mockResolvedValue([articleItem]);
+    const articleSaved: ReadingPost = { ...saved, id: "post-article-1", kind: "ARTICLE", sourceId: articleItem.id, sourceTitle: articleItem.title };
+    vi.mocked(readingPosts.create).mockResolvedValue(articleSaved);
+    const onSaved = vi.fn();
+
+    render(<TestProviders><PostEditor initialKind="BOOK" allowKindChange onClose={vi.fn()} onSaved={onSaved} /></TestProviders>);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "关联书籍" })).toBeEnabled());
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "来源" }));
+    fireEvent.click(await screen.findByText("文章"));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "关联文章" })).toBeEnabled());
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "关联文章" }));
+    fireEvent.click(await screen.findByText("功能测试文章"));
+    fireEvent.change(screen.getByRole("textbox", { name: "标题" }), { target: { value: "文章随笔测试" } });
+    const editor = await screen.findByRole("textbox", { name: "随笔正文" });
+    await user.click(editor);
+    await user.type(editor, "测试文章类型的阅读随笔创建与删除。");
+    fireEvent.click(screen.getByRole("button", { name: "保存随笔" }));
+    await waitFor(() => expect(readingPosts.create).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "ARTICLE",
+      sourceId: articleItem.id,
+      title: "文章随笔测试",
+      markdown: expect.stringContaining("测试文章类型的阅读随笔创建与删除。"),
+      visibility: "PRIVATE",
+    })));
+    expect(onSaved).toHaveBeenCalledWith(articleSaved);
+  });
+
   it("keeps an edited draft intact after a revision conflict", async () => {
     const user = userEvent.setup();
     vi.mocked(readingPosts.update).mockRejectedValue(new Error("随笔已在其他页面更新"));

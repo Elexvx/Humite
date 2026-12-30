@@ -1,5 +1,7 @@
 package com.elexvx.humite.vault;
 
+
+import jakarta.validation.Valid;
 import com.elexvx.humite.vault.VaultService.VaultConfigView;
 import com.elexvx.humite.vault.VaultService.VaultObjectView;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,7 +43,7 @@ public class VaultController {
     }
 
     @PostMapping("/key/migrate")
-    public VaultKeyService.Access migrateKey(@RequestBody KeyMigration in, Principal principal) {
+    public VaultKeyService.Access migrateKey(@Valid @RequestBody KeyMigration in, Principal principal) {
         return keys.migrate(in.key(), in.revision(), principal);
     }
 
@@ -51,7 +53,7 @@ public class VaultController {
     }
 
     @PutMapping("/config")
-    public ResponseEntity<Void> updateConfig(@RequestBody Config in, Principal principal) {
+    public ResponseEntity<Void> updateConfig(@Valid @RequestBody Config in, Principal principal) {
         service.updateConfig(in.envelope(), in.revision(), principal);
         return ResponseEntity.noContent().build();
     }
@@ -64,7 +66,7 @@ public class VaultController {
     @PostMapping("/objects/{id}")
     public ResponseEntity<Void> createObject(
             @PathVariable UUID id,
-            @RequestBody Create in,
+            @Valid @RequestBody Create in,
             Principal principal) {
         service.createObject(id, in.manifest(), in.state(), in.chunkCount(), principal);
         return ResponseEntity.noContent().build();
@@ -94,7 +96,7 @@ public class VaultController {
     @PutMapping("/objects/{id}/state")
     public ResponseEntity<Void> updateState(
             @PathVariable UUID id,
-            @RequestBody State in,
+            @Valid @RequestBody State in,
             Principal principal) {
         service.updateState(id, in.state(), principal);
         return ResponseEntity.noContent().build();

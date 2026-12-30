@@ -42,7 +42,7 @@ public class ReaderFontRepository {
         return dsl.fetch(query).map(this::map);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ReaderFont create(UUID id, String displayName, String familyName, String kind, String format,
                               String mimeType, long sizeBytes, String fingerprint, String stagingPath,
                               String licenseNote, UUID actorId) {
@@ -55,7 +55,7 @@ public class ReaderFontRepository {
         return findById(id).orElseThrow();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void received(UUID id, long sizeBytes, String fingerprint, String contentPath, String familyName) {
         dsl.execute("""
                 update reader_fonts set size_bytes = ?, fingerprint = ?, content_path = ?, staging_path = null,
@@ -63,13 +63,13 @@ public class ReaderFontRepository {
                 """, sizeBytes, fingerprint, contentPath, familyName, id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ReaderFont setStatus(UUID id, String status) {
         dsl.execute("update reader_fonts set status = ?, updated_at = now() where id = ?", status, id);
         return findById(id).orElseThrow();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(UUID id) {
         dsl.execute("delete from reader_fonts where id = ? and status = 'DISABLED' and content_path is null", id);
     }

@@ -40,7 +40,7 @@ public class BookStatusService {
                 .orElse(new BookUserState(false, false));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BookStatusResponse updateStatus(UUID bookId, BookStatusRequest input, Principal principal) {
         permissions.require(principal, "library.view");
         UUID userId = permissions.actor(principal).id();

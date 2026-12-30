@@ -1160,7 +1160,7 @@ function PdfReadingBlockView({ source, block, index, pageNumber, sourceStart, fo
     return (
       <Box component="p" data-pdf-source-page={pageNumber} sx={{ m: 0, mb: `${tokens.spacing[4]}px`, display: "flex", alignItems: "baseline", color: "inherit", fontFamily: "inherit", fontSize: "inherit", lineHeight: tokens.typography.lineHeight.body, textAlign: "left" }}>
         <Box component="span" data-pdf-source-page={pageNumber} data-pdf-source-marker={sourceStart ? "" : undefined} sx={{ minWidth: 0 }}>{block.text}</Box>
-        <Box component="span" aria-hidden sx={{ minWidth: tokens.spacing[6], flex: 1, borderBottom: 1, borderColor: "currentColor", borderStyle: "dotted", opacity: 0.38 }} />
+        <Box component="span" aria-hidden sx={{ minWidth: tokens.spacing[6], flex: 1, mx: `${tokens.spacing[2]}px`, borderBottom: 1, borderColor: "currentColor", borderStyle: "dotted", opacity: 0.38 }} />
         <Box component="span" sx={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{block.pageLabel}</Box>
       </Box>
     );

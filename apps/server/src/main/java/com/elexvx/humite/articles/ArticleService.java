@@ -1165,7 +1165,7 @@ public class ArticleService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(UUID id, Principal principal) {
         manager(principal);
         requireAccessible(id, principal);
@@ -1179,7 +1179,7 @@ public class ArticleService {
         return row == null ? Map.of("state", "{}", "revision", 0) : row.intoMap();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void reading(UUID id, String state, long revision, Principal principal) {
         get(id, principal);
         if (state == null || state.length() > 1_000_000) {

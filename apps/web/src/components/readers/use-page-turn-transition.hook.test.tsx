@@ -50,10 +50,17 @@ describe("usePageTurnTransition", () => {
     expect(result.current.turning).toBe(false);
   });
 
-  it("changes pages immediately outside the mobile viewport", async () => {
+  it("uses a lightweight slide and fade transition outside the mobile viewport", async () => {
     const target = document.createElement("div");
-    const animate = vi.fn();
-    Object.defineProperty(target, "animate", { configurable: true, value: animate });
+    const animations: Array<{ cancel: ReturnType<typeof vi.fn> }> = [];
+    Object.defineProperty(target, "animate", {
+      configurable: true,
+      value: vi.fn(() => {
+        const animation = { finished: Promise.resolve(), cancel: vi.fn() };
+        animations.push(animation);
+        return animation;
+      }),
+    });
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       matches: false,
       media: query,
@@ -64,6 +71,8 @@ describe("usePageTurnTransition", () => {
       removeEventListener: vi.fn(),
       dispatchEvent: vi.fn(),
     }));
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
     const changePage = vi.fn();
     const { result } = renderHook(() => usePageTurnTransition({ current: target }));
 
@@ -73,7 +82,8 @@ describe("usePageTurnTransition", () => {
 
     expect(window.matchMedia).toHaveBeenCalledWith(PAGE_TURN_MOBILE_QUERY);
     expect(changePage).toHaveBeenCalledOnce();
-    expect(animate).not.toHaveBeenCalled();
+    expect(target.animate).toHaveBeenCalledTimes(2);
+    expect(animations.every((animation) => animation.cancel.mock.calls.length === 1)).toBe(true);
     expect(result.current.turning).toBe(false);
   });
 

@@ -73,7 +73,7 @@ public class VaultService {
         return new VaultConfigView(envelope == null ? "" : envelope, revision == null ? 0L : revision);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void updateConfig(String envelope, long revision, Principal principal) {
         if (envelope == null || envelope.length() > MAX_ENVELOPE_LENGTH) {
             throw ApiException.localizedBadRequest("ENVELOPE_SIZE", "error.vault.envelope_invalid");
@@ -117,7 +117,7 @@ public class VaultService {
         return findOwnedObject(id, owner);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void createObject(UUID id, String manifest, String state, int chunkCount, Principal principal) {
         if (chunkCount < 1
                 || chunkCount > MAX_CHUNK_COUNT
@@ -147,7 +147,7 @@ public class VaultService {
                 chunkCount);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void uploadChunk(UUID id, int index, InputStream input, Principal principal) {
         UUID owner = requireUserId(principal);
         VaultObjectView object = findOwnedObject(id, owner);
@@ -200,7 +200,7 @@ public class VaultService {
 
     // 阅读状态与普通书籍、文章一致，最后提交生效；密钥信封仍独立执行版本校验。
     // Reading state is last-write-wins; the independent key-envelope revision guard stays intact.
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void updateState(UUID id, String state, Principal principal) {
         if (state == null || state.length() > MAX_STATE_LENGTH) {
             throw ApiException.localizedBadRequest("STATE_SIZE", "error.vault.state_too_large");
@@ -216,7 +216,7 @@ public class VaultService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteObject(UUID id, Principal principal) {
         UUID owner = requireUserId(principal);
         findOwnedObject(id, owner);

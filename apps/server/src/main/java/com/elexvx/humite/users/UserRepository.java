@@ -110,7 +110,7 @@ public class UserRepository implements AuthenticatedLocaleLookup {
                 .map(this::map);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public HumiteUser create(String username, String displayName, String hash, UserRole role, boolean mustChangePassword) {
         if (role == UserRole.GUEST) {
             throw ApiException.localizedBadRequest("INVALID_USER_ROLE", "error.user.guest_role_not_assignable");
@@ -123,7 +123,7 @@ public class UserRepository implements AuthenticatedLocaleLookup {
         return findById(id).orElseThrow();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Optional<HumiteUser> createOwnerIfEmpty(String username, String displayName, String hash) {
         // 事务级锁把“检查空库”和“创建站点所有者”串行化，避免并发初始化。
         // A transaction-scoped lock serializes the empty-user check and owner creation across concurrent setup requests.
@@ -146,7 +146,7 @@ public class UserRepository implements AuthenticatedLocaleLookup {
         return dsl.execute(UPDATE_PASSWORD + "and password_hash = ? and status = 'ACTIVE'", hash, id, expectedHash) == 1;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public HumiteUser setTemporaryPassword(UUID id, String hash) {
         var user = findById(id).orElseThrow();
         dsl.execute("""
@@ -162,7 +162,7 @@ public class UserRepository implements AuthenticatedLocaleLookup {
         dsl.execute("delete from spring_session where principal_name = ?", user.username());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public HumiteUser toggleStatus(UUID id) {
         var current = findById(id).orElseThrow();
         var next = current.status() == UserStatus.ACTIVE ? UserStatus.DISABLED : UserStatus.ACTIVE;
@@ -186,7 +186,7 @@ public class UserRepository implements AuthenticatedLocaleLookup {
         return findById(id).orElseThrow();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteUser(UUID targetId, UUID replacementOwnerId, String targetUsername) {
         dsl.execute("delete from spring_session where principal_name = ?", targetUsername);
         boolean transferArticles = replacementOwnerId != null && !replacementOwnerId.equals(targetId);

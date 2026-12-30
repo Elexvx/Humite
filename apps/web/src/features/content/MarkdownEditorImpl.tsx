@@ -276,8 +276,17 @@ export default function MarkdownEditorImpl({ value, onChange, label, mode, disab
     onTransaction: ({ transaction }) => {
       if (pendingBookmark.current && transaction.docChanged) pendingBookmark.current = mapMarkdownSelectionBookmark(pendingBookmark.current, transaction.mapping);
     },
-    onUpdate: ({ editor: current }) => {
-      if (!initialized.current) return;
+    onUpdate: ({ editor: current, transaction }) => {
+      if (!transaction.docChanged || current.isDestroyed || !current.markdown) return;
+      const markdown = current.getMarkdown();
+      if (markdown === lastSynced.current) return;
+      lastSynced.current = markdown;
+      publishedValues.current.push(markdown);
+      if (publishedValues.current.length > 64) publishedValues.current.shift();
+      onChangeRef.current(markdown);
+    },
+    onBlur: ({ editor: current }) => {
+      if (!initialized.current || current.isDestroyed || !current.markdown) return;
       const markdown = current.getMarkdown();
       if (markdown === lastSynced.current) return;
       lastSynced.current = markdown;

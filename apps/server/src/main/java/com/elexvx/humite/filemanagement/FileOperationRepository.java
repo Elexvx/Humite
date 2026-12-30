@@ -70,7 +70,7 @@ public class FileOperationRepository {
                         record.get("recycle_bin_entry_id", UUID.class), record.get("file_version_id", UUID.class)));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Operation create(UUID actorId, String idempotencyKey, PreviewRecord preview) {
         UUID id = UUID.randomUUID();
         dsl.execute("""
@@ -86,7 +86,7 @@ public class FileOperationRepository {
         return find(id).orElseThrow();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Operation createDirect(UUID actorId, String idempotencyKey, FileOperationType type, UUID bookFileId,
                                   UUID recycleBinEntryId, UUID fileVersionId, UUID sourceRootId, UUID targetRootId,
                                   String sourcePath, String targetPath, String expectedFingerprint) {
@@ -132,7 +132,7 @@ public class FileOperationRepository {
 
     public long count() { return dsl.fetchCount(dsl.selectFrom("file_operations")); }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Optional<ExecutionRecord> claimNext() {
         var record = dsl.fetchOptional("""
                 select * from file_operations where status = 'PLANNED'
@@ -144,7 +144,7 @@ public class FileOperationRepository {
         return Optional.of(mapExecution(record));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Optional<ExecutionRecord> claim(UUID id) {
         var record = dsl.fetchOptional("select * from file_operations where id = ? and status = 'PLANNED' for update", id);
         if (record.isEmpty()) return Optional.empty();

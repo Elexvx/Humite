@@ -274,6 +274,9 @@ export function createAntdTheme(mode: ReaderTheme) {
         defaultBg: colors.surfaceCard,
         defaultColor: colors.textPrimary,
       },
+      Rate: {
+        starBg: isNight ? "rgba(250, 249, 245, 0.22)" : colors.borderStrong,
+      },
     },
     token: {
       colorPrimary: colors.primary,

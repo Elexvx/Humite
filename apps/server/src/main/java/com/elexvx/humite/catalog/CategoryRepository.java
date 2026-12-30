@@ -100,7 +100,7 @@ public class CategoryRepository {
         return new BrowseBookPage(items, hasMore ? String.valueOf(offset + limit) : null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CategoryDetail create(String name, String description, UUID actorId) {
         ensureNameAvailable(name, null);
         Record nextOrderRecord = dsl.fetchOne("select coalesce(max(sort_order), 0) + 1 from categories");
@@ -111,7 +111,7 @@ public class CategoryRepository {
         return find(id, false, true);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CategoryDetail update(UUID id, String name, String description) {
         ensureExists(id);
         ensureNameAvailable(name, id);
@@ -119,14 +119,14 @@ public class CategoryRepository {
         return find(id, false, true);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(UUID id) {
         if (dsl.execute("delete from categories where id = ?", id) == 0) {
             throw ApiException.localizedNotFound("CATEGORY_NOT_FOUND", "error.category.not_found");
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CategoryList reorder(List<UUID> categoryIds) {
         List<UUID> current = dsl.fetch("select id from categories order by sort_order, id").getValues("id", UUID.class);
         if (current.size() != categoryIds.size() || new HashSet<>(current).size() != current.size()
@@ -157,7 +157,7 @@ public class CategoryRepository {
         return new CategoryList(records.stream().map(record -> summary(record, editable, previews)).toList(), editable);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CategoryList replaceBookCategories(UUID bookId, List<UUID> categoryIds, UUID actorId) {
         List<UUID> distinct = categoryIds.stream().distinct().toList();
         if (distinct.size() != categoryIds.size()) {

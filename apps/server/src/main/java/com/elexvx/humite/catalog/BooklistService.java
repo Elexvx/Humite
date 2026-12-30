@@ -73,7 +73,7 @@ public class BooklistService {
         return booklists.books(id, query, format, cursor, limit, actor == null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BooklistRepository.BooklistDetail create(BooklistKind kind, BooklistVisibility visibility,
                                                     String title, String description, Principal principal) {
         HumiteUser actor = requiredActor(principal);
@@ -86,7 +86,7 @@ public class BooklistService {
         return booklists.detail(raw, actor.id(), manageOfficial, false);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BooklistRepository.BooklistDetail update(UUID id, String title, String description,
                                                     BooklistVisibility visibility, long revision,
                                                     Principal principal) {
@@ -98,14 +98,14 @@ public class BooklistService {
         return booklists.detail(updated, actor.id(), canManageOfficial(principal, actor), false);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(UUID id, long revision, Principal principal) {
         HumiteUser actor = requiredActor(principal);
         editable(id, actor, principal);
         booklists.delete(id, revision);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BooklistRepository.BooklistDetail addBooks(UUID id, List<UUID> bookIds, long revision, Principal principal) {
         HumiteUser actor = requiredActor(principal);
         BooklistRepository.RawBooklist current = editable(id, actor, principal);
@@ -123,7 +123,7 @@ public class BooklistService {
         return booklists.detail(updated, actor.id(), canManageOfficial(principal, actor), false);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BooklistRepository.BooklistDetail removeBook(UUID id, UUID bookId, long revision, Principal principal) {
         HumiteUser actor = requiredActor(principal);
         editable(id, actor, principal);
@@ -131,7 +131,7 @@ public class BooklistService {
         return booklists.detail(updated, actor.id(), canManageOfficial(principal, actor), false);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BooklistRepository.BooklistDetail reorder(UUID id, List<UUID> bookIds, long revision, Principal principal) {
         HumiteUser actor = requiredActor(principal);
         editable(id, actor, principal);

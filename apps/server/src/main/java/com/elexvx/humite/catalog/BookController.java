@@ -1,5 +1,7 @@
 package com.elexvx.humite.catalog;
 
+
+import jakarta.validation.Valid;
 import com.elexvx.humite.catalog.BookStatusService.BookStatusRequest;
 import com.elexvx.humite.catalog.BookStatusService.BookStatusResponse;
 import com.elexvx.humite.common.ApiException;
@@ -79,7 +81,7 @@ public class BookController {
     @PatchMapping("/{id}/status")
     @PreAuthorize("isAuthenticated()")
     BookStatusResponse updateStatus(@PathVariable UUID id,
-                                    @RequestBody(required = false) BookStatusRequest input,
+                                    @Valid @RequestBody(required = false) BookStatusRequest input,
                                     Principal principal) {
         return statusService.updateStatus(id, input, principal);
     }

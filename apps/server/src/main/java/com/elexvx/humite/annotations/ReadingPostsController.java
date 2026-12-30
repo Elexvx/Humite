@@ -36,6 +36,11 @@ public class ReadingPostsController {
                                                           @Valid @RequestBody Update input,Principal principal) {
         return response(posts.update(kind,id,input.title(),input.markdown(),input.visibility(),input.revision(),principal));
     }
+    @DeleteMapping("/{kind}/{id}")
+    public ResponseEntity<Void> delete(@PathVariable ReadingPostsService.Kind kind,@PathVariable UUID id,Principal principal) {
+        posts.delete(kind,id,principal);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
     private <T> ResponseEntity<T> response(T body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body); }
     public record Create(@NotNull ReadingPostsService.Kind kind,@NotNull UUID sourceId,@NotBlank @Size(max=200) String title,
                          @NotBlank @Size(max=500000) String markdown,ReviewVisibility visibility) {}

@@ -54,14 +54,14 @@ public class KnowledgeDraftService {
     }
 
     /** Saves an explicitly submitted metadata edit and rechecks permission, bytes, and evidence in the transaction. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void saveBook(UUID bookId, KnowledgeDraft draft, Principal principal) {
         authorizeBook(principal);
         saveBookDraft(bookId, draft, principal);
     }
 
     /** Called inside the authenticated upload commit transaction after its book and file rows exist. */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void saveUploadedBook(UUID bookId, KnowledgeDraft draft) {
         saveBookDraft(bookId, draft, null);
     }

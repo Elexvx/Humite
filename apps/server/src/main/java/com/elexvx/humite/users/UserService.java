@@ -75,7 +75,7 @@ public class UserService {
         return users.findAll();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CreatedAccount create(String username, String displayName, UserRole role, Principal principal) {
         var actor = actor(principal);
         if (role == UserRole.OWNER) {
@@ -96,7 +96,7 @@ public class UserService {
         return new CreatedAccount(user, temporaryPassword);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public HumiteUser toggleStatus(UUID id, Principal principal) {
         var actor = actor(principal);
         var target = users.findById(id)
@@ -123,7 +123,7 @@ public class UserService {
         return updated;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public IssuedTemporaryPassword resetTemporaryPassword(UUID id, Principal principal) {
         var actor = actor(principal);
         var target = users.findById(id)
@@ -148,7 +148,7 @@ public class UserService {
         return new IssuedTemporaryPassword(target.username(), temporaryPassword);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void revokeSessions(UUID id, Principal principal) {
         var actor = actor(principal);
         var target = users.findById(id)
@@ -171,7 +171,7 @@ public class UserService {
                 "{}");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(UUID id, Principal principal) {
         var actor = actor(principal);
         var target = users.findById(id)
@@ -201,7 +201,7 @@ public class UserService {
                 JSON.writeValueAsString(Map.of("username", target.username() == null ? "" : target.username())));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public HumiteUser changeRole(UUID id, UserRole expectedRole, UserRole role, Principal principal) {
         return roles.change(id, expectedRole, role, principal);
     }

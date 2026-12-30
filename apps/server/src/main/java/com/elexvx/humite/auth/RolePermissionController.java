@@ -1,4 +1,5 @@
 package com.elexvx.humite.auth;
+import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
@@ -14,5 +15,5 @@ public class RolePermissionController {
     @GetMapping("/role-permissions/definitions") @PreAuthorize("isAuthenticated()")
     public List<RolePermissionService.Definition> definitions() { return permissions.definitions(); }
     @PutMapping("/role-permissions") @PreAuthorize("isAuthenticated()")
-    public RolePermissionService.Policy update(@RequestBody RolePermissionService.Policy input, Principal principal) { return permissions.update(input, principal); }
+    public RolePermissionService.Policy update(@Valid @RequestBody RolePermissionService.Policy input, Principal principal) { return permissions.update(input, principal); }
 }

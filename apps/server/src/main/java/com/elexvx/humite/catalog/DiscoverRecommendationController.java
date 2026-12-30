@@ -1,5 +1,7 @@
 package com.elexvx.humite.catalog;
 
+
+import jakarta.validation.Valid;
 import com.elexvx.humite.catalog.DiscoverRecommendationModels.RecommendationFeed;
 import com.elexvx.humite.catalog.DiscoverRecommendationModels.RecommendationShelf;
 import java.security.Principal;
@@ -36,7 +38,7 @@ public class DiscoverRecommendationController {
 
     @PostMapping("/ai")
     @PreAuthorize("isAuthenticated()")
-    RecommendationFeed generateAi(@RequestBody(required = false) GenerateAiRequest input, Principal principal)
+    RecommendationFeed generateAi(@Valid @RequestBody(required = false) GenerateAiRequest input, Principal principal)
             throws Exception {
         boolean consent = input != null && input.consent();
         return service.generateAi(consent, principal);

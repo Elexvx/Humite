@@ -1,8 +1,8 @@
 import { usePermissions } from "../../auth/permissions";
 import { AiAssistantButton } from "../ai/AiAssistant";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useDeferredValue, useId, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 import { BookCatalogEmptyState } from "../../components/BookCatalogEmptyState";
@@ -10,6 +10,8 @@ import { BookCardPresentation } from "../../components/BookCardPresentation";
 import { articleGridSx } from "../../components/bookGrid";
 import { PageBackAction, PageContainer, PageHeader } from "../../components/PageHeader";
 import { tokens } from "../../theme/tokens";
+import { useConfirmation } from "../../ui/confirmations";
+import { useFeedback } from "../../ui/notifications";
 import { Form, Input, Select, Skeleton } from "../../ui/antd";
 import { Button } from "../../ui/buttons";
 import { Alert, Chip } from "../../ui/feedback";
@@ -48,6 +50,9 @@ export function PostCard({ post }: { post: ReadingPost }) {
   const labels = getPostLabels(locale);
   const { user } = useAuth();
   const { can } = usePermissions();
+  const queryClient = useQueryClient();
+  const modal = useConfirmation();
+  const feedback = useFeedback();
   const hasEmbeddedCover = post.sourceCoverUrl !== undefined;
   const sourceUnavailable = UNAVAILABLE_SOURCE_TITLES.has(post.sourceTitle) || post.sourceTitle === t("notes.posts.sourceUnavailable");
   const book = useQuery({
@@ -64,7 +69,32 @@ export function PostCard({ post }: { post: ReadingPost }) {
   const coverUrl = hasEmbeddedCover
     ? (post.sourceCoverUrl ?? undefined)
     : (post.kind === "BOOK" ? book.data?.coverUrl : articleList.data?.find(article => article.id === post.sourceId)?.cover_url);
-  return <BookCardPresentation variant="article" href={postHref(post)} book={{ id: post.id, title: post.title, author: `${labels[post.kind]} · ${post.sourceTitle}`, coverUrl: coverUrl || undefined }} description={plainExcerpt(post.excerpt, locale)} />;
+  const canDelete = post.userId === user?.id && can("notes.edit");
+  const actions = canDelete ? [{
+    label: t("notes.posts.deleteButton"),
+    danger: true,
+    onClick: () => modal.confirm(({ t: liveT }) => ({
+      title: liveT("notes.posts.deleteTitle"),
+      content: liveT("notes.posts.deleteContent", { title: post.title }),
+      okText: liveT("notes.posts.deleteConfirm"),
+      cancelText: liveT("common.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await readingPosts.remove(post);
+          void queryClient.invalidateQueries({ queryKey: ["reading-posts", user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ["reading-post", user?.id, post.kind, post.id] });
+          void queryClient.invalidateQueries({ queryKey: ["book-reviews", user?.id] });
+        } catch (failure) {
+          feedback?.error({
+            title: failure instanceof Error && failure.message.trim() ? failure.message : liveT("notes.posts.deleteFailed"),
+            role: "alert",
+          });
+        }
+      },
+    })),
+  }] : [];
+  return <BookCardPresentation variant="article" href={postHref(post)} book={{ id: post.id, title: post.title, author: `${labels[post.kind]} · ${post.sourceTitle}`, coverUrl: coverUrl || undefined }} description={plainExcerpt(post.excerpt, locale)} actions={actions} />;
 }
 
 export function ReadingPosts({ kind }: { kind: PostFilter }) {
@@ -84,19 +114,56 @@ export function ReadingPostPage() {
   const labels = getPostLabels(locale);
   const { can } = usePermissions();
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const modal = useConfirmation();
   const { kind: routeKind, postId = "" } = useParams();
   const kind: PostKind = routeKind === "article" ? "ARTICLE" : "BOOK";
   const validKind = routeKind === "article" || routeKind === "book";
   const query = useQuery({ queryKey: ["reading-post", user?.id, kind, postId, locale], queryFn: () => readingPosts.get(kind, postId), enabled: Boolean(user) && validKind });
   const [editing, setEditing] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const html = useMemo(() => reviewMarkdownToHtml(query.data?.markdown ?? "", locale), [locale, query.data?.markdown]);
   const post = query.data;
   const failed = !validKind || query.isError || (!query.isPending && !post);
   const returnTo = failed ? "/annotations" : `/annotations/${postSections[kind]}?view=posts`;
+  const canEdit = Boolean(post && post.userId === user?.id && can("notes.edit"));
+  const confirmDelete = () => {
+    if (!post) return;
+    modal.confirm(({ t: liveT }) => ({
+      title: liveT("notes.posts.deleteTitle"),
+      content: liveT("notes.posts.deleteContent", { title: post.title }),
+      okText: liveT("notes.posts.deleteConfirm"),
+      cancelText: liveT("common.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setDeleteError("");
+        try {
+          await readingPosts.remove(post);
+          void queryClient.invalidateQueries({ queryKey: ["reading-posts", user?.id] });
+          void queryClient.invalidateQueries({ queryKey: ["reading-post", user?.id, post.kind, post.id] });
+          void queryClient.invalidateQueries({ queryKey: ["book-reviews", user?.id] });
+          navigate(returnTo, { replace: true });
+        } catch (failure) {
+          setDeleteError(failure instanceof Error && failure.message.trim() ? failure.message : liveT("notes.posts.deleteFailed"));
+        }
+      },
+    }));
+  };
   return <PageContainer>
     {(!validKind || query.isPending || query.isError || !post) && <PageBackAction to={returnTo}>{t("notes.posts.backToReadingNotes")}</PageBackAction>}
     {!validKind ? <Alert severity="error">{t("notes.posts.notFound")}</Alert> : query.isPending ? <Skeleton active /> : query.isError || !post ? <Stack spacing={2} sx={{ alignItems: "flex-start" }}><PageHeader title={t("notes.posts.cannotRead")} /></Stack> : <>
-      <PageHeader back={<PageBackAction inline to={returnTo}>{t("notes.posts.backToReadingNotes")}</PageBackAction>} title={post.title} action={post.userId === user?.id && can("notes.edit") ? <Button variant="contained" onClick={() => setEditing(true)}>{t("notes.posts.editButton")}</Button> : undefined} />
+      <PageHeader
+        back={<PageBackAction inline to={returnTo}>{t("notes.posts.backToReadingNotes")}</PageBackAction>}
+        title={post.title}
+        action={canEdit ? (
+          <Stack direction="row" sx={{ gap: `${tokens.spacing[2]}px` }}>
+            <Button variant="outlined" color="error" onClick={confirmDelete}>{t("notes.posts.deleteButton")}</Button>
+            <Button variant="contained" onClick={() => setEditing(true)}>{t("notes.posts.editButton")}</Button>
+          </Stack>
+        ) : undefined}
+      />
+      {deleteError && <Alert severity="error" sx={{ mb: `${tokens.spacing[4]}px` }}>{deleteError}</Alert>}
       <Stack direction="row" sx={{ flexWrap: "wrap", alignItems: "center", gap: `${tokens.spacing[3]}px`, mb: `${tokens.spacing[6]}px` }}>
         <Chip label={labels[kind]} size="small" variant="outlined" />
         <Button component={Link} to={kind === "BOOK" ? `/library/books/${post.sourceId}` : `/articles/${post.sourceId}`}>{post.sourceTitle}</Button>
@@ -119,6 +186,8 @@ export function PostEditor({ saved, initialKind, initialSourceId, sourceTitle, a
   const formId = useId();
   const { can } = usePermissions();
   const [draft, setDraft] = useState<PostDraft>(() => ({ kind: saved?.kind ?? initialKind, sourceId: saved?.sourceId ?? initialSourceId ?? "", title: saved?.title ?? "", markdown: saved?.markdown ?? "", visibility: saved?.visibility ?? "PRIVATE" }));
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [fullscreen, setFullscreen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -133,14 +202,28 @@ export function PostEditor({ saved, initialKind, initialSourceId, sourceTitle, a
   const sources = draft.kind === "BOOK" ? (sourceBooks.data?.items ?? []) : (sourceArticles.data ?? []).filter(article => toLocaleLower(`${article.title} ${article.author}`, locale).includes(normalizedSearch));
   const sourceLoading = draft.kind === "BOOK" ? sourceBooks.isPending : sourceArticles.isPending;
   const sourceFailed = draft.kind === "BOOK" ? sourceBooks.isError : sourceArticles.isError;
-  const change = (patch: Partial<PostDraft>) => setDraft(current => ({ ...current, ...patch }));
+  const change = (patch: Partial<PostDraft>) => setDraft(current => {
+    const next = { ...current, ...patch };
+    draftRef.current = next;
+    return next;
+  });
   const save = async () => {
     if (busy) return;
-    if (!draft.sourceId || !draft.title.trim() || !draft.markdown.trim()) { setFullscreen(false); setError(t("notes.posts.editor.validationRequired")); return; }
+    const latest = draftRef.current;
+    if (!latest.sourceId || !latest.title.trim() || !latest.markdown.trim()) {
+      const missing = [
+        !latest.sourceId ? labels[latest.kind] : "",
+        !latest.title.trim() ? t("notes.posts.editor.titleLabel") : "",
+        !latest.markdown.trim() ? t("notes.posts.editor.bodyLabel") : "",
+      ].filter(Boolean);
+      setFullscreen(false);
+      setError(`${t("notes.posts.editor.validationRequired")} (${missing.join("、")})`);
+      return;
+    }
     const requestLocale = locale;
     setBusy(true); setError("");
     try {
-      const post = persist ? await persist(draft) : saved ? await readingPosts.update(saved, draft) : await readingPosts.create(draft);
+      const post = persist ? await persist(latest) : saved ? await readingPosts.update(saved, latest) : await readingPosts.create(latest);
       queryClient.setQueryData(["reading-post", user?.id, post.kind, post.id, requestLocale], post);
       void queryClient.invalidateQueries({ queryKey: ["reading-post", user?.id, post.kind, post.id] });
       void queryClient.invalidateQueries({ queryKey: ["reading-posts", user?.id] });

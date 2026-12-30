@@ -277,7 +277,7 @@ public class BookRepository {
         dsl.execute("update book_files set status = ?, updated_at = now() where id = ?", status.name(), fileId);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public UUID createMovedFileAndTrashSource(BookFile source, UUID targetRootId, String relativePath,
                                               String normalizedPath, String fingerprint, long sizeBytes,
                                               OffsetDateTime modifiedAt) {

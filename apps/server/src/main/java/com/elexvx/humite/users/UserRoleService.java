@@ -37,7 +37,7 @@ public class UserRoleService {
         this.permissions = permissions;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public HumiteUser change(UUID id, UserRole expectedRole, UserRole role, Principal principal) {
         var actor = users.findByUsername(principal.getName()).orElseThrow();
         var target = users.findById(id)

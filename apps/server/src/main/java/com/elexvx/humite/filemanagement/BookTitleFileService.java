@@ -26,13 +26,13 @@ public class BookTitleFileService implements BookTitleSyncPort {
     }
 
     @Override
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void synchronize(UUID bookId, String title, Principal principal) {
         synchronize(bookId, title, principal, false);
     }
 
     @Override
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void synchronize(UUID bookId, String title, Principal principal, boolean skipRenameOnConflict) {
         for (var file : books.findActiveFiles(bookId)) {
             String target = BookTitleFilename.inDirectory(file.relativePath(), title, file.format(), paths);

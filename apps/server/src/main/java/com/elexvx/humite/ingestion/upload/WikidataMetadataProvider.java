@@ -157,7 +157,13 @@ public class WikidataMetadataProvider {
         return new SearchResult(candidates, failureDetail(failure, !candidates.isEmpty(), locale));
     }
 
+    private static final Pattern ISBN_ALLOWLIST = Pattern.compile("^(?:[0-9]{9}[0-9X]|[0-9]{13})$");
+    private static final Pattern DATE_TEXT_PATTERN = Pattern.compile("^[+-]?(\\d{4})-(\\d{2})-(\\d{2})");
+
     private List<String> searchIsbn(String isbn) throws ProviderAccessException {
+        if (isbn == null || !ISBN_ALLOWLIST.matcher(isbn).matches()) {
+            return List.of();
+        }
         String property = isbn.length() == 13 ? "P212" : "P957";
         String query = "SELECT ?item WHERE { ?item wdt:" + property + " \"" + isbn + "\" . } LIMIT " + MAX_CANDIDATES;
         JsonNode root = getJson(QUERY_API, "query=" + encode(query) + "&format=json", QUERY_TIMEOUT);
@@ -367,7 +373,7 @@ public class WikidataMetadataProvider {
     }
 
     private String dateText(String value, int precision) {
-        Matcher matcher = Pattern.compile("^[+-]?(\\d{4})-(\\d{2})-(\\d{2})").matcher(value);
+        Matcher matcher = DATE_TEXT_PATTERN.matcher(value);
         if (!matcher.find()) return value;
         if (precision <= 9 || "00".equals(matcher.group(2))) return matcher.group(1);
         if (precision == 10 || "00".equals(matcher.group(3))) return matcher.group(1) + "-" + matcher.group(2);

@@ -10,6 +10,11 @@ import { pageTurnPixelRatio } from "./page-turn-rendering";
 export type { PageTurnDirection } from "./page-turn-geometry";
 
 const CURL_DURATION_MS = 760;
+const DESKTOP_EXIT_DURATION_MS = 110;
+const DESKTOP_ENTER_DURATION_MS = 170;
+const DESKTOP_EXIT_EASING = "cubic-bezier(0.4, 0, 1, 1)";
+const DESKTOP_ENTER_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+const DESKTOP_SLIDE_DISTANCE_PX = 28;
 const FALLBACK_EXIT_DURATION_MS = 210;
 const FALLBACK_ENTER_DURATION_MS = 250;
 const FALLBACK_EXIT_EASING = "cubic-bezier(0.45, 0, 0.65, 0.55)";
@@ -48,6 +53,20 @@ const finishAnimation = async (animation: Animation) => {
 const easePaperTurn = (value: number) => value < 0.5
   ? 4 * value * value * value
   : 1 - Math.pow(-2 * value + 2, 3) / 2;
+
+export function desktopPageTurnKeyframes(direction: PageTurnDirection, phase: "EXIT" | "ENTER"): Keyframe[] {
+  const exitOffset = direction === "NEXT" ? -DESKTOP_SLIDE_DISTANCE_PX : DESKTOP_SLIDE_DISTANCE_PX;
+  const enterOffset = -exitOffset;
+  return phase === "EXIT"
+    ? [
+        { transform: "translateX(0px)", opacity: 1 },
+        { transform: `translateX(${exitOffset}px)`, opacity: 0 },
+      ]
+    : [
+        { transform: `translateX(${enterOffset}px)`, opacity: 0 },
+        { transform: "translateX(0px)", opacity: 1 },
+      ];
+}
 
 export function pageTurnKeyframes(direction: PageTurnDirection, phase: "EXIT" | "ENTER"): Keyframe[] {
   const perspective = Math.round(tokens.layout.contentMax * 1.35);
@@ -221,13 +240,50 @@ async function runFallbackTurn({
   enterShade?.cancel();
 }
 
+async function runDesktopTurn({
+  target,
+  direction,
+  changePage,
+  mountedRef,
+}: {
+  target: HTMLElement;
+  direction: PageTurnDirection;
+  changePage: () => void | Promise<void>;
+  mountedRef: { current: boolean };
+}) {
+  const exit = target.animate(desktopPageTurnKeyframes(direction, "EXIT"), {
+    duration: DESKTOP_EXIT_DURATION_MS,
+    easing: DESKTOP_EXIT_EASING,
+    fill: "forwards",
+  });
+  await finishAnimation(exit);
+  if (!mountedRef.current) {
+    exit.cancel();
+    return;
+  }
+  await changePage();
+  if (!mountedRef.current) {
+    exit.cancel();
+    return;
+  }
+  await afterNextPaint();
+  exit.cancel();
+  const enter = target.animate(desktopPageTurnKeyframes(direction, "ENTER"), {
+    duration: DESKTOP_ENTER_DURATION_MS,
+    easing: DESKTOP_ENTER_EASING,
+    fill: "both",
+  });
+  await finishAnimation(enter);
+  enter.cancel();
+}
+
 export function usePageTurnTransition(
   targetRef: RefObject<HTMLElement | null>,
   enabled = true,
   { spread = false, snapshotKey = "page", snapshot = true }: PageTurnTransitionOptions = {},
 ) {
   const mobileViewport = useMediaQuery(PAGE_TURN_MOBILE_QUERY);
-  const effectiveEnabled = enabled && mobileViewport;
+  const curlEnabled = enabled && mobileViewport;
   const runningRef = useRef(false);
   const frameRef = useRef<number | null>(null);
   const shadeAnimationRef = useRef<Animation | null>(null);
@@ -260,7 +316,7 @@ export function usePageTurnTransition(
 
   useEffect(() => {
     snapshotCacheRef.current = null;
-    if (!effectiveEnabled || !snapshot || typeof window.requestIdleCallback !== "function") return;
+    if (!curlEnabled || !snapshot || typeof window.requestIdleCallback !== "function") return;
     let cancelled = false;
     const idleHandle = window.requestIdleCallback(() => {
       const target = targetRef.current;
@@ -282,7 +338,7 @@ export function usePageTurnTransition(
       cancelled = true;
       window.cancelIdleCallback(idleHandle);
     };
-  }, [effectiveEnabled, snapshot, snapshotKey, targetRef]);
+  }, [curlEnabled, snapshot, snapshotKey, targetRef]);
 
   const animateCurl = useCallback((curl: PageCurlRenderer) => new Promise<void>((resolve) => {
     const startedAt = performance.now();
@@ -306,13 +362,22 @@ export function usePageTurnTransition(
     if (runningRef.current) return;
     const target = targetRef.current;
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    if (!effectiveEnabled || !target || typeof target.animate !== "function" || reducedMotion) {
+    if (!enabled || !target || typeof target.animate !== "function" || reducedMotion) {
       await changePage();
       return;
     }
 
     runningRef.current = true;
     setTurning(true);
+    if (!mobileViewport) {
+      try {
+        await runDesktopTurn({ target, direction, changePage, mountedRef });
+      } finally {
+        runningRef.current = false;
+        if (mountedRef.current) setTurning(false);
+      }
+      return;
+    }
     const shade = target.querySelector<HTMLElement>("[data-page-turn-shade]");
     if (!snapshot) {
       try {
@@ -389,7 +454,7 @@ export function usePageTurnTransition(
       runningRef.current = false;
       if (mountedRef.current) setTurning(false);
     }
-  }, [animateCurl, cleanupCurl, effectiveEnabled, snapshot, snapshotKey, spread, targetRef]);
+  }, [animateCurl, cleanupCurl, enabled, mobileViewport, snapshot, snapshotKey, spread, targetRef]);
 
   return { turnPage, turning };
 }

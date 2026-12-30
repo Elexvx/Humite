@@ -89,7 +89,7 @@ public class BookMetadataRepository {
                 knowledgeTerms == null ? List.of() : Arrays.asList(knowledgeTerms));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void update(UUID bookId, MetadataPatch patch) {
         String[] requested = patch.manualFields() == null ? new String[0] : patch.manualFields();
         for (String field : requested) {

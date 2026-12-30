@@ -100,7 +100,7 @@ const reader = {
     fontPreview: "Preview this font in the reading text",
     fontSize: "Font Size",
     pageTurnTitle: "Page-Turn Effect",
-    pageTurnMobileHint: "Simulate page curl on mobile only",
+    pageTurnMobileHint: "Gentle slide on desktop, page curl on mobile",
     pageTurnDirectHint: "Turn pages directly when off",
     pageTurnAriaLabel: "Enable page-turn effect",
     themeSection: "Reading Theme",

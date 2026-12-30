@@ -27,7 +27,7 @@ public class RegistrationService {
   this.policy=policy; this.users=users; this.passwords=passwords; this.audit=audit; this.passwordPolicy=passwordPolicy; this.permissions=permissions;
  }
  public boolean enabled() { return policy.enabled() && users.findOwner().isPresent(); }
- @Transactional
+ @Transactional(rollbackFor = Exception.class)
  public void configure(String username, boolean enabled) {
   var actor=users.findByUsername(username).orElseThrow(() -> ApiException.localizedForbidden("OWNER_REQUIRED","error.registration.owner_required"));
   boolean allowed = permissions != null
@@ -39,7 +39,7 @@ public class RegistrationService {
  }
  // 持锁读取注册策略后只创建 MEMBER；客户端不能指定更高角色。
  // Registration locks the policy and creates only MEMBER accounts; clients cannot select a higher role.
- @Transactional
+ @Transactional(rollbackFor = Exception.class)
  public void register(String username, String nickname, String password) {
   if(!policy.lock() || users.findOwner().isEmpty()) throw ApiException.localizedForbidden("REGISTRATION_CLOSED","error.registration.closed");
   if(users.findByUsername(username).isPresent()) throw ApiException.localizedConflict("USERNAME_TAKEN","error.registration.username_taken");
