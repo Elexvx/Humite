@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "repository": "Elexvx/Humite",
+  "generatedAt": "2026-12-30T20:53:41.320Z",
+  "stable": {
+    "tagName": "v1.0.1",
+    "version": "1.0.1",
+    "name": "Humite v1.0.1",
+    "body": "### 阅读器体验、排印细节与前后端稳定性修复 (Reader UX, Typography & Stability)\n- **桌面端与移动端双模式翻页过渡**：桌面端（`>= 768px`）改为轻滑过渡（水平位移 + 透明度，跳过空闲快照与 3D 折叠遮罩），移动端（`< 768px`）保留纸张卷页与 3D 翻页效果，并同步中英文阅读设置说明。\n- **TXT 阅读器批注高亮与交互**：抽离共享 `renderAnnotatedText` 渲染逻辑，补齐 TXT 正文内联高亮、下划线、加粗显示及点击呼出批注工具栏能力。\n- **PDF 与目录排印打磨**：优化印刷目录页码虚线引导线左右呼吸间距；左侧目录抽屉新增 `renderTocLabel` 防止末尾中文括号日期跨行拆开，并提升长标题断行可读性。\n- **界面细节与表单可靠性**：增强纸张、明亮与夜间主题下未选中评分星标对比度；修复 Markdown 编辑器非文档变更误触发与失焦未刷盘问题；统一发现页单复数文案与筛选栏桌面宽度；优化阅读随笔删除与卡片标题点击交互。\n- **数据库索引与接口契约同步**：新增 `V16__add_missing_fk_indexes.sql` 补齐缺失外键索引，清理并加固服务端仓储/服务层实现，同步更新 `docs/openapi/humite-api.yaml` 与本地开发脚本（`dev.sh`）。\n\n**Full Changelog**: https://github.com/Elexvx/Humite/compare/v1.0.0...v1.0.1\n",
+    "htmlUrl": "https://github.com/Elexvx/Humite/releases/tag/v1.0.1",
+    "prerelease": false,
+    "publishedAt": "2026-12-30T20:53:38Z",
+    "dockerTags": [
+      "1.0.1",
+      "v1.0.1",
+      "latest"
+    ]
+  },
+  "prerelease": {
+    "tagName": "v1.0.1",
+    "version": "1.0.1",
+    "name": "Humite v1.0.1",
+    "body": "### 阅读器体验、排印细节与前后端稳定性修复 (Reader UX, Typography & Stability)\n- **桌面端与移动端双模式翻页过渡**：桌面端（`>= 768px`）改为轻滑过渡（水平位移 + 透明度，跳过空闲快照与 3D 折叠遮罩），移动端（`< 768px`）保留纸张卷页与 3D 翻页效果，并同步中英文阅读设置说明。\n- **TXT 阅读器批注高亮与交互**：抽离共享 `renderAnnotatedText` 渲染逻辑，补齐 TXT 正文内联高亮、下划线、加粗显示及点击呼出批注工具栏能力。\n- **PDF 与目录排印打磨**：优化印刷目录页码虚线引导线左右呼吸间距；左侧目录抽屉新增 `renderTocLabel` 防止末尾中文括号日期跨行拆开，并提升长标题断行可读性。\n- **界面细节与表单可靠性**：增强纸张、明亮与夜间主题下未选中评分星标对比度；修复 Markdown 编辑器非文档变更误触发与失焦未刷盘问题；统一发现页单复数文案与筛选栏桌面宽度；优化阅读随笔删除与卡片标题点击交互。\n- **数据库索引与接口契约同步**：新增 `V16__add_missing_fk_indexes.sql` 补齐缺失外键索引，清理并加固服务端仓储/服务层实现，同步更新 `docs/openapi/humite-api.yaml` 与本地开发脚本（`dev.sh`）。\n\n**Full Changelog**: https://github.com/Elexvx/Humite/compare/v1.0.0...v1.0.1\n",
+    "htmlUrl": "https://github.com/Elexvx/Humite/releases/tag/v1.0.1",
+    "prerelease": false,
+    "publishedAt": "2026-12-30T20:53:38Z",
+    "dockerTags": [
+      "1.0.1",
+      "v1.0.1",
+      "latest"
+    ]
+  },
+  "releases": [
+    {
+      "tagName": "v1.0.1",
+      "version": "1.0.1",
+      "name": "Humite v1.0.1",
+      "body": "### 阅读器体验、排印细节与前后端稳定性修复 (Reader UX, Typography & Stability)\n- **桌面端与移动端双模式翻页过渡**：桌面端（`>= 768px`）改为轻滑过渡（水平位移 + 透明度，跳过空闲快照与 3D 折叠遮罩），移动端（`< 768px`）保留纸张卷页与 3D 翻页效果，并同步中英文阅读设置说明。\n- **TXT 阅读器批注高亮与交互**：抽离共享 `renderAnnotatedText` 渲染逻辑，补齐 TXT 正文内联高亮、下划线、加粗显示及点击呼出批注工具栏能力。\n- **PDF 与目录排印打磨**：优化印刷目录页码虚线引导线左右呼吸间距；左侧目录抽屉新增 `renderTocLabel` 防止末尾中文括号日期跨行拆开，并提升长标题断行可读性。\n- **界面细节与表单可靠性**：增强纸张、明亮与夜间主题下未选中评分星标对比度；修复 Markdown 编辑器非文档变更误触发与失焦未刷盘问题；统一发现页单复数文案与筛选栏桌面宽度；优化阅读随笔删除与卡片标题点击交互。\n- **数据库索引与接口契约同步**：新增 `V16__add_missing_fk_indexes.sql` 补齐缺失外键索引，清理并加固服务端仓储/服务层实现，同步更新 `docs/openapi/humite-api.yaml` 与本地开发脚本（`dev.sh`）。\n\n**Full Changelog**: https://github.com/Elexvx/Humite/compare/v1.0.0...v1.0.1\n",
+      "htmlUrl": "https://github.com/Elexvx/Humite/releases/tag/v1.0.1",
+      "prerelease": false,
+      "publishedAt": "2026-12-30T20:53:38Z",
+      "dockerTags": [
+        "1.0.1",
+        "v1.0.1",
+        "latest"
+      ]
+    },
+    {
+      "tagName": "v1.0.0",
+      "version": "1.0.0",
+      "name": "Humite v1.0.0",
+      "body": "### Elexvx 组织首个正式版本发布 (Initial Elexvx Release)\n- **组织迁入与全链路基线对齐**：项目正式归属 `Elexvx` 组织（`https://github.com/elexvx/Humite`），容器镜像、更新检查默认源（`ghcr.io/elexvx/humite`）、Docker Compose 编排、发布清单脚本及飞牛 fnOS 应用标识（`com.elexvx.humite`、`distributor=elexvx`）全面对齐，并清理历史测试性发布记录，以 `v1.0.0` 作为全新发布基线。\n- **受控典藏与多格式支持**：支持 `EPUB`、`PDF`、`MOBI`、`AZW`、`AZW3`、`KFX`、`FB2`、`TXT`、`CBZ`、`DJVU` 电子书/漫画及网页文章剪藏，具备 SHA-256 去重、Thema 分类、在线书目补全、全库导入导出、NAS 目录监听及咨询锁防并发扫描。\n- **观文藏阁三维书楼**：内置 Three.js 明代二层三维藏书楼，真实藏书 1:1 上架，支持漫游寻书与每日读书签。\n- **沉浸阅读与知识图谱**：纸感双引擎阅读器、自定义字体、多色划线批注、AI 辅助编目与全馆知识图谱。\n- **隐私隔离与安全加固**：多成员权限共享书库与账号隔离笔记，支持端到端加密书库、登录 2FA、分桶限流防护及主密钥文本加密存储。\n- **界面交互与排版优化**：透传卡片组件 `variant` 属性以消除藏书楼/文章库/发现页卡片外围冗余边框线，并优化弹窗与抽屉滚动锁宽度计算以防止遮罩打开或窗口缩放时产生横向抖动。\n- **部署与飞牛 fnOS 商店适配**：提供单次交叉编译的多架构 Docker 镜像（`linux/amd64`、`linux/arm64`）、应用内一键升级及正式签名的飞牛 fnOS `.fpk` 安装包。\n",
+      "htmlUrl": "https://github.com/Elexvx/Humite/releases/tag/v1.0.0",
+      "prerelease": false,
+      "publishedAt": "2026-12-15T19:58:53Z",
+      "dockerTags": [
+        "1.0.0",
+        "v1.0.0",
+        "latest"
+      ]
+    }
+  ]
+}
